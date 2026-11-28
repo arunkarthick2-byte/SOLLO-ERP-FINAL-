@@ -739,7 +739,6 @@ const UI = {
             
             transition.finished.then(() => {
                 a.style.viewTransitionName = '';
-                if (window.evaluateSmartZoom) window.evaluateSmartZoom();
             }).catch(() => {
                 card.style.viewTransitionName = '';
                 a.style.viewTransitionName = '';
@@ -794,7 +793,6 @@ const UI = {
             a.style.display = '';
             a.style.zIndex = ''; 
             window.softwareBackLock = false;
-            if (window.evaluateSmartZoom) window.evaluateSmartZoom();
             
             if (activityId === 'activity-sales-form' || activityId === 'activity-purchase-form') {
                 UI.state.activeActivity = null;
@@ -862,7 +860,6 @@ const UI = {
             transition.finished.then(() => {
                 if (card.isConnected) card.style.viewTransitionName = '';
                 UI.state.lastOpenedCard = null;
-                if (window.evaluateSmartZoom) window.evaluateSmartZoom();
             }).catch(() => {
                 if (card.isConnected) card.style.viewTransitionName = '';
                 a.style.viewTransitionName = '';
@@ -962,7 +959,7 @@ const UI = {
                 const iconBg = adj.type === 'add' ? 'rgba(20, 108, 46, 0.1)' : 'rgba(186, 26, 26, 0.1)';
 
                 return `
-                <div class="m3-card tap-target" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${adj.itemId}', '${safeProdName.replace(/'/g, "\\'")}')" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
+                <div class="m3-card tap-target" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${adj.itemId}', '${safeProdName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;')}')" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
                         <div class="icon-circle" style="width: 40px; height: 40px; background: ${iconBg}; color: ${iconColor}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                             <span class="material-symbols-outlined" style="font-size: 20px;">${rowIcon}</span>
@@ -2071,7 +2068,7 @@ const UI = {
                                 let appA = (c.allocationMap && c.allocationMap[ref] !== undefined) ? (parseFloat(c.allocationMap[ref]) || 0) : Math.min(lDoc ? Math.max(0, (parseFloat(lDoc.grandTotal) || 0) - retA) : (imp / refs.length), remP);
                                 if (appA > 0) { remP -= appA; pPayMap[ref] = (pPayMap[ref] || 0) + appA; }
                             });
-                            if (remP > 0.01 && refs[0]) pPayMap[refs[0]] = (pPayMap[refs[0]] || 0) + remP;
+                            if (remP > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) pPayMap[refs[0]] = (pPayMap[refs[0]] || 0) + remP;
                         }
                     }
                 });
@@ -2382,7 +2379,7 @@ const UI = {
                     const iconColor = adj.type === 'add' ? 'var(--md-success)' : 'var(--md-error)';
                     const iconBg = adj.type === 'add' ? 'rgba(20, 108, 46, 0.1)' : 'rgba(186, 26, 26, 0.1)';
                     return `
-                    <div class="m3-card tap-target" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${adj.itemId}', '${safeProdName.replace(/'/g, "\\'")}')" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
+                    <div class="m3-card tap-target" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${adj.itemId}', '${safeProdName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;')}')" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
                             <div class="icon-circle" style="width: 40px; height: 40px; background: ${iconBg}; color: ${iconColor}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                                 <span class="material-symbols-outlined" style="font-size: 20px;">${rowIcon}</span>
@@ -6962,7 +6959,7 @@ window.openInvoiceOverview = function(type, id) {
                                 }
                                 if (appAmt > 0) fastPaymentMap[ref] = (fastPaymentMap[ref] || 0) + appAmt;
                             });
-                            if (remPay > 0.01 && refs[0]) fastPaymentMap[refs[0]] = (fastPaymentMap[refs[0]] || 0) + remPay;
+                            if (remPay > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) fastPaymentMap[refs[0]] = (fastPaymentMap[refs[0]] || 0) + remPay;
                         }
                     }
                 }
@@ -7051,7 +7048,8 @@ window.openInvoiceOverview = function(type, id) {
         let itemsHTML = '';
         if(doc.items && doc.items.length > 0) {
             doc.items.forEach(item => {
-                const qty = Math.abs(parseFloat(item.qty) || 1);
+                const parsedQty = parseFloat(item.qty);
+                const qty = isNaN(parsedQty) ? 0 : Math.abs(parsedQty);
                 let rate = Math.abs(parseFloat(item.rate) || parseFloat(item.price) || parseFloat(item.sellPrice) || parseFloat(item.buyPrice) || 0);
                 let lineTotal = Math.abs(parseFloat(item.total) || (qty * rate));
                 itemsHTML += `

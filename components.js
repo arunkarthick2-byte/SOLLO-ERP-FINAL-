@@ -11,7 +11,7 @@ class SolloNavCard extends HTMLElement {
         const action = this.getAttribute('onclick-action') || '';
         // We inject your exact existing HTML structure, dynamically inserting the variables!
         this.innerHTML = `
-            <div class="m3-card tap-target" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border-bottom: 1px solid var(--md-surface-variant);" onclick="${action}">
+            <div class="m3-card tap-target" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border-bottom: 1px solid var(--md-outline-variant);" onclick="${action}">
                 <div class="icon-circle" style="background: ${iconBg}; color: ${iconColor}; width: 40px; height: 40px;">
                     <span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span>
                 </div>
@@ -19,7 +19,7 @@ class SolloNavCard extends HTMLElement {
                     <strong style="font-size:15px; color: var(--md-on-surface);">${title}</strong>
                     <small style="display:block; color: var(--md-text-muted); margin-top: 2px;">${subtitle}</small>
                 </div>
-                <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
+                <span class="material-symbols-outlined" style="color: var(--md-text-muted);">chevron_right</span>
             </div>
         `;
     }

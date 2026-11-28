@@ -12389,3 +12389,12 @@ html body .uni-tune-btn:active:not(#_) {
         animation: none !important;
     }
 }
+html body .ded-ledger-table tbody tr.ded-clickable-row:active:not(#_):not(#__):not(#___) {
+    background: rgba(0, 97, 164, 0.08) !important;
+}
+html body.dark-mode .ded-ledger-table tbody tr.ded-clickable-row:active:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.14) !important;
+}
+html body.dark-mode .ded-party-search-trigger:not(#_):not(#__):not(#___) {
+    color: var(--md-on-surface) !important;
+}

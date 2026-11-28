@@ -27,11 +27,13 @@ window.AppState = new Proxy({
             }
             // If it's a typing box, update the .value
             else if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
-                if (el.value !== String(value)) el.value = value;
-            } 
+                const safeVal = value ?? '';
+                if (el.value !== String(safeVal)) el.value = safeVal;
+            }
             // If it's just normal text on the screen, update the .innerText
             else {
-                if (el.innerText !== String(value)) el.innerText = value;
+                const safeVal = value ?? '';
+                if (el.innerText !== String(safeVal)) el.innerText = safeVal;
             }
         });
         

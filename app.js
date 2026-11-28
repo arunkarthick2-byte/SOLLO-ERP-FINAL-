@@ -838,7 +838,7 @@ const app = {
                                         paymentMap[`${r.ledgerId}_${ref}`] = (paymentMap[`${r.ledgerId}_${ref}`] || 0) + (applyAmt * sign);
                                     }
                                 });
-                                if (remainingPayment > 0.01 && refs[0]) paymentMap[`${r.ledgerId}_${refs[0]}`] = (paymentMap[`${r.ledgerId}_${refs[0]}`] || 0) + (remainingPayment * sign);
+                                if (remainingPayment > 0.01 && refs[0] && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) paymentMap[`${r.ledgerId}_${refs[0]}`] = (paymentMap[`${r.ledgerId}_${refs[0]}`] || 0) + (remainingPayment * sign);
                             }
                         });
 
@@ -1263,9 +1263,9 @@ const app = {
             ? '<li style="padding: 36px 16px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No overdue invoices found.</li>'
             : items.map(item => {
                 const safeId = String(item.id || '').replace(/'/g, "\\'");
-                const safeName = String(item.customerName || 'Unknown Party').replace(/'/g, "\\'");
-                const safePhone = String(item.phone || '').replace(/'/g, "\\'");
-                const safeDocNo = String(item.docNo || '').replace(/'/g, "\\'");
+                const safeName = String(item.customerName || 'Unknown Party').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const safePhone = String(item.phone || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const safeDocNo = String(item.docNo || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 return `
                 <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${safeId}');" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 12px;">
                     <div style="flex: 1; min-width: 0;">
@@ -1333,7 +1333,7 @@ const app = {
             ? '<li style="padding: 36px 16px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No items in stock.</li>'
             : items.map(item => {
                 const safeId = String(item.id || '').replace(/'/g, "\\'");
-                const safeName = String(item.name || 'Unnamed Item').replace(/'/g, "\\'");
+                const safeName = String(item.name || 'Unnamed Item').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 const fmtQty = (q) => Number.isInteger(q) ? String(q) : (parseFloat(q) || 0).toFixed(2);
                 const uomLabel = item.uom ? ' ' + item.uom : '';
                 const costUnit = item.uom ? ' / ' + item.uom : '';
@@ -1539,7 +1539,9 @@ const app = {
             
             // 1. Reset all items to their Initial Opening Stock securely
             for (let i of allItems) { 
-                i.stockGst = parseFloat(i.openingStockGst) || (parseFloat(i.openingStock) || 0); 
+                const hasSplitOpening = i.openingStockGst !== undefined || i.openingStockNonGst !== undefined;
+                i.stockGst = hasSplitOpening ? (parseFloat(i.openingStockGst) || 0) : (parseFloat(i.openingStock) || 0);
+ 
                 i.stockNonGst = parseFloat(i.openingStockNonGst) || 0; 
                 i.stock = parseFloat(i.openingStock) || 0; 
             }
@@ -1571,7 +1573,7 @@ const app = {
             allAdjustments.forEach(adj => {
                 const dbItem = allItems.find(item => String(item.id) === String(adj.itemId || adj.id));
                 if (dbItem) {
-                    const qty = parseFloat(adj.qty) || 0;
+                    const qty = Math.abs(parseFloat(adj.qty) || 0);
                     const impact = adj.type === 'add' ? qty : -qty;
                     // ENTERPRISE FIX: If the dropdown saved 'non-gst', the strict 'nongst' check fails and dumps it into the GST pool!
                     // Safely route anything that isn't explicitly 'gst' to the Non-GST pool to perfectly match the save engine!
@@ -2997,7 +2999,7 @@ const app = {
                                 paymentMap[ref] = (paymentMap[ref] || 0) + applyAmt;
                             }
                         });
-                        if (remainingPayment > 0.01 && refs[0]) paymentMap[refs[0]] = (paymentMap[refs[0]] || 0) + remainingPayment;
+                        if (remainingPayment > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) paymentMap[refs[0]] = (paymentMap[refs[0]] || 0) + remainingPayment;
                     }
                 }
             }
@@ -3539,7 +3541,7 @@ const app = {
                         }
                         if (uniqueRefs.includes(ref)) splitAmt += applyAmt; 
                     });
-                    if (remainingPayment > 0.01 && refs[0] && uniqueRefs.includes(refs[0])) splitAmt += remainingPayment;
+                    if (remainingPayment > 0.01 && refs[0] && uniqueRefs.includes(refs[0]) && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) splitAmt += remainingPayment;
 
                     if (type === 'sales') explicitCoverage += (r.type === 'in' ? splitAmt : -splitAmt);
                     else explicitCoverage += (r.type === 'out' ? splitAmt : -splitAmt);
@@ -3653,7 +3655,7 @@ const app = {
                                                 fastPaymentMap[ref] = (fastPaymentMap[ref] || 0) + applyAmt;
                                             }
                                         });
-                                        if (remainingPayment > 0.01 && refs[0]) fastPaymentMap[refs[0]] = (fastPaymentMap[refs[0]] || 0) + remainingPayment;
+                                        if (remainingPayment > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) fastPaymentMap[refs[0]] = (fastPaymentMap[refs[0]] || 0) + remainingPayment;
                                     }
                                 }
                             }
@@ -4503,12 +4505,13 @@ if (data.id && splitConfirmed) {
                         }
                     } else {
                         // For newly created items, inherit directly from the UI 'stock' field
+                        const hasGstInput = data.stockGst !== undefined && data.stockGst !== '';
                         data.stock = parseFloat(data.stock) || 0;
-                        data.stockGst = parseFloat(data.stockGst) || data.stock;
+                        data.stockGst = hasGstInput ? (parseFloat(data.stockGst) || 0) : data.stock;
                         data.stockNonGst = parseFloat(data.stockNonGst) || 0;
                         
                         // Seed the historical Opening Stock ledger
-                        data.openingStock = data.stock;
+                        data.openingStock = Math.round((data.stockGst + data.stockNonGst) * 100) / 100;
                         data.openingStockGst = data.stockGst;
                         data.openingStockNonGst = data.stockNonGst;
                     }
@@ -5169,7 +5172,7 @@ if (data.id && splitConfirmed) {
                                         }
                                         if (rRef === ref) applyAmt += aAmt;
                                     });
-                                    if (remainingPayment > 0.01 && rRefs[0] === ref) applyAmt += remainingPayment;
+                                    if (remainingPayment > 0.01 && rRefs[0] === ref && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) applyAmt += remainingPayment;
                                     totalPaid += applyAmt;
                                 }
                             }
@@ -5604,7 +5607,7 @@ if (data.id && splitConfirmed) {
                                 paymentMap[ref] = (paymentMap[ref] || 0) + applyAmt;
                             }
                         });
-                        if (remainingPayment > 0.01 && refs[0]) paymentMap[refs[0]] = (paymentMap[refs[0]] || 0) + remainingPayment;
+                        if (remainingPayment > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) paymentMap[refs[0]] = (paymentMap[refs[0]] || 0) + remainingPayment;
                     }
                 }
             }
@@ -5844,7 +5847,7 @@ if (data.id && splitConfirmed) {
             
             const linkedManualReceipts = receipts.filter(r => {
                 const refs = String(r.invoiceRef || '').split(',').map(x => x.trim());
-                return refs.some(ref => uniqueRefs.includes(ref)) && r.ledgerId === partyId && r.isAutoGenerated === false;
+                return refs.some(ref => uniqueRefs.includes(ref)) && r.ledgerId === partyId && !r.isAutoGenerated;
             });
             
             if (linkedManualReceipts.length > 0) {
@@ -5930,7 +5933,7 @@ if (data.id && splitConfirmed) {
                 // Check if any of the manual receipt refs match ANY of the document's IDs
                 const linkedManualReceipts = receipts.filter(r => {
                     const refs = String(r.invoiceRef || '').split(',').map(x => x.trim());
-                    return refs.some(ref => uniqueRefs.includes(ref)) && r.ledgerId === partyId && r.isAutoGenerated === false;
+                    return refs.some(ref => uniqueRefs.includes(ref)) && r.ledgerId === partyId && !r.isAutoGenerated;
                 });
                 
                 if (linkedManualReceipts.length > 0) {
@@ -6020,11 +6023,14 @@ if (data.id && splitConfirmed) {
                             const rxRefs = String(rx.invoiceRef).split(',').map(x => x.trim()).filter(Boolean);
                             if (rxRefs.some(x => docRefs.includes(x))) {
                                 let alloc = 0;
-                                if (rx.allocationMap) {
+                                const hasAllocMap = rx.allocationMap && Object.keys(rx.allocationMap).length > 0;
+                                if (hasAllocMap) {
                                     docRefs.forEach(dr => { if (rx.allocationMap[dr] !== undefined) alloc += parseFloat(rx.allocationMap[dr]) || 0; });
+                                } else {
+                                    alloc = (parseFloat(rx.amount) || 0) / (rxRefs.length || 1);
                                 }
-                                if (alloc === 0) alloc = (parseFloat(rx.amount) || 0) / (rxRefs.length || 1);
-                                totalPaidRemaining += alloc;
+                                const sign = (docStore === 'sales') ? (rx.type === 'in' ? 1 : -1) : (rx.type === 'out' ? 1 : -1);
+                                totalPaidRemaining += (alloc * sign);
                             }
                         });
                         
@@ -6619,7 +6625,7 @@ if (data.id && splitConfirmed) {
                                     fastPaymentMap[ref] = (fastPaymentMap[ref] || 0) + applyAmt;
                                 }
                             });
-                            if (remainingPayment > 0.01 && refs[0]) fastPaymentMap[refs[0]] = (fastPaymentMap[refs[0]] || 0) + remainingPayment;
+                            if (remainingPayment > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) fastPaymentMap[refs[0]] = (fastPaymentMap[refs[0]] || 0) + remainingPayment;
                         }
                     }
                 }
@@ -8607,7 +8613,7 @@ if (data.id && splitConfirmed) {
             const sBill = (s.invoiceNo || '').trim();
             const sOrd = (s.orderNo || '').trim();
             const displayNo = (sBill && sOrd && sBill !== sOrd) ? `${sBill} | Ord: ${sOrd}` : (sBill || sOrd || s.id.slice(-4).toUpperCase());
-            const safeDisplay = displayNo.replace(/'/g, "\\'");
+            const safeDisplay = displayNo.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
             const liveSelected = (document.getElementById('expense-linked-invoice').value || '').split(',');
             const isSelected = liveSelected.includes(docNo);
             const checked = isSelected ? 'checked' : '';
@@ -10365,7 +10371,7 @@ if (data.id && splitConfirmed) {
                             }
                             if (apply > 0) paymentMap[`${r.ledgerId}_${ref}`] = (paymentMap[`${r.ledgerId}_${ref}`] || 0) + apply;
                         });
-                        if (rem > 0.01 && refs[0]) paymentMap[`${r.ledgerId}_${refs[0]}`] = (paymentMap[`${r.ledgerId}_${refs[0]}`] || 0) + rem;
+                        if (rem > 0.01 && refs[0] && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) paymentMap[`${r.ledgerId}_${refs[0]}`] = (paymentMap[`${r.ledgerId}_${refs[0]}`] || 0) + rem;
                     }
                 });
                 const sMap = {};
@@ -10751,7 +10757,7 @@ if (data.id && splitConfirmed) {
                                 if (!payDateMap[k] || rTime > payDateMap[k]) payDateMap[k] = rTime;
                             }
                         });
-                        if (rem > 0.01 && refs[0]) {
+                        if (rem > 0.01 && refs[0] && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) {
                             const k = `${r.ledgerId}_${refs[0]}`;
                             payAmtMap[k] = (payAmtMap[k] || 0) + rem;
                             if (!payDateMap[k] || rTime > payDateMap[k]) payDateMap[k] = rTime;
@@ -11078,7 +11084,7 @@ if (data.id && splitConfirmed) {
                             }
                             if(apply > 0) { paymentMap[`${r.ledgerId}_${ref}`] = (paymentMap[`${r.ledgerId}_${ref}`]||0) + apply; }
                         });
-                        if(rem > 0.01 && refs[0]) paymentMap[`${r.ledgerId}_${refs[0]}`] = (paymentMap[`${r.ledgerId}_${refs[0]}`]||0) + rem;
+                        if(rem > 0.01 && refs[0] && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) paymentMap[`${r.ledgerId}_${refs[0]}`] = (paymentMap[`${r.ledgerId}_${refs[0]}`]||0) + rem;
                     }
                 });
 
@@ -11794,7 +11800,7 @@ window.triggerKhataReport = async () => {
         <div id="khata-party-list" style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
             ${parties.map(p => `
                 <div class="tap-target" style="padding:14px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;"
-                     onclick="window.executeKhataReport('${p.id}', '${(p.name || 'Unknown').replace(/'/g, "\\'")}', '${p.type}'); this.closest('.bottom-sheet').remove(); document.getElementById('khata-overlay')?.remove();">
+                     onclick="window.executeKhataReport('${p.id}', '${(p.name || 'Unknown').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;')}', '${p.type}'); this.closest('.bottom-sheet').remove(); document.getElementById('khata-overlay').remove();">
                     <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
                         <div class="icon-circle" style="width:38px; height:38px; background:${String(p.type).toLowerCase() === 'customer' ? 'rgba(0, 97, 164, 0.1)' : 'rgba(186, 26, 26, 0.1)'}; color:${String(p.type).toLowerCase() === 'customer' ? '#42a5f5' : 'var(--md-error)'}; box-shadow:none; flex-shrink:0;">
                             <span class="material-symbols-outlined" style="font-size:20px;">${String(p.type).toLowerCase() === 'customer' ? 'person' : 'storefront'}</span>
@@ -11994,7 +12000,7 @@ window.executeAccountReport = async (accountId) => {
     <div id="activity-account-viewer" class="activity-screen" style="z-index: ${_z}; display: flex; flex-direction: column;">
         <div class="activity-header">
             <div style="display: flex; align-items: center; gap: 16px;">
-                <span class="material-symbols-outlined tap-target" onclick="document.getElementById('activity-account-viewer').classList.remove('open'); setTimeout(() => document.getElementById('activity-account-viewer').remove(), 350);">arrow_back</span>
+                <span class="material-symbols-outlined tap-target" onclick="const v = document.getElementById('activity-account-viewer'); if(v) { v.classList.remove('open'); setTimeout(() => v.remove(), 350); }">arrow_back</span>
                 <strong style="font-size: 18px;">Account Statement</strong>
             </div>
             
