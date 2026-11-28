@@ -1062,8 +1062,8 @@ const UI = {
         if (completedGroup) completedGroup.classList.add('hidden');
         if (shippedInput) shippedInput.disabled = false;
         
-        // 🚨 THE FIX: For Purchases, show the Shipping/Received data as long as it's not a Draft PO!
-        if (status === 'Shipped' || status === 'Unpaid' || (type === 'purchase' && status !== 'Open')) {
+        // Show Shipped/Dispatch Date only once Shipped (Completed is handled below)
+        if (status === 'Shipped') {
             if (shippedGroup) shippedGroup.classList.remove('hidden');
             
             // 🚨 ENTERPRISE FIX: Auto-set Dispatched Date to Today if either the hidden input OR mobile box is blank!
@@ -1770,7 +1770,9 @@ const UI = {
                     }
                     const attentionClass = isOverdue ? 'requires-attention' : '';
                     
-                    const warningHTML = isOverdue ? `<span style="color:var(--md-error); font-size:10.5px; font-weight:700; background:rgba(186, 26, 26, 0.1); padding:2px 8px; border-radius:999px; line-height:1.35; display:inline-flex; align-items:center; white-space:nowrap;">${exactDays}d overdue</span>` : '';
+                    const unshippedHTML = (s.status === 'Unpaid' && !isReturn) ? `<span style="color:#d97706; font-size:10.5px; font-weight:700; background:rgba(245, 127, 23, 0.12); padding:2px 8px; border-radius:999px; line-height:1.35; display:inline-flex; align-items:center; white-space:nowrap;">Not Shipped</span>` : '';
+                    const overdueHTML = isOverdue ? `<span style="color:var(--md-error); font-size:10.5px; font-weight:700; background:rgba(186, 26, 26, 0.1); padding:2px 8px; border-radius:999px; line-height:1.35; display:inline-flex; align-items:center; white-space:nowrap;">${exactDays}d overdue</span>` : '';
+                    const warningHTML = unshippedHTML + overdueHTML;
                     
                     return `
                     <div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); ${isReturn ? 'border-left: 4px solid var(--md-error);' : ''}" onclick="window.openInvoiceOverview('sales', '${s.id}')">
@@ -1946,7 +1948,7 @@ const UI = {
                             const attentionClass = (p.status === 'Open') ? 'requires-attention' : '';
                             
                             // 🚨 ENTERPRISE UX: Fixed-height structural grid for perfect uniformity!
-                            const warningHTML = '';
+                            const warningHTML = (p.status === 'Unpaid' && !isReturn) ? `<span style="color:#d97706; font-size:10.5px; font-weight:700; background:rgba(245, 127, 23, 0.12); padding:2px 8px; border-radius:999px; line-height:1.35; display:inline-flex; align-items:center; white-space:nowrap;">Not Received</span>` : '';
                             
                             return `
 <div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); ${isReturn ? 'border-left: 4px solid var(--md-error);' : ''}" onclick="window.openInvoiceOverview('purchase', '${p.id}')">
@@ -3296,7 +3298,7 @@ const UI = {
                 const isReturn = s.documentType === 'return';
                 const modifier = isReturn ? -1 : 1;
                 const val = (parseFloat(s.grandTotal) || 0) * modifier;
-                if (s.status === 'Open') {
+                if (s.status === 'Open' || s.status === 'Unpaid') {
                     openOrders += val;
                     if (!isReturn) openCount++;
                     window._fulfillmentBuckets.Open.push(s);
@@ -3311,6 +3313,9 @@ const UI = {
                 }
             }
         });
+        if (document.getElementById('sheet-fulfillment-bucket') && window._activeFulfillmentBucket && window.app && typeof window.app.openFulfillmentBucketModal === 'function') {
+            window.app.openFulfillmentBucketModal(window._activeFulfillmentBucket.statusKey, window._activeFulfillmentBucket.title);
+        }
 
         if(document.getElementById('dash-orders-open')) document.getElementById('dash-orders-open').innerHTML = `
             <span style="display: inline-flex; align-items: center; gap: 8px;">
@@ -3496,6 +3501,9 @@ const UI = {
             } else {
                 overdueContainer.classList.add('hidden');
             }
+        }
+        if (document.getElementById('sheet-overdue-bucket') && window.app && typeof window.app.openOverdueBucketModal === 'function') {
+            window.app.openOverdueBucketModal(window._activeOverdueTitle || 'Overdue Collections');
         }
 
         // 🚨 SOLLO FIX: Trigger the Chart Engine to render the Financial Overview!
@@ -6822,6 +6830,10 @@ window.quickUpdateStatus = async function(storeName, docId, newStatus) {
         await window.saveRecord(storeName, doc);
     }
 
+    if (newStatus === 'Shipped' && window.app && typeof window.app.autoCompleteInvoices === 'function') {
+        const pId = storeName === 'sales' ? doc.customerId : doc.supplierId;
+        if (pId) await window.app.autoCompleteInvoices(pId, storeName, todayStr);
+    }
     // Wipe cache and trigger background refresh
     if (window.AppCache) window.AppCache[storeName] = null;
     
@@ -7003,12 +7015,17 @@ window.openInvoiceOverview = function(type, id) {
         
         // Exact Banner Logic
         let bannerStatusText = statusText;
-        if (statusText === 'Paid' && safePaidDate) {
+        if (statusText === 'Paid' && doc.status === 'Unpaid') {
+            bannerStatusText = `PAID • ${isSales ? 'NOT DISPATCHED' : 'NOT RECEIVED'}`;
+        } else if (statusText === 'Paid' && safePaidDate) {
             bannerStatusText = `PAID • ${safePaidDate}`;
         } else if (safeCompDate && doc.status === 'Completed') {
             bannerStatusText = `COMPLETED • ${safeCompDate}`;
+        } else if (statusText === 'Partially Paid' && doc.status === 'Unpaid') {
+            bannerStatusText = `PARTIALLY PAID • ${isSales ? 'NOT DISPATCHED' : 'NOT RECEIVED'}`;
         } else if ((statusText === 'Shipped' || statusText === 'Unpaid') && safeShipDate) {
-            bannerStatusText = `${statusText.toUpperCase()} • ${safeShipDate}`;
+            const shipLabel = (!isSales && statusText === 'Shipped') ? 'RECEIVED' : statusText.toUpperCase();
+            bannerStatusText = `${shipLabel} • ${safeShipDate}`;
         }
 
         // Exact Date Grid Logic (Smart De-duplication)
@@ -7023,7 +7040,7 @@ window.openInvoiceOverview = function(type, id) {
         // 3. Show Shipped Date ONLY if the invoice is Completed or Paid. 
         // (If it is only 'Shipped', the dispatch date is already in the main banner!)
         if (safeShipDate && (statusText === 'Paid' || doc.status === 'Completed')) {
-            dateItems.push({ label: 'Dispatched', val: safeShipDate }); 
+            dateItems.push({ label: isSales ? 'Dispatched' : 'Received', val: safeShipDate });
         }
         
         // 4. NEVER show Completed or Paid Date in this grid, because they are always displayed in the top Banner!
@@ -7225,10 +7242,10 @@ window.openInvoiceOverview = function(type, id) {
             ? (isSales ? 'Credit Note' : 'Debit Note')
             : (doc.status === 'Open' ? (isSales ? 'Draft Estimate' : 'Draft PO') : (isSales ? (isNonGST ? 'Bill of Supply' : 'Tax Invoice') : 'Purchase Bill'));
         const step1Done = true;
-        const step2Done = Boolean(safeShipDate || doc.status === 'Shipped' || doc.status === 'Completed' || statusText === 'Paid');
+        const step2Done = Boolean(safeShipDate || doc.status === 'Shipped' || doc.status === 'Completed');
         const step3Done = Boolean(statusText === 'Paid' || statusText === 'Advance Paid');
         const step1Sub = safeOrdDate || safeInvDate || 'Saved';
-        const step2Sub = safeShipDate || (step2Done ? 'Dispatched' : 'Pending');
+        const step2Sub = safeShipDate || (step2Done ? (isSales ? 'Dispatched' : 'Received') : 'Pending');
         const step3Sub = safePaidDate || safeCompDate || (step3Done ? 'Settled' : (balance > 0.01 ? 'Due' : 'Pending'));
         let quickActionHTML = '';
         if (doc.status === 'Open') {
@@ -7242,7 +7259,7 @@ window.openInvoiceOverview = function(type, id) {
             quickActionHTML = `
             <div style="padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant); background: transparent; display: flex; gap: 8px;">
                 <button class="btn-primary tap-target" style="flex: 1; padding: 11px 14px; border-radius: 10px; font-weight: 800; font-size: 13px; background: #f57f17; color: #fff; border: none; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="if(window.quickUpdateStatus) window.quickUpdateStatus('${storeKey}', '${doc.id}', 'Shipped')">
-                    <span class="material-symbols-outlined" style="font-size: 19px;">local_shipping</span> Mark as Dispatched
+                    <span class="material-symbols-outlined" style="font-size: 19px;">local_shipping</span> ${isSales ? 'Mark as Dispatched' : 'Mark as Received'}
                 </button>
             </div>`;
         } else if ((doc.status === 'Unpaid' || doc.status === 'Shipped') && safeShipDate && !safeCompDate && doc.status !== 'Completed' && doc.status !== 'Cancelled') {
@@ -7323,7 +7340,7 @@ window.openInvoiceOverview = function(type, id) {
                         <div style="display: flex; flex-direction: column; align-items: center; z-index: 2; flex: 1;">
                             <div style="display: flex; align-items: center; gap: 5px;">
                                 <span class="material-symbols-outlined" style="font-size: 16px; color: ${step2Done ? '#16a34a' : 'var(--md-text-muted)'}; font-variation-settings: 'FILL' ${step2Done ? 1 : 0};">${step2Done ? 'local_shipping' : 'schedule'}</span>
-                                <span style="font-size: 11px; font-weight: 800; color: ${step2Done ? 'var(--md-on-surface)' : 'var(--md-text-muted)'};">Dispatched</span>
+                                <span style="font-size: 11px; font-weight: 800; color: ${step2Done ? 'var(--md-on-surface)' : 'var(--md-text-muted)'};">${isSales ? 'Dispatched' : 'Received'}</span>
                             </div>
                             <small style="font-size: 10px; color: var(--md-text-muted); margin-top: 2px;">${step2Sub}</small>
                         </div>

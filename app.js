@@ -881,6 +881,9 @@ const app = {
                         document.getElementById('aging-30-bar').style.width = totalDue > 0 ? `${(bucket30/totalDue)*100}%` : '0%';
                         document.getElementById('aging-60-bar').style.width = totalDue > 0 ? `${(bucket60/totalDue)*100}%` : '0%';
                         document.getElementById('aging-90-bar').style.width = totalDue > 0 ? `${(bucket90/totalDue)*100}%` : '0%';
+                        if (document.getElementById('sheet-aging-bucket') && window._activeAgingBucket && window.app && typeof window.app.openAgingBucketModal === 'function') {
+                            window.app.openAgingBucketModal(window._activeAgingBucket.bucketKey, window._activeAgingBucket.title);
+                        }
                     } catch (err) { console.error("Aging calculation failed:", err); totalEl.innerText = "₹0.00"; }
                 }, 50);
             }
@@ -891,8 +894,10 @@ const app = {
             ? [...((window._agingBuckets && window._agingBuckets['90']) || []), ...((window._agingBuckets && window._agingBuckets['60']) || []), ...((window._agingBuckets && window._agingBuckets['30']) || [])]
             : ((window._agingBuckets && window._agingBuckets[bucketKey]) || []);
         const list = rawList.slice().sort((a, b) => b.days - a.days || b.balance - a.balance);
+        window._activeAgingBucket = { bucketKey, title };
         const existingSheet = document.getElementById('sheet-aging-bucket');
         const existingOverlay = document.getElementById('aging-bucket-overlay');
+        const prevZ = existingSheet ? parseInt(existingSheet.style.zIndex, 10) : 0;
         if (existingSheet) existingSheet.remove();
         if (existingOverlay) existingOverlay.remove();
         const total = list.reduce((s, x) => s + (parseFloat(x.balance) || 0), 0);
@@ -930,7 +935,7 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || ''} ${x.invoiceNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
-        const _z = window._getTopZ ? window._getTopZ() : 5200;
+        const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
         const html = `<div id="aging-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-aging-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
             <div id="sheet-aging-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
                 <div style="background: var(--md-surface); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant);">
@@ -1171,8 +1176,10 @@ const app = {
                 ? [...(buckets.Open || []), ...(buckets.Shipped || []), ...(buckets.Completed || [])]
                 : (buckets[statusKey] || []));
         const list = rawList.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (parseFloat(b.grandTotal) || 0) - (parseFloat(a.grandTotal) || 0));
+        window._activeFulfillmentBucket = { statusKey, title };
         const existingSheet = document.getElementById('sheet-fulfillment-bucket');
         const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
+        const prevZ = existingSheet ? parseInt(existingSheet.style.zIndex, 10) : 0;
         if (existingSheet) existingSheet.remove();
         if (existingOverlay) existingOverlay.remove();
         const total = list.reduce((sum, s) => sum + ((parseFloat(s.grandTotal) || 0) * (s.documentType === 'return' ? -1 : 1)), 0);
@@ -1193,7 +1200,36 @@ const app = {
                 const smartOrd = /^ord\b/i.test(sOrd) ? sOrd : (sOrd ? `Ord: ${sOrd}` : '');
                 const invNo = (sBill && sOrd && sBill !== sOrd) ? `${sBill} • ${smartOrd}` : (sBill || sOrd || 'Draft');
                 const st = item.status || 'Open';
-                const badgeText = isRet ? 'Return' : st;
+                let badgeHTML = `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${getTint(st)}; color: ${getColor(st)};">${esc(isRet ? 'Return' : st)}</span>`;
+                if (!isRet && st === 'Unpaid') {
+                    const allCash = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.cashbook) ? window.UI.state.rawData.cashbook : [];
+                    const allSales = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.sales) ? window.UI.state.rawData.sales : [];
+                    const refs = [...new Set([item.invoiceNo, item.orderNo, item.id].filter(Boolean))];
+                    let settled = 0;
+                    allCash.forEach(c => {
+                        if (c.firmId === item.firmId && c.ledgerId === item.customerId && c.type === 'in' && c.invoiceRef) {
+                            if (c.allocationMap && Object.keys(c.allocationMap).length > 0) {
+                                refs.forEach(r => { if (c.allocationMap[r] !== undefined) settled += parseFloat(c.allocationMap[r]) || 0; });
+                            } else {
+                                const cRefs = String(c.invoiceRef).split(',').map(x => x.trim()).filter(Boolean);
+                                if (cRefs.some(r => refs.includes(r))) settled += (parseFloat(c.amount) || 0) / (cRefs.length || 1);
+                            }
+                        }
+                    });
+                    allSales.forEach(d => {
+                        if (d.firmId === item.firmId && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && refs.includes(d.orderNo)) {
+                            settled += Math.abs(parseFloat(d.grandTotal) || 0);
+                        }
+                    });
+                    const gTotal = parseFloat(item.grandTotal) || 0;
+                    const payPill = (gTotal > 0 && settled >= gTotal - 0.5)
+                        ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(20, 108, 46, 0.12); color: var(--md-success);">Paid</span>`
+                        : (settled > 0.01
+                            ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(0, 97, 164, 0.12); color: var(--md-primary);">Partial</span>`
+                            : `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(186, 26, 26, 0.12); color: var(--md-error);">Due</span>`);
+                    const shipPill = `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(245, 127, 23, 0.14); color: #f57f17;">Not Shipped</span>`;
+                    badgeHTML = `<div style="display: inline-flex; align-items: center; gap: 4px;">${payPill}${shipPill}</div>`;
+                }
                 const fmtDate = (window.Utils && window.Utils.formatDateDisplay && item.date) ? window.Utils.formatDateDisplay(item.date) : (item.date || '-');
                 return `
                 <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${String(item.id).replace(/'/g, "\\'")}');" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
@@ -1212,7 +1248,7 @@ const app = {
                     </div>
                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                         <div style="font-size: 14px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(amt)}</div>
-                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${getTint(st)}; color: ${getColor(st)};">${esc(badgeText)}</span>
+                        ${badgeHTML}
                     </div>
                 </li>`;
             }).join('');
@@ -1223,7 +1259,7 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || x.partyName || ''} ${x.orderNo || ''} ${x.invoiceNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
-        const _z = window._getTopZ ? window._getTopZ() : 5200;
+        const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
         const html = `<div id="fulfillment-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
             <div id="sheet-fulfillment-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
                 <div style="background: var(--md-surface); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant);">
@@ -1252,8 +1288,10 @@ const app = {
     openOverdueBucketModal: (title = 'Overdue Collections') => {
         const rawList = Array.isArray(window._overdueBucketList) ? window._overdueBucketList : [];
         const list = rawList.slice().sort((a, b) => (b.diffDays || 0) - (a.diffDays || 0) || (b.balance || 0) - (a.balance || 0));
+        window._activeOverdueTitle = title;
         const existingSheet = document.getElementById('sheet-overdue-bucket');
         const existingOverlay = document.getElementById('overdue-bucket-overlay');
+        const prevZ = existingSheet ? parseInt(existingSheet.style.zIndex, 10) : 0;
         if (existingSheet) existingSheet.remove();
         if (existingOverlay) existingOverlay.remove();
         const total = list.reduce((sum, x) => sum + (parseFloat(x.balance) || 0), 0);
@@ -1293,7 +1331,7 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || ''} ${x.docNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
-        const _z = window._getTopZ ? window._getTopZ() : 5200;
+        const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
         const html = `<div id="overdue-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-overdue-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
             <div id="sheet-overdue-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
                 <div style="background: var(--md-surface); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant);">
@@ -1322,8 +1360,10 @@ const app = {
     openWarehouseCapitalModal: (title = 'Warehouse Capital') => {
         const rawList = Array.isArray(window._warehouseCapitalList) ? window._warehouseCapitalList : [];
         const list = rawList.slice().sort((a, b) => (b.valuation || 0) - (a.valuation || 0));
+        window._activeFulfillmentBucket = { statusKey, title };
         const existingSheet = document.getElementById('sheet-fulfillment-bucket');
         const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
+        const prevZ = existingSheet ? parseInt(existingSheet.style.zIndex, 10) : 0;
         if (existingSheet) existingSheet.remove();
         if (existingOverlay) existingOverlay.remove();
         const total = list.reduce((sum, x) => sum + (parseFloat(x.valuation) || 0), 0);
@@ -1385,8 +1425,10 @@ const app = {
     },
     openNetProfitModal: (title = 'True Net Profit') => {
         const d = window._netProfitBreakdown || { totalSales: 0, outputGst: 0, indirectIncome: 0, netRevenue: 0, cogs: 0, stockGain: 0, grossMargin: 0, totalExpenses: 0, indirectExpense: 0, stockLoss: 0, totalOperatingCosts: 0, trueNetProfit: 0 };
+        window._activeFulfillmentBucket = { statusKey, title };
         const existingSheet = document.getElementById('sheet-fulfillment-bucket');
         const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
+        const prevZ = existingSheet ? parseInt(existingSheet.style.zIndex, 10) : 0;
         if (existingSheet) existingSheet.remove();
         if (existingOverlay) existingOverlay.remove();
         const fmt = (n) => {
@@ -4106,9 +4148,11 @@ const app = {
                     let safeShippedDate = document.getElementById(`${type}-shipped-date`).value;
                     let safeCompletedDate = document.getElementById(`${type}-completed-date`).value;
 
-                    // Only clear dates if it is a Draft (Open)
-                    if (currentStatus === 'Open') {
+                    // Clear dates that don't apply to the current workflow stage
+                    if (currentStatus === 'Open' || currentStatus === 'Unpaid') {
                         safeShippedDate = '';
+                        safeCompletedDate = '';
+                    } else if (currentStatus === 'Shipped') {
                         safeCompletedDate = '';
                     }
 
@@ -5192,7 +5236,7 @@ if (data.id && splitConfirmed) {
                                     // 🚨 ENTERPRISE FIX: Fulfillment-Aware Auto-Close
                                     // Purchases and Unpaid sales invoices bypass the strict Shipped check!
                                     if ((totalPaid + totalReturned) >= parseFloat(linkedInvoice.grandTotal) - 0.5) { 
-                                        if (storeName === 'purchases' || linkedInvoice.status === 'Shipped' || linkedInvoice.status === 'Unpaid') {
+                                        if (linkedInvoice.status === 'Shipped') {
                                             // 🚨 FIX: Apply the Status Memory Shield to Manual Payments too!
                                             linkedInvoice._preCompleteStatus = linkedInvoice._preCompleteStatus || linkedInvoice.status;
                                             linkedInvoice.status = 'Completed';
@@ -5650,7 +5694,7 @@ if (data.id && splitConfirmed) {
             advGST = 0;
             
             if (finalBal <= 0.01) {
-                if (storeName === 'purchases' || item.doc.status === 'Shipped' || item.doc.status === 'Unpaid') {
+                if (item.doc.status === 'Shipped') {
                     item.doc._preCompleteStatus = item.doc._preCompleteStatus || item.doc.status; 
                     item.doc.status = 'Completed';
                     const fallbackDate = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
