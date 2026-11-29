@@ -3477,6 +3477,7 @@ const UI = {
                         dateDisplay: (window.Utils && window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(s.date) : s.date) || 'Unknown Date',
                         diffDays,
                         balance,
+                        billTotal: parseFloat(s.grandTotal) || 0,
                         phone
                     };
                 });

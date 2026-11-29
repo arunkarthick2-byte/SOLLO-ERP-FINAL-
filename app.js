@@ -866,7 +866,7 @@ const app = {
                                         const sOrd = (sale.orderNo || '').trim();
                                         const smartOrd = /^ord\b/i.test(sOrd) ? sOrd : (sOrd ? `Ord: ${sOrd}` : '');
                                         const agingDocLabel = (sBill && sOrd && sBill !== sOrd) ? `${sBill} • ${smartOrd}` : (sBill || sOrd || 'Invoice');
-                                        const agingEntry = { id: sale.id, invoiceNo: agingDocLabel, customerName: sale.customerName || 'Customer', date: baseDate || sale.date || '', days: diffDays, balance, status: sale.status };
+                                        const agingEntry = { id: sale.id, invoiceNo: agingDocLabel, customerName: sale.customerName || 'Customer', date: baseDate || sale.date || '', days: diffDays, balance, billTotal: parseFloat(sale.grandTotal) || 0, status: sale.status };
                                         if (diffDays <= 30) { bucket30 += balance; window._agingBuckets['30'].push(agingEntry); }
                                         else if (diffDays <= 60) { bucket60 += balance; window._agingBuckets['60'].push(agingEntry); }
                                         else { bucket90 += balance; window._agingBuckets['90'].push(agingEntry); }
@@ -927,6 +927,7 @@ const app = {
                     </div>
                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                         <div style="font-size: 14px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(item.balance)}</div>
+                        ${(item.billTotal && item.billTotal - item.balance > 0.5) ? `<div style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); font-variant-numeric: tabular-nums;">of ${fmt(item.billTotal)}</div>` : ''}
                         <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${item.status === 'Unpaid' ? 'rgba(245, 127, 23, 0.14)' : getRowTint(item.days)}; color: ${item.status === 'Unpaid' ? '#f57f17' : getRowColor(item.days)};">${item.status === 'Unpaid' ? 'Not Shipped' : `${item.days}d overdue`}</span>
                     </div>
                 </li>`).join('');
@@ -1204,17 +1205,18 @@ const app = {
                 const invNo = (sBill && sOrd && sBill !== sOrd) ? `${sBill} • ${smartOrd}` : (sBill || sOrd || 'Draft');
                 const st = item.status || 'Open';
                 let badgeHTML = `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${getTint(st)}; color: ${getColor(st)};">${esc(isRet ? 'Return' : st)}</span>`;
-                if (!isRet && st === 'Unpaid') {
+                if (!isRet && (st === 'Unpaid' || st === 'Shipped')) {
                     const allCash = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.cashbook) ? window.UI.state.rawData.cashbook : [];
                     const allSales = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.sales) ? window.UI.state.rawData.sales : [];
                     const refs = [...new Set([item.invoiceNo, item.orderNo, item.id].filter(Boolean))];
                     let settled = 0;
                     allCash.forEach(c => {
-                        if (c.firmId === item.firmId && c.ledgerId === item.customerId && c.type === 'in' && c.invoiceRef) {
+                        const rawRef = c.invoiceRef || c.linkedInvoice;
+                        if (c.firmId === item.firmId && String(c.ledgerId) === String(item.customerId) && c.type === 'in' && rawRef) {
                             if (c.allocationMap && Object.keys(c.allocationMap).length > 0) {
                                 refs.forEach(r => { if (c.allocationMap[r] !== undefined) settled += parseFloat(c.allocationMap[r]) || 0; });
                             } else {
-                                const cRefs = String(c.invoiceRef).split(',').map(x => x.trim()).filter(Boolean);
+                                const cRefs = String(rawRef).split(',').map(x => x.trim()).filter(Boolean);
                                 if (cRefs.some(r => refs.includes(r))) settled += (parseFloat(c.amount) || 0) / (cRefs.length || 1);
                             }
                         }
@@ -1225,13 +1227,22 @@ const app = {
                         }
                     });
                     const gTotal = parseFloat(item.grandTotal) || 0;
-                    const payPill = (gTotal > 0 && settled >= gTotal - 0.5)
-                        ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(20, 108, 46, 0.12); color: var(--md-success);">Paid</span>`
-                        : (settled > 0.01
-                            ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(0, 97, 164, 0.12); color: var(--md-primary);">Partial</span>`
-                            : `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(186, 26, 26, 0.12); color: var(--md-error);">Due</span>`);
-                    const shipPill = `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(245, 127, 23, 0.14); color: #f57f17;">Not Shipped</span>`;
-                    badgeHTML = `<div style="display: inline-flex; align-items: center; gap: 4px;">${payPill}${shipPill}</div>`;
+                    const remaining = Math.max(0, gTotal - settled);
+                    if (st === 'Shipped') {
+                        badgeHTML = (gTotal > 0 && remaining <= 0.5)
+                            ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(20, 108, 46, 0.12); color: var(--md-success);">Paid</span>`
+                            : (settled > 0.01
+                                ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(234, 88, 12, 0.12); color: #ea580c;">Due: ${fmt(remaining)}</span>`
+                                : `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(186, 26, 26, 0.12); color: var(--md-error);">Due: ${fmt(remaining)}</span>`);
+                    } else {
+                        const payPill = (gTotal > 0 && remaining <= 0.5)
+                            ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(20, 108, 46, 0.12); color: var(--md-success);">Paid</span>`
+                            : (settled > 0.01
+                                ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(0, 97, 164, 0.12); color: var(--md-primary);">Partial</span>`
+                                : `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(186, 26, 26, 0.12); color: var(--md-error);">Due</span>`);
+                        const shipPill = `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(245, 127, 23, 0.14); color: #f57f17;">Not Shipped</span>`;
+                        badgeHTML = `<div style="display: inline-flex; align-items: center; gap: 4px;">${payPill}${shipPill}</div>`;
+                    }
                 }
                 const fmtDate = (window.Utils && window.Utils.formatDateDisplay && item.date) ? window.Utils.formatDateDisplay(item.date) : (item.date || '-');
                 return `
@@ -1262,6 +1273,33 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || x.partyName || ''} ${x.orderNo || ''} ${x.invoiceNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
+        let shippedPendingTotal = 0;
+        if (statusKey === 'Shipped') {
+            const allCashH = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.cashbook) ? window.UI.state.rawData.cashbook : [];
+            const allSalesH = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.sales) ? window.UI.state.rawData.sales : [];
+            list.forEach(item => {
+                if (item.documentType === 'return') return;
+                const refsH = [...new Set([item.invoiceNo, item.orderNo, item.id].filter(Boolean))];
+                let paidH = 0;
+                allCashH.forEach(c => {
+                    const rawRef = c.invoiceRef || c.linkedInvoice;
+                    if (c.firmId === item.firmId && String(c.ledgerId) === String(item.customerId) && c.type === 'in' && rawRef) {
+                        if (c.allocationMap && Object.keys(c.allocationMap).length > 0) {
+                            refsH.forEach(r => { if (c.allocationMap[r] !== undefined) paidH += parseFloat(c.allocationMap[r]) || 0; });
+                        } else {
+                            const cRefs = String(rawRef).split(',').map(x => x.trim()).filter(Boolean);
+                            if (cRefs.some(r => refsH.includes(r))) paidH += (parseFloat(c.amount) || 0) / (cRefs.length || 1);
+                        }
+                    }
+                });
+                allSalesH.forEach(d => {
+                    if (d.firmId === item.firmId && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && refsH.includes(d.orderNo)) {
+                        paidH += Math.abs(parseFloat(d.grandTotal) || 0);
+                    }
+                });
+                shippedPendingTotal += Math.max(0, (parseFloat(item.grandTotal) || 0) - paidH);
+            });
+        }
         const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
         const html = `<div id="fulfillment-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
             <div id="sheet-fulfillment-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
@@ -1274,7 +1312,10 @@ const app = {
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
                         <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${orderCount} ${statusKey === 'Revenue' ? 'Invoice' : 'Order'}${orderCount === 1 ? '' : 's'}</span>
-                        <strong style="font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
+                        <div style="text-align: right;">
+                            <strong style="display: block; font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
+                            ${statusKey === 'Shipped' ? `<small style="display: block; font-size: 11px; font-weight: 700; color: ${shippedPendingTotal > 0.5 ? 'var(--md-error)' : 'var(--md-success)'}; margin-top: 2px; font-variant-numeric: tabular-nums;">Pending: ${fmt(shippedPendingTotal)}</small>` : ''}
+                        </div>
                     </div>
                     <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
                         <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
@@ -1315,6 +1356,7 @@ const app = {
                     </div>
                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
                         <div style="font-size: 14.5px; font-weight: 800; color: var(--md-error); font-variant-numeric: tabular-nums;">${fmt(item.balance)}</div>
+                        ${(item.billTotal && item.billTotal - item.balance > 0.5) ? `<div style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); font-variant-numeric: tabular-nums;">of ${fmt(item.billTotal)}</div>` : ''}
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span style="background: rgba(186, 26, 26, 0.12); color: var(--md-error); padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; white-space: nowrap;">${item.diffDays || 0}d overdue</span>
                             <div class="tap-target" title="WhatsApp Reminder" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareOverdueReminder('${safePhone}', '${safeName}', ${parseFloat(item.balance) || 0}, '${safeDocNo}');" style="width: 28px; height: 28px; border-radius: 50%; background: rgba(22, 163, 74, 0.12); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
@@ -1455,7 +1497,8 @@ const app = {
         rowsHtml += row('Net Revenue', d.netRevenue, { bold: true, highlight: true });
         rowsHtml += row('Less: Cost of Goods Sold (COGS)', -Math.abs(d.cogs), { color: 'var(--md-error)' });
         if (d.stockGain) rowsHtml += row('Add: Stock Gains', d.stockGain, { color: 'var(--md-success)' });
-        rowsHtml += row('Gross Margin', d.grossMargin, { bold: true, highlight: true });
+        const grossPct = d.netRevenue > 0 ? ((d.grossMargin / d.netRevenue) * 100).toFixed(1) + '%' : '0.0%';
+        rowsHtml += row(`Gross Margin (${grossPct})`, d.grossMargin, { bold: true, highlight: true });
         rowsHtml += row('Less: Direct Expenses', -Math.abs(d.totalExpenses), { color: 'var(--md-error)' });
         if (d.indirectExpense) rowsHtml += row('Less: Indirect Expenses', -Math.abs(d.indirectExpense), { color: 'var(--md-error)' });
         if (d.stockLoss) rowsHtml += row('Less: Stock Loss', -Math.abs(d.stockLoss), { color: 'var(--md-error)' });
