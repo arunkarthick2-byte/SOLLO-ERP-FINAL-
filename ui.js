@@ -1414,7 +1414,7 @@ const UI = {
             const chipId = `active-filter-chip-${tab}`;
             let chipWrap = document.getElementById(chipId);
             if (activeFilter && activeFilter !== 'All' && !(tab === 'masters' && window.UI.state.suppressMasterFilterChip)) {
-                const labelMap = { AdvanceSettle: 'Can Settle with Advance', AdvancePool: 'Advance Pool', Unallocated: 'Unallocated', Pending: 'Pending', Paid: 'Settled', Open: 'Open / Draft' };
+                const labelMap = { AdvanceSettle: 'Can Settle with Advance', AdvancePool: 'Advance Pool', Unallocated: 'Unallocated', Pending: 'Pending', Paid: 'Settled', Open: tab === 'purchases' ? 'Open / Not Received' : 'Open / Not Shipped' };
                 const chipLabel = labelMap[activeFilter] || activeFilter;
                 if (!chipWrap) {
                     chipWrap = document.createElement('div');
@@ -1643,15 +1643,15 @@ const UI = {
                 
                 const balance = Math.max(0, (parseFloat(s.grandTotal) || 0) - paid - returnTotal);
                 
-                if (activeFilter === 'Open') matchFilter = s.status === 'Open';
-                else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return'; 
+                if (activeFilter === 'Open') matchFilter = s.status === 'Open' || s.status === 'Unpaid';
+                else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Cancelled' && s.documentType !== 'return';
                 else if (activeFilter === 'Shipped') matchFilter = s.status === 'Shipped';
                 else if (activeFilter === 'Cancelled') matchFilter = s.status === 'Cancelled';
                 else if (activeFilter === 'To Receive') matchFilter = balance > 0.01 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return';
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return' && (floatingPools[s.invoiceType === 'Non-GST' ? `${s.customerId}_Non` : `${s.customerId}_GST`] || 0) > 0.01;
                 else if (activeFilter === 'Overdue') {
                     matchFilter = false;
-                    if (balance >= 100 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return') {
+                    if (balance >= 100 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && s.documentType !== 'return') {
                         const baseDate = s.shippedDate ? s.shippedDate : s.date;
                         if (baseDate) {
                             const parts = baseDate.split('-'); 
@@ -1754,7 +1754,7 @@ const UI = {
                     // 🚨 ENTERPRISE UX: DASHBOARD SYNCED PULSING DOT
                     let isOverdue = false;
                     let exactDays = 0;
-                    if (balance >= 100 && s.status !== 'Open' && s.status !== 'Cancelled' && !isReturn) {
+                    if (balance >= 100 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && !isReturn) {
                         const baseDate = s.shippedDate ? s.shippedDate : s.date;
                         if (baseDate) {
                             const parts = baseDate.split('-'); 
@@ -1853,8 +1853,8 @@ const UI = {
                 // ENTERPRISE FIX: The "Ghost Penny" Shield for Purchases!
                 if (activeFilter === 'To Pay') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return';
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return' && (floatingPools[p.invoiceType === 'Non-GST' ? `${p.supplierId}_Non` : `${p.supplierId}_GST`] || 0) > 0.01;
-                else if (activeFilter === 'Open') matchFilter = p.status === 'Open';
-                else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return'; 
+                else if (activeFilter === 'Open') matchFilter = p.status === 'Open' || p.status === 'Unpaid';
+                else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && p.status !== 'Open' && p.status !== 'Unpaid' && p.status !== 'Cancelled' && p.documentType !== 'return';
                 else if (activeFilter === 'Cancelled') matchFilter = p.status === 'Cancelled';
                 else if (activeFilter === 'GST') matchFilter = p.invoiceType !== 'Non-GST';
                 else if (activeFilter === 'Non-GST') matchFilter = p.invoiceType === 'Non-GST';
@@ -3232,7 +3232,8 @@ const UI = {
                                              UI.state.rawData.purchases.some(p => p.supplierId === c.ledgerId);
                 const ledgerName = (c.ledgerName || '').toLowerCase();
                 
-                if (!isCustomerOrSupplier && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
+                const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
+                if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
                     if (c.type === 'in') {
                         indirectIncome += parseFloat(c.amount) || 0;
                     } else if (c.type === 'out') {
@@ -3393,7 +3394,7 @@ const UI = {
 
         const overdueSales = sales.filter(s => {
             // 🚨 BUG FIX: Prevent Cancelled and manually Completed invoices from triggering false Overdue alarms!
-            if (s.status === 'Open' || s.status === 'Completed' || s.status === 'Cancelled' || s.documentType === 'return') return false;
+            if (s.status === 'Open' || s.status === 'Unpaid' || s.status === 'Completed' || s.status === 'Cancelled' || s.documentType === 'return') return false;
             
             // FIX: Check ALL references to catch cross-linked payments, and respect FIFO completion!
             const uniqueRefs = [...new Set([s.orderNo, s.invoiceNo, s.id].filter(Boolean))];
@@ -4766,7 +4767,7 @@ const UI = {
             if ((!activeFirmId || s.firmId === activeFirmId) && s.date >= startDate && s.date <= endDate && s.status !== 'Open' && s.status !== 'Cancelled') {
                 const modifier = s.documentType === 'return' ? -1 : 1;
                 const netSales = Math.abs(parseFloat(s.grandTotal) || 0) - Math.abs(parseFloat(s.totalGst) || 0);
-                const isGST = (s.invoiceType === 'B2B' || s.invoiceType === 'B2C');
+                const isGST = s.invoiceType !== 'Non-GST';
 
                 if (isGST) gstSales += netSales * modifier;
                 else nonGstSales += netSales * modifier;
@@ -4795,7 +4796,8 @@ const UI = {
             if ((!activeFirmId || c.firmId === activeFirmId) && c.date >= startDate && c.date <= endDate && !c.invoiceRef && !c.linkedInvoice) {
                 const isCustomerOrSupplier = c.ledgerId && partyIdSet.has(c.ledgerId);
                 const ledgerName = (c.ledgerName || '').toLowerCase();
-                if (!isCustomerOrSupplier && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
+                const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
+                if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
                     if (c.type === 'in') indirectIncome += parseFloat(c.amount) || 0;
                     else if (c.type === 'out') indirectExpense += parseFloat(c.amount) || 0;
                 }
@@ -4819,54 +4821,49 @@ const UI = {
         const totalGrossProfit = gstGrossProfit + nonGstGrossProfit + indirectIncome + stockGain;
         const trueNetProfit = totalGrossProfit - (totalExpenses + indirectExpense + stockLoss);
 
+        const fmtPnl = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         container.innerHTML = `
-
-            <div class="m3-card" style="margin-bottom: 16px; border-left: 4px solid #0061a4; background: var(--md-surface); padding: 16px;">
-                <h4 style="margin: 0 0 12px 0; color: var(--md-primary); font-size: 14px; text-transform: uppercase;">GST Operations (B2B/B2C)</h4>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span>GST Net Sales:</span> <strong>₹${gstSales.toFixed(2)}</strong></div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--md-error);"><span>GST COGS:</span> <strong>- ₹${gstPurchases.toFixed(2)}</strong></div>
-                <hr style="border:0; border-top: 1px solid var(--md-outline-variant); margin: 8px 0;">
-                <div style="display: flex; justify-content: space-between; font-size: 15px; color: var(--md-primary);"><strong>GST Gross Profit:</strong> <strong>₹${gstGrossProfit.toFixed(2)}</strong></div>
+            <div class="m3-card" style="margin-bottom: 0; background: var(--md-surface); padding: 16px; border-bottom: 1px solid var(--md-outline-variant);">
+                <h4 style="margin: 0 0 12px 0; color: var(--md-primary); font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px;">GST Operations (B2B/B2C)</h4>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px;"><span>GST Net Sales:</span> <strong>₹${fmtPnl(gstSales)}</strong></div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 10px; color: var(--md-error);"><span>GST COGS:</span> <strong>- ₹${fmtPnl(gstPurchases)}</strong></div>
+                <div style="display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--md-outline-variant); font-size: 15px; color: var(--md-primary);"><strong>GST Gross Profit:</strong> <strong>₹${fmtPnl(gstGrossProfit)}</strong></div>
             </div>
-
-            <div class="m3-card" style="margin-bottom: 16px; border-left: 4px solid #f57f17; background: var(--md-surface); padding: 16px;">
-                <h4 style="margin: 0 0 12px 0; color: #f57f17; font-size: 14px; text-transform: uppercase;">Non-GST Operations</h4>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span>Non-GST Net Sales:</span> <strong>₹${nonGstSales.toFixed(2)}</strong></div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--md-error);"><span>Non-GST COGS:</span> <strong>- ₹${nonGstPurchases.toFixed(2)}</strong></div>
-                <hr style="border:0; border-top: 1px solid var(--md-outline-variant); margin: 8px 0;">
-                <div style="display: flex; justify-content: space-between; font-size: 15px; color: #d84315;"><strong>Non-GST Gross Profit:</strong> <strong>₹${nonGstGrossProfit.toFixed(2)}</strong></div>
+            <div class="m3-card" style="margin-bottom: 0; background: var(--md-surface); padding: 16px; border-bottom: 1px solid var(--md-outline-variant);">
+                <h4 style="margin: 0 0 12px 0; color: var(--md-text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px;">Non-GST Operations</h4>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px;"><span>Non-GST Net Sales:</span> <strong>₹${fmtPnl(nonGstSales)}</strong></div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 10px; color: var(--md-error);"><span>Non-GST COGS:</span> <strong>- ₹${fmtPnl(nonGstPurchases)}</strong></div>
+                <div style="display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--md-outline-variant); font-size: 15px; color: var(--md-on-surface);"><strong>Non-GST Gross Profit:</strong> <strong>₹${fmtPnl(nonGstGrossProfit)}</strong></div>
             </div>
-
-            <div class="m3-card" style="margin-bottom: 16px; border-left: 4px solid var(--md-error); padding: 16px;">
-                <div style="display: flex; justify-content: space-between; color: var(--md-error); margin-bottom: 4px;">
+            <div class="m3-card" style="margin-bottom: 0; background: var(--md-surface); padding: 16px; border-bottom: 1px solid var(--md-outline-variant);">
+                <div style="display: flex; justify-content: space-between; color: var(--md-error); margin-bottom: 6px;">
                     <strong>Operating Expenses:</strong>
-                    <strong>- ₹${totalExpenses.toFixed(2)}</strong>
+                    <strong>- ₹${fmtPnl(totalExpenses)}</strong>
                 </div>
-                ${indirectExpense > 0 ? `<div style="display: flex; justify-content: space-between; color: var(--md-error); margin-bottom: 4px;">
+                ${indirectExpense > 0 ? `<div style="display: flex; justify-content: space-between; color: var(--md-error); margin-bottom: 6px;">
                     <strong>Indirect Expenses:</strong>
-                    <strong>- ₹${indirectExpense.toFixed(2)}</strong>
+                    <strong>- ₹${fmtPnl(indirectExpense)}</strong>
                 </div>` : ''}
-                ${stockLoss > 0 ? `<div style="display: flex; justify-content: space-between; color: var(--md-error);">
+                ${stockLoss > 0 ? `<div style="display: flex; justify-content: space-between; color: var(--md-error); margin-bottom: 6px;">
                     <strong>Stock Loss:</strong>
-                    <strong>- ₹${stockLoss.toFixed(2)}</strong>
+                    <strong>- ₹${fmtPnl(stockLoss)}</strong>
                 </div>` : ''}
-                ${indirectIncome > 0 ? `<div style="display: flex; justify-content: space-between; color: var(--md-success); margin-top: 4px;">
+                ${indirectIncome > 0 ? `<div style="display: flex; justify-content: space-between; color: var(--md-success); margin-top: 6px;">
                     <strong>Indirect Income:</strong>
-                    <strong>+ ₹${indirectIncome.toFixed(2)}</strong>
+                    <strong>+ ₹${fmtPnl(indirectIncome)}</strong>
                 </div>` : ''}
-                ${stockGain > 0 ? `<div style="display: flex; justify-content: space-between; color: var(--md-success); margin-top: 4px;">
+                ${stockGain > 0 ? `<div style="display: flex; justify-content: space-between; color: var(--md-success); margin-top: 6px;">
                     <strong>Stock Gain:</strong>
-                    <strong>+ ₹${stockGain.toFixed(2)}</strong>
+                    <strong>+ ₹${fmtPnl(stockGain)}</strong>
                 </div>` : ''}
             </div>
-
-            <div class="m3-card" style="padding: 16px; background: ${trueNetProfit >= 0 ? 'rgba(20, 108, 46, 0.1)' : 'rgba(186, 26, 26, 0.1)'}; border: 1px solid ${trueNetProfit >= 0 ? 'rgba(20, 108, 46, 0.3)' : 'rgba(186, 26, 26, 0.3)'};">
+            <div class="m3-card" style="padding: 16px; background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant);">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div>
                         <strong style="font-size: 14px; color: ${trueNetProfit >= 0 ? 'var(--md-success)' : 'var(--md-error)'}; display: block;">TRUE NET PROFIT</strong>
                         <small style="color: var(--md-text-muted);">After all costs and expenses</small>
                     </div>
-                    <strong style="font-size: 22px; color: ${trueNetProfit >= 0 ? 'var(--md-success)' : 'var(--md-error)'};">₹${trueNetProfit.toFixed(2)}</strong>
+                    <strong style="font-size: 20px; color: ${trueNetProfit >= 0 ? 'var(--md-success)' : 'var(--md-error)'};">₹${fmtPnl(trueNetProfit)}</strong>
                 </div>
             </div>
         `;
@@ -4892,8 +4889,7 @@ const UI = {
             startEl.dataset.bsInit = '1';
             startEl.value = (asOfDate || today).slice(0, 8) + '01';
         }
-        const fromDate = (startEl && startEl.value) ? startEl.value : '0000-01-01';
-        const inRange = (dStr) => Boolean(dStr && dStr >= fromDate && dStr <= asOfDate);
+        const inRange = (dStr) => Boolean(dStr && dStr <= asOfDate);
         window.UI.state.bsBreakdown = { stock: [], debtors: [], creditors: [], custAdv: [], suppAdv: [], bank: [], cash: [] };
         let closingStockValue = 0;
         const deltaById = new Map();
@@ -4905,7 +4901,7 @@ const UI = {
         (UI.state.rawData.sales || []).forEach(s => {
             if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date > asOfDate && (!activeFirmId || s.firmId === activeFirmId)) {
                 (s.items || []).forEach(it => {
-                    const q = parseFloat(it.qty) || 0;
+                    const q = Math.abs(parseFloat(it.qty) || 0);
                     addDelta(it.id || it.itemId, it.name, s.documentType === 'return' ? -q : q);
                 });
             }
@@ -4913,14 +4909,14 @@ const UI = {
         (UI.state.rawData.purchases || []).forEach(p => {
             if (p.status !== 'Open' && p.status !== 'Cancelled' && p.date > asOfDate && (!activeFirmId || p.firmId === activeFirmId)) {
                 (p.items || []).forEach(it => {
-                    const q = parseFloat(it.qty) || 0;
+                    const q = Math.abs(parseFloat(it.qty) || 0);
                     addDelta(it.id || it.itemId, it.name, p.documentType === 'return' ? q : -q);
                 });
             }
         });
         (UI.state.rawData.adjustments || []).forEach(adj => {
             if (adj.itemId && adj.date > asOfDate && (!activeFirmId || adj.firmId === activeFirmId)) {
-                const q = parseFloat(adj.qty) || 0;
+                const q = Math.abs(parseFloat(adj.qty) || 0);
                 addDelta(adj.itemId, null, adj.type === 'reduce' ? q : -q);
             }
         });
@@ -5215,7 +5211,8 @@ const UI = {
                                                  UI.state.rawData.sales.some(s => s.customerId === c.ledgerId) || 
                                                  UI.state.rawData.purchases.some(p => p.supplierId === c.ledgerId);
                     const ledgerName = (c.ledgerName || '').toLowerCase();
-                    if (!isCustomerOrSupplier && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
+                    const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
+                if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
                         if (c.type === 'in') indirectIncome += parseFloat(c.amount) || 0;
                         else if (c.type === 'out') indirectExpense += parseFloat(c.amount) || 0;
                     }
@@ -5390,7 +5387,8 @@ const UI = {
                                                  UI.state.rawData.sales.some(s => s.customerId === c.ledgerId) || 
                                                  UI.state.rawData.purchases.some(p => p.supplierId === c.ledgerId);
                     const ledgerName = (c.ledgerName || '').toLowerCase();
-                    if (!isCustomerOrSupplier && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
+                    const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
+                if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
                         if (c.type === 'in') indirectIncome += parseFloat(c.amount) || 0;
                         else if (c.type === 'out') indirectExpense += parseFloat(c.amount) || 0;
                     }
@@ -6840,7 +6838,7 @@ window.quickUpdateStatus = async function(storeName, docId, newStatus) {
     // 🚨 CRITICAL FIX: Use 'await' to guarantee the math finishes instead of guessing with a timer!
     if (window.app && typeof window.app.refreshAll === 'function') await window.app.refreshAll(true); 
     
-    if (window.Utils) window.Utils.showToast(`✅ Marked as ${newStatus}`);
+    const updatedDoc = await window.getRecordById(storeName, docId); const finalSt = (updatedDoc && updatedDoc.status) ? updatedDoc.status : newStatus; const toastLabel = (finalSt === 'Shipped' && storeName === 'purchases') ? 'Received' : (finalSt === 'Shipped' ? 'Dispatched' : finalSt); if (window.Utils) window.Utils.showToast(`✅ Marked as ${toastLabel}`);
     
     // 🚨 AUTO-HEAL: Refresh the screen instantly and reliably!
     if (window.openInvoiceOverview) window.openInvoiceOverview(storeName === 'sales' ? 'sales' : 'purchase', docId);
@@ -7255,14 +7253,14 @@ window.openInvoiceOverview = function(type, id) {
                     <span class="material-symbols-outlined" style="font-size: 19px;">task_alt</span> Finalize Document
                 </button>
             </div>`;
-        } else if (doc.status === 'Unpaid' && !safeShipDate && doc.status !== 'Completed' && doc.status !== 'Cancelled') {
+        } else if (doc.documentType !== 'return' && doc.status === 'Unpaid' && !safeShipDate && doc.status !== 'Completed' && doc.status !== 'Cancelled') {
             quickActionHTML = `
             <div style="padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant); background: transparent; display: flex; gap: 8px;">
                 <button class="btn-primary tap-target" style="flex: 1; padding: 11px 14px; border-radius: 10px; font-weight: 800; font-size: 13px; background: #f57f17; color: #fff; border: none; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="if(window.quickUpdateStatus) window.quickUpdateStatus('${storeKey}', '${doc.id}', 'Shipped')">
                     <span class="material-symbols-outlined" style="font-size: 19px;">local_shipping</span> ${isSales ? 'Mark as Dispatched' : 'Mark as Received'}
                 </button>
             </div>`;
-        } else if ((doc.status === 'Unpaid' || doc.status === 'Shipped') && safeShipDate && !safeCompDate && doc.status !== 'Completed' && doc.status !== 'Cancelled') {
+        } else if (doc.documentType !== 'return' && balance <= 0.01 && (doc.status === 'Unpaid' || doc.status === 'Shipped') && safeShipDate && !safeCompDate && doc.status !== 'Completed' && doc.status !== 'Cancelled') {
             quickActionHTML = `
             <div style="padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant); background: transparent; display: flex; gap: 8px;">
                 <button class="btn-primary tap-target" style="flex: 1; padding: 11px 14px; border-radius: 10px; font-weight: 800; font-size: 13px; background: #16a34a; color: #fff; border: none; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="if(window.quickUpdateStatus) window.quickUpdateStatus('${storeKey}', '${doc.id}', 'Completed')">

@@ -1033,7 +1033,8 @@ async function generateGSTReport(yearMonth, firmId) {
         let discountAmt = s.discountType === '%' ? (rawSubtotal * ((parseFloat(s.discount) || 0) / 100)) : (parseFloat(s.discount) || 0);
         if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
         
-        let taxable = (rawSubtotal - discountAmt) * mult;
+        const isPostTax = (s.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
+        let taxable = (isPostTax ? rawSubtotal : (rawSubtotal - discountAmt)) * mult;
         let tax = Math.abs(parseFloat(s.totalGst) || 0) * mult;
 
 
@@ -1057,7 +1058,7 @@ async function generateGSTReport(yearMonth, firmId) {
             gstr1.b2cTaxable += taxable;
             gstr1.b2cTax += tax;
         }
-        const discRatio = rawSubtotal > 0 ? ((rawSubtotal - discountAmt) / rawSubtotal) : 1;
+        const discRatio = isPostTax ? 1 : (rawSubtotal > 0 ? ((rawSubtotal - discountAmt) / rawSubtotal) : 1);
         const isIgstBill = !!(s.isIGST || s.gstType === 'IGST' || ((parseFloat(s.igstTotal) || 0) > 0 && !(parseFloat(s.cgstTotal) || 0)));
         (s.items || []).forEach(row => {
             const master = itemById[String(row.itemId)] || {};
@@ -1111,7 +1112,8 @@ async function generateGSTReport(yearMonth, firmId) {
         let discountAmt = p.discountType === '%' ? (rawSubtotal * ((parseFloat(p.discount) || 0) / 100)) : (parseFloat(p.discount) || 0);
         if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
         
-        let taxable = rawSubtotal - discountAmt;
+        const isPostTax = (p.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
+        let taxable = isPostTax ? rawSubtotal : (rawSubtotal - discountAmt);
         let tax = Math.abs(parseFloat(p.totalGst) || 0);
 
         // ENTERPRISE FIX: The Fraudulent ITC Shield!
@@ -1183,10 +1185,13 @@ const executeColdStorageArchive = async () => {
                                 doc.items = doc.items.map(i => ({
                                     id: i.id || '',
                                     itemId: i.itemId || i.id || '',
+                                    name: i.name || '',
+                                    hsn: i.hsn || '',
+                                    uom: i.uom || '',
                                     qty: parseFloat(i.qty) || 0,
                                     rate: parseFloat(i.rate) || 0,
                                     buyPrice: parseFloat(i.buyPrice) || 0,
-                                    gstPercent: parseFloat(i.gstPercent) || 0
+                                    gst: parseFloat(i.gst !== undefined ? i.gst : i.gstPercent) || 0
                                 }));
                                 
                                 doc.notes = (doc.notes || '') + '\n[SYSTEM: Items archived to Cold Storage to save space.]';

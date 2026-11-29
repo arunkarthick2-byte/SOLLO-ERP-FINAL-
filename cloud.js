@@ -202,6 +202,7 @@ const Cloud = {
                 });
 
                 if (uploadRes.ok) {
+                    Cloud._autoBackup401Retried = false;
                     localStorage.setItem('sollo_last_backup', now.toString());
                     localStorage.removeItem('sollo_data_dirty');
                     if (window.Utils) window.Utils.showToast("☁️ Auto-Backup Completed in Background!");
@@ -225,9 +226,13 @@ const Cloud = {
                                 statusEl.style.color = 'var(--md-error)';
                                 statusEl.style.background = 'rgba(186, 26, 26, 0.1)';
                             }
-                        } else {
+                        } else if (!Cloud._autoBackup401Retried) {
+                            Cloud._autoBackup401Retried = true;
                             console.log("✅ Token renewed silently! Resuming background backup...");
-                            window.Cloud.autoBackup(); // Instantly retry the backup with the new token!
+                            window.Cloud.autoBackup();
+                        } else {
+                            Cloud._autoBackup401Retried = false;
+                            gapi.client.setToken(null);
                         }
                     };
                     

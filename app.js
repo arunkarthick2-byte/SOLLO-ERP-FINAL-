@@ -99,7 +99,9 @@ document.addEventListener('reset', (e) => {
 window.addEventListener('error', (event) => {
     console.error("Global Error Caught:", event.error);
     if (window.Utils && typeof window.Utils.showToast === 'function') {
-        window.Utils.showToast("Something went wrong. Please try again.");
+        const src = event.filename ? event.filename.split('/').pop() : '';
+        const detail = event.message ? `${event.message}${src ? ` (${src}:${event.lineno || 0})` : ''}` : 'Something went wrong. Please try again.';
+        window.Utils.showToast(detail);
     }
 });
 
@@ -864,7 +866,7 @@ const app = {
                                         const sOrd = (sale.orderNo || '').trim();
                                         const smartOrd = /^ord\b/i.test(sOrd) ? sOrd : (sOrd ? `Ord: ${sOrd}` : '');
                                         const agingDocLabel = (sBill && sOrd && sBill !== sOrd) ? `${sBill} • ${smartOrd}` : (sBill || sOrd || 'Invoice');
-                                        const agingEntry = { id: sale.id, invoiceNo: agingDocLabel, customerName: sale.customerName || 'Customer', date: baseDate || sale.date || '', days: diffDays, balance };
+                                        const agingEntry = { id: sale.id, invoiceNo: agingDocLabel, customerName: sale.customerName || 'Customer', date: baseDate || sale.date || '', days: diffDays, balance, status: sale.status };
                                         if (diffDays <= 30) { bucket30 += balance; window._agingBuckets['30'].push(agingEntry); }
                                         else if (diffDays <= 60) { bucket60 += balance; window._agingBuckets['60'].push(agingEntry); }
                                         else { bucket90 += balance; window._agingBuckets['90'].push(agingEntry); }
@@ -925,7 +927,7 @@ const app = {
                     </div>
                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                         <div style="font-size: 14px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(item.balance)}</div>
-                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${getRowTint(item.days)}; color: ${getRowColor(item.days)};">${item.days}d overdue</span>
+                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${item.status === 'Unpaid' ? 'rgba(245, 127, 23, 0.14)' : getRowTint(item.days)}; color: ${item.status === 'Unpaid' ? '#f57f17' : getRowColor(item.days)};">${item.status === 'Unpaid' ? 'Not Shipped' : `${item.days}d overdue`}</span>
                     </div>
                 </li>`).join('');
         window._filterAgingBucketList = (q) => {
@@ -1048,7 +1050,8 @@ const app = {
                             docLabel: label,
                             date: d.date || baseDate,
                             days,
-                            balance: bal
+                            balance: bal,
+                            status: d.status
                         });
                     }
                 });
@@ -1104,7 +1107,7 @@ const app = {
                     </div>
                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                         <div style="font-size: 14px; font-weight: 800; color: ${fgMain}; font-variant-numeric: tabular-nums;">${fmt(item.balance)}</div>
-                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${getTint(item.days)}; color: ${getColor(item.days)};">${item.days}d</span>
+                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${item.status === 'Unpaid' ? 'rgba(245, 127, 23, 0.14)' : getTint(item.days)}; color: ${item.status === 'Unpaid' ? '#f57f17' : getColor(item.days)};">${item.status === 'Unpaid' ? (isRec ? 'Not Shipped' : 'Not Received') : `${item.days}d`}</span>
                     </div>
                 </li>`;
             }).join('');
@@ -1358,12 +1361,11 @@ const app = {
         document.body.style.overflow = 'hidden';
     },
     openWarehouseCapitalModal: (title = 'Warehouse Capital') => {
-        const rawList = Array.isArray(window._warehouseCapitalList) ? window._warehouseCapitalList : [];
-        const list = rawList.slice().sort((a, b) => (b.valuation || 0) - (a.valuation || 0));
-        window._activeFulfillmentBucket = { statusKey, title };
+        window._activeFulfillmentBucket = null;
+        const rawList = Array.isArray(window._warehouseCapitalList) ? window._warehouseCapitalList.filter(Boolean) : [];
+        const list = rawList.slice().sort((a, b) => (parseFloat(b.valuation) || 0) - (parseFloat(a.valuation) || 0));
         const existingSheet = document.getElementById('sheet-fulfillment-bucket');
         const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
-        const prevZ = existingSheet ? parseInt(existingSheet.style.zIndex, 10) : 0;
         if (existingSheet) existingSheet.remove();
         if (existingOverlay) existingOverlay.remove();
         const total = list.reduce((sum, x) => sum + (parseFloat(x.valuation) || 0), 0);
@@ -1424,11 +1426,10 @@ const app = {
         document.body.style.overflow = 'hidden';
     },
     openNetProfitModal: (title = 'True Net Profit') => {
+        window._activeFulfillmentBucket = null;
         const d = window._netProfitBreakdown || { totalSales: 0, outputGst: 0, indirectIncome: 0, netRevenue: 0, cogs: 0, stockGain: 0, grossMargin: 0, totalExpenses: 0, indirectExpense: 0, stockLoss: 0, totalOperatingCosts: 0, trueNetProfit: 0 };
-        window._activeFulfillmentBucket = { statusKey, title };
         const existingSheet = document.getElementById('sheet-fulfillment-bucket');
         const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
-        const prevZ = existingSheet ? parseInt(existingSheet.style.zIndex, 10) : 0;
         if (existingSheet) existingSheet.remove();
         if (existingOverlay) existingOverlay.remove();
         const fmt = (n) => {
@@ -1661,7 +1662,7 @@ const app = {
             const sales = (await getAllRecords('sales', 'firmId', activeFirmId).catch(() => [])) || [];
             const purchases = (await getAllRecords('purchases', 'firmId', activeFirmId).catch(() => [])) || [];
             const receipts = (await getAllRecords('receipts', 'firmId', activeFirmId).catch(() => [])) || [];
-            const expenses = (await getAllRecords('expenses').catch(() => [])) || [];
+            const expenses = (await getAllRecords('expenses', 'firmId', activeFirmId).catch(() => [])) || [];
 
             let batchPuts = [];
             let batchDeletes = [];
@@ -4188,6 +4189,7 @@ const app = {
                         // STRICT ERP LOGIC: Force absolute numbers to prevent negative discounts from inflating the total!
                         discount: Math.abs(parseFloat(document.getElementById(`${type}-discount`).value) || 0),
                         discountType: discTypeEl ? discTypeEl.value : '\u20B9',
+                        discountLogic: localStorage.getItem('sollo_discount_logic') || 'pre_tax',
                         totalGst: totalGstVal,
                         
                         // 🚨 SAVED TAX SPLIT VALUES
@@ -4421,7 +4423,7 @@ if (data.id && splitConfirmed) {
                         // NEW: Auto-Complete Advance Payments Engine
                         if (typeof app.autoCompleteInvoices === 'function') {
                             // ENTERPRISE FIX: Pass the exact Invoice Date into the background engine!
-                            await app.autoCompleteInvoices(partyId, type, data.date);
+                            await app.autoCompleteInvoices(partyId, type, data.shippedDate || data.date);
                         }
                         
                         UI.showSuccess(); 
@@ -4546,6 +4548,7 @@ if (data.id && splitConfirmed) {
                             data.openingStock = liveRecord.openingStock || 0;
                             data.openingStockGst = liveRecord.openingStockGst || 0;
                             data.openingStockNonGst = liveRecord.openingStockNonGst || 0;
+                            if (liveRecord.image) data.image = liveRecord.image;
                         }
                     } else {
                         // For newly created items, inherit directly from the UI 'stock' field
@@ -4564,8 +4567,10 @@ if (data.id && splitConfirmed) {
                     data.stock = Math.round((data.stockGst + data.stockNonGst) * 100) / 100;
                     
                     const img = document.getElementById('product-image-preview');
-                    if (img && !img.classList.contains('hidden')) data.image = await window.Utils.compressImage(img.src);
-                    else data.image = ''; // STRICT ERP LOGIC: Permanently delete removed images
+                    if (img) {
+                        if (!img.classList.contains('hidden')) data.image = await window.Utils.compressImage(img.src);
+                        else data.image = '';
+                    }
                 } 
                 else if (type === 'ledger') {
                     data.openingBalance = parseFloat(data.openingBalance) || 0;
@@ -5890,8 +5895,8 @@ if (data.id && splitConfirmed) {
             const receipts = await getAllRecords('receipts', 'firmId', app.state.firmId);
             
             const linkedManualReceipts = receipts.filter(r => {
-                const refs = String(r.invoiceRef || '').split(',').map(x => x.trim());
-                return refs.some(ref => uniqueRefs.includes(ref)) && r.ledgerId === partyId && !r.isAutoGenerated;
+                const refs = [...String(r.invoiceRef || '').split(','), ...String(r.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean);
+                return refs.some(ref => uniqueRefs.includes(ref)) && String(r.ledgerId) === String(partyId) && !r.isAutoGenerated;
             });
             
             if (linkedManualReceipts.length > 0) {
@@ -5901,7 +5906,7 @@ if (data.id && splitConfirmed) {
             
             // Silently annihilate any Auto-Generated Split-Tender payments tied to this invoice
             const linkedAutoReceipts = receipts.filter(r => {
-                const refs = String(r.invoiceRef || '').split(',').map(x => x.trim());
+                const refs = [...String(r.invoiceRef || '').split(','), ...String(r.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean);
                 return refs.some(ref => uniqueRefs.includes(ref)) && r.isAutoGenerated === true;
             });
             
@@ -10313,10 +10318,11 @@ if (data.id && splitConfirmed) {
                     const pObj = allLedgers.find(l => String(l.id) === String(isSale ? s.customerId : s.supplierId));
                     const partyGst = (s.customerGst || s.supplierGst || s.gstin || (pObj && pObj.gst) || '').trim();
                     const gstLine = partyGst ? `<br><span class="uni-gstin" style="color:var(--md-text-muted); font-size:10px;">${partyGst}</span>` : '';
-                    const rawStatus = mult < 0 ? 'Returned' : (s.status || 'Unpaid');
-                    const stLower = rawStatus.toLowerCase();
-                    const stClass = mult < 0 ? 'uni-pill-ret' : (stLower === 'paid' || stLower === 'settled' ? 'uni-pill-paid' : (stLower === 'partial' ? 'uni-pill-partial' : 'uni-pill-unpaid'));
-                    const stColor = mult < 0 ? 'var(--md-error)' : (stLower === 'paid' || stLower === 'settled' ? 'var(--md-success)' : (stLower === 'partial' ? '#b45309' : 'var(--md-text-muted)'));
+                    const dbSt = s.status || 'Unpaid';
+                    const rawStatus = mult < 0 ? 'Returned' : (dbSt === 'Unpaid' ? (isSale ? 'Not Shipped' : 'Not Received') : (!isSale && dbSt === 'Shipped' ? 'Received' : dbSt));
+                    const stLower = dbSt.toLowerCase();
+                    const stClass = mult < 0 ? 'uni-pill-ret' : (stLower === 'completed' || stLower === 'paid' || stLower === 'settled' ? 'uni-pill-paid' : (stLower === 'shipped' || stLower === 'unpaid' || stLower === 'partial' ? 'uni-pill-partial' : 'uni-pill-unpaid'));
+                    const stColor = mult < 0 ? 'var(--md-error)' : (stLower === 'completed' || stLower === 'paid' || stLower === 'settled' ? 'var(--md-success)' : (stLower === 'shipped' || stLower === 'unpaid' || stLower === 'partial' ? '#b45309' : 'var(--md-text-muted)'));
                     const safeRegId = String(s.id || '').replace(/'/g, "\\'");
                     const regDocType = String(s.documentType || 'invoice').replace(/'/g, "\\'");
                     tableRowsHTML += `
@@ -10662,7 +10668,8 @@ if (data.id && splitConfirmed) {
                     const cashbookDocs = (await window.getAllRecords('receipts', 'firmId', firmId) || []).filter(c => c.date >= fromDate && c.date <= toDate && !c.invoiceRef && !c.linkedInvoice);
                     cashbookDocs.forEach(c => {
                         const lName = (c.ledgerName || '').toLowerCase();
-                        if (!partyIdSet.has(String(c.ledgerId || '')) && !lName.includes('cash drawer') && !lName.includes('advance')) {
+                        const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
+                        if (!partyIdSet.has(String(c.ledgerId || '')) && !isInternalOrContra && !lName.includes('cash drawer') && !lName.includes('advance')) {
                             const rec = getMonthRec(mMap, c.date);
                             if (!rec) return;
                             const amt = parseFloat(c.amount) || 0;
@@ -10833,7 +10840,7 @@ if (data.id && splitConfirmed) {
                     const isPartial = paid > 0.01 && due > 0.01;
                     const refEndMs = isPaid ? (lastPayMs || billMs) : todayMs;
                     const days = Math.max(0, Math.round((refEndMs - billMs) / dayMs));
-                    const isOverdue = !isPaid && (s.dueDate ? todayMs > parseDt(s.dueDate).getTime() : days > 30);
+                    const isOverdue = s.status !== 'Unpaid' && !isPaid && (s.dueDate ? todayMs > parseDt(s.dueDate).getTime() : days > 30);
                     if (!cMap[pId]) {
                         cMap[pId] = {
                             key: pId,
@@ -12534,8 +12541,7 @@ window.openBalanceSheetPreview = function() {
         const endEl = document.getElementById('report-bs-end');
         if (!endEl) return;
         const asOfDate = endEl.value;
-        const fromDate = (startEl && startEl.value) ? startEl.value : '0000-01-01';
-        const inRange = (dStr) => Boolean(dStr && dStr >= fromDate && dStr <= asOfDate);
+        const inRange = (dStr) => Boolean(dStr && dStr <= asOfDate);
         if (!window.UI || !window.UI.state || !window.UI.state.rawData) {
             if (window.Utils) window.Utils.showToast("Database not ready.");
             return;
@@ -12549,7 +12555,7 @@ window.openBalanceSheetPreview = function() {
                     if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date > asOfDate && (!activeFirmId || s.firmId === activeFirmId)) {
                         (s.items || []).forEach(it => {
                             if (it.id === i.id || it.itemId === i.id || it.name === i.name) {
-                                const q = parseFloat(it.qty) || 0;
+                                const q = Math.abs(parseFloat(it.qty) || 0);
                                 stock += (s.documentType === 'return' ? -q : q);
                             }
                         });
@@ -12559,7 +12565,7 @@ window.openBalanceSheetPreview = function() {
                     if (p.status !== 'Open' && p.status !== 'Cancelled' && p.date > asOfDate && (!activeFirmId || p.firmId === activeFirmId)) {
                         (p.items || []).forEach(it => {
                             if (it.id === i.id || it.itemId === i.id || it.name === i.name) {
-                                const q = parseFloat(it.qty) || 0;
+                                const q = Math.abs(parseFloat(it.qty) || 0);
                                 stock -= (p.documentType === 'return' ? -q : q);
                             }
                         });
@@ -12567,7 +12573,7 @@ window.openBalanceSheetPreview = function() {
                 });
                 (window.UI.state.rawData.adjustments || []).forEach(adj => {
                     if (adj.itemId === i.id && adj.date > asOfDate && (!activeFirmId || adj.firmId === activeFirmId)) {
-                        const q = parseFloat(adj.qty) || 0;
+                        const q = Math.abs(parseFloat(adj.qty) || 0);
                         stock += (adj.type === 'reduce' ? q : -q);
                     }
                 });
