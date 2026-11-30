@@ -715,13 +715,6 @@ const UI = {
     },
 
 
-    syncActivityStack: () => {
-        const openScreens = Array.from(document.querySelectorAll('.activity-screen.open'))
-            .sort((x, y) => (parseInt(x.style.zIndex, 10) || 4000) - (parseInt(y.style.zIndex, 10) || 4000));
-        openScreens.forEach((el, idx) => {
-            el.classList.toggle('sollo-under-stack', idx < openScreens.length - 1);
-        });
-    },
     openActivity: (activityId) => {
         const a = document.getElementById(activityId);
         if(!a) return;
@@ -745,8 +738,7 @@ const UI = {
             void a.offsetWidth; 
             
             requestAnimationFrame(() => { 
-                a.classList.add('open');
-                if (typeof UI.syncActivityStack === 'function') UI.syncActivityStack(); 
+                a.classList.add('open'); 
                 if (window.evaluateSmartZoom) setTimeout(window.evaluateSmartZoom, 100); 
             });
             
@@ -786,8 +778,7 @@ const UI = {
                 a.style.zIndex = highestZ + 10;
                 a.classList.remove('hidden'); 
                 a.style.display = 'flex'; 
-                a.classList.add('open');
-                if (typeof UI.syncActivityStack === 'function') UI.syncActivityStack(); // Force open instantly for the camera snapshot
+                a.classList.add('open'); // Force open instantly for the camera snapshot
                 
                 if (activityId === 'activity-sales-form') UI.state.activeActivity = 'sales';
                 else if (activityId === 'activity-purchase-form') UI.state.activeActivity = 'purchase';
@@ -898,8 +889,6 @@ const UI = {
                 
                 // Instantly hide the screen for the "After" snapshot
                 a.classList.remove('open');
-            a.classList.remove('sollo-under-stack');
-            if (typeof UI.syncActivityStack === 'function') UI.syncActivityStack();
                 a.classList.add('hidden');
                 a.style.display = '';
                 a.style.zIndex = ''; 
@@ -1912,7 +1901,7 @@ const UI = {
                                     <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${s.id}'; window.app.generatePDF('sales'); }" style="width: 24px; height: 24px; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
                                         <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
                                     </div>
-                                    <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); opacity: 0.85; white-space: nowrap;">• ${window.Utils.formatDateDisplay(s.date) || 'Unknown Date'}</span>
+                                    <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); opacity: 0.85; white-space: nowrap; margin-left: 2px;">${window.Utils.formatDateDisplay(s.date) || 'Unknown Date'}</span>
                                 </div>
                             </div>
                             <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 8px; flex-shrink: 0; text-align: right;">
@@ -2106,7 +2095,7 @@ const UI = {
                 <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${p.id}'; window.app.generatePDF('purchase'); }" style="width: 24px; height: 24px; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
                     <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
                 </div>
-                <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); opacity: 0.85; white-space: nowrap;">• ${window.Utils.formatDateDisplay(p.date) || 'Unknown Date'}</span>
+                <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); opacity: 0.85; white-space: nowrap; margin-left: 2px;">${window.Utils.formatDateDisplay(p.date) || 'Unknown Date'}</span>
             </div>
         </div>
         <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 8px; flex-shrink: 0; text-align: right;">
