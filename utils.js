@@ -1134,9 +1134,21 @@ Please process this accordingly. Thank you!`;
         const isReturn = doc.documentType === 'return';
         
         let isIGST = false;
-        const bizState = String(biz.state || '').trim().toLowerCase();
-        const partyState = String(safeParty.state || '').trim().toLowerCase();
-        if (bizState && partyState && bizState !== partyState) isIGST = true;
+        if (typeof doc.isIGST === 'boolean') {
+            isIGST = doc.isIGST;
+        } else if (doc.gstType === 'IGST') {
+            isIGST = true;
+        } else {
+            const bizGstinCode = String(biz.gst || biz.gstin || '').trim().substring(0, 2);
+            const partyGstinCode = String(safeParty.gst || safeParty.gstin || '').trim().substring(0, 2);
+            if (/^\d{2}$/.test(bizGstinCode) && /^\d{2}$/.test(partyGstinCode)) {
+                isIGST = bizGstinCode !== partyGstinCode;
+            } else {
+                const bizState = String(biz.state || '').trim().toLowerCase();
+                const partyState = String(safeParty.state || '').trim().toLowerCase();
+                if (bizState && partyState && bizState !== partyState) isIGST = true;
+            }
+        }
 
         let title = isSales ? 'TAX INVOICE' : 'PURCHASE BILL';
         if (isNonGST && !isReturn) title = isSales ? 'BILL OF SUPPLY' : 'PURCHASE BILL';
@@ -1184,7 +1196,8 @@ Please process this accordingly. Thank you!`;
         let discountAmt = doc.discountType === '%' ? (rawSubtotal * ((parseFloat(doc.discount) || 0) / 100)) : (parseFloat(doc.discount) || 0);
         if (rawSubtotal < 0 && discountAmt > 0) discountAmt = -discountAmt;
         if (Math.abs(discountAmt) > Math.abs(rawSubtotal)) discountAmt = rawSubtotal;
-        const discountRatio = rawSubtotal !== 0 ? (discountAmt / rawSubtotal) : 0;
+        const isPostTaxDiscount = localStorage.getItem('sollo_discount_logic') === 'post_tax';
+        const discountRatio = (!isPostTaxDiscount && rawSubtotal !== 0) ? (discountAmt / rawSubtotal) : 0;
 
         // 🚨 TALLY: Top Meta Grid Layout (Professional Stacked Layout - UNIFORM HEIGHT FIX)
         const tallyHeaderGrid = [
@@ -1419,7 +1432,7 @@ Please process this accordingly. Thank you!`;
             itemsBody.push([ '', {text: 'Add: Freight & Forwarding Charges', alignment: 'right', ...tdStyle}, '', '', '', '', {text: freightVal.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle} ]);
         }
         
-        let exactTotalBeforeRound = totalTaxableValue + totalCgstAmount + totalSgstAmount + totalIgstAmount + freightVal;
+        let exactTotalBeforeRound = totalTaxableValue + totalCgstAmount + totalSgstAmount + totalIgstAmount + freightVal - (isPostTaxDiscount ? discountAmt : 0);
         let roundOffAmt = (parseFloat(doc.grandTotal) || 0) - exactTotalBeforeRound;
 
         if (Math.abs(roundOffAmt) > 0.01) {
@@ -2817,7 +2830,11 @@ const pdf = window.currentActivePDF;
         }
 
         let stockDateRange = null;
-        if (!dateFilter && window.Utils && window.Utils.pickPdfDateRange) {
+        if (dateFilter && String(dateFilter).includes('|')) {
+            const parts = String(dateFilter).split('|');
+            stockDateRange = { from: parts[0] || '', to: parts[1] || '' };
+            dateFilter = '';
+        } else if (!dateFilter && window.Utils && window.Utils.pickPdfDateRange) {
             stockDateRange = await window.Utils.pickPdfDateRange(`Stock Ledger Period — ${itemName || 'Item'}`);
             if (!stockDateRange) return;
         }

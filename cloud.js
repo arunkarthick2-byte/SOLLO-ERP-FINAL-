@@ -347,6 +347,7 @@ const Cloud = {
                     Cloud._backup404Retried = false;
                     // NEW: Save the timestamp of this successful backup
                     localStorage.setItem('sollo_last_backup', Date.now().toString());
+                    localStorage.removeItem('sollo_data_dirty');
                     // 🚨 SOLLO FIX: Upgraded the fading Toast to an unmissable Alert Modal!
                     if (window.Utils) window.Utils.alertModal("Your data has been securely backed up to Google Drive.", "✅ Backup Successful");
                 } else {

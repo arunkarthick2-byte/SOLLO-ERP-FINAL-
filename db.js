@@ -1064,7 +1064,7 @@ async function generateGSTReport(yearMonth, firmId) {
             const master = itemById[String(row.itemId)] || {};
             const hsnCode = String(row.hsn || master.hsn || 'N/A').trim() || 'N/A';
             const uqc = String(row.uom || row.unit || master.uom || 'NOS').trim().toUpperCase() || 'NOS';
-            const gstRate = parseFloat(row.gst !== undefined && row.gst !== '' ? row.gst : (row.gstRate !== undefined ? row.gstRate : (row.taxRate !== undefined ? row.taxRate : (master.gst || 0)))) || 0;
+            const gstRate = parseFloat(row.gstPercent !== undefined && row.gstPercent !== '' ? row.gstPercent : (row.gst !== undefined && row.gst !== '' ? row.gst : (row.gstRate !== undefined ? row.gstRate : (row.taxRate !== undefined ? row.taxRate : (master.gst || 0))))) || 0;
             const qty = (parseFloat(row.qty) || 0) * mult;
             const rate = parseFloat(row.rate) || 0;
             const lineTaxable = (Math.abs(qty) * rate * discRatio) * mult;

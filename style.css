@@ -4500,6 +4500,7 @@ body.dark-mode .ios-toggle-wrapper input:checked + .ios-slider {
     margin: 0 !important;
     background: var(--md-surface) !important;
     border: none !important;
+    border-left: none !important;
     border-bottom: 1px solid var(--md-outline-variant) !important;
     border-radius: 0 !important;
     box-shadow: none !important;
@@ -8912,16 +8913,24 @@ html body #sheet-stock-adjustment select:not(#_) {
 }
 html body #sheet-document-formats .doc-format-card:not(#_) {
   background: var(--md-surface) !important;
-  padding: 10px 16px !important;
+  padding: 8px 16px !important;
+  margin-bottom: 0 !important;
 }
 html body #sheet-document-formats .doc-format-header:not(#_) {
-  gap: 10px !important;
-  margin-bottom: 4px !important;
+  gap: 8px !important;
+  margin-bottom: 5px !important;
+}
+html body #sheet-document-formats .doc-format-header strong:not(#_) {
+  font-size: 13px !important;
 }
 html body #sheet-document-formats .icon-circle:not(#_) {
-  width: 28px !important;
-  height: 28px !important;
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 6px !important;
   box-shadow: none !important;
+}
+html body #sheet-document-formats .icon-circle .material-symbols-outlined:not(#_) {
+  font-size: 15px !important;
 }
 html body.dark-mode #sheet-document-formats .doc-format-card:not(#_),
 html body.dark-mode #sheet-document-formats > div:nth-child(2):not(#_) {
@@ -8932,10 +8941,20 @@ html body #sheet-document-formats .doc-format-input-group:not(#_) {
   background: transparent !important;
   border: none !important;
   border-radius: 0 !important;
+  height: 30px !important;
   box-shadow: none !important;
 }
+html body #sheet-document-formats input.doc-format-text:focus:not(#_),
+html body #sheet-document-formats input.doc-format-number:focus:not(#_) {
+  background: transparent !important;
+  border-bottom: 2px solid var(--md-primary) !important;
+  border-radius: 0 !important;
+}
+html body .bottom-sheet .material-symbols-outlined[onclick*="closeBottomSheet"]:not(#_) {
+  color: var(--md-primary) !important;
+}
 html body #sheet-document-formats .doc-format-divider:not(#_) {
-  height: 18px !important;
+  height: 16px !important;
 }
 html body #sheet-document-formats input.doc-format-text:not(#_),
 html body #sheet-document-formats input.doc-format-number:not(#_),
@@ -8945,7 +8964,9 @@ html body.dark-mode #sheet-document-formats input.doc-format-number:not(#_) {
   background-color: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  padding: 6px 4px !important;
+  padding: 2px 4px !important;
+  height: 28px !important;
+  line-height: 28px !important;
   font-size: 14px !important;
   text-align: center !important;
 }
@@ -9005,7 +9026,8 @@ html body.dark-mode #activity-item-ledger .activity-content > div[style*="gap: 6
 }
 html body #activity-item-ledger #adv-item-search:not(#_),
 html body #activity-item-ledger #adv-item-type:not(#_),
-html body #activity-item-ledger #adv-item-date:not(#_),
+html body #activity-item-ledger #adv-item-from-date:not(#_),
+html body #activity-item-ledger #adv-item-to-date:not(#_),
 html body #activity-item-ledger .activity-content > div[style*="gap: 6px"] input.flatpickr-input:not(#_),
 html body #activity-item-ledger .activity-content > div[style*="gap: 6px"] input.flatpickr-mobile:not(#_) {
   height: 30px !important;
@@ -9921,7 +9943,7 @@ html body .search-bar input:not(#_):not(#__):not(#___) {
 html body .search-container input:not(#_):not(#__):not(#___) {
   width: 100% !important;
   height: 100% !important;
-  padding: 0 16px 0 46px !important;
+  padding: 0 44px 0 16px !important;
   margin: 0 !important;
   font-size: 15.5px !important;
   font-weight: 500 !important;
@@ -9943,7 +9965,7 @@ html body .search-container input:focus-visible:not(#_):not(#__):not(#___) {
   background-color: transparent !important;
   -webkit-tap-highlight-color: transparent !important;
 }
-html body .search-container > .material-symbols-outlined:not(#_):not(#__):not(#___) {
+html body .search-container > .material-symbols-outlined:first-child:not(#_):not(#__):not(#___) {
   position: absolute !important;
   left: 16px !important;
   top: 50% !important;
@@ -9951,6 +9973,20 @@ html body .search-container > .material-symbols-outlined:not(#_):not(#__):not(#_
   font-size: 22px !important;
   color: var(--md-text-muted) !important;
   pointer-events: none !important;
+}
+html body .search-container > .material-symbols-outlined:last-child:not(.hidden):not(#_):not(#__):not(#___) {
+  position: absolute !important;
+  left: auto !important;
+  right: 14px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  font-size: 20px !important;
+  color: var(--md-text-muted) !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  z-index: 10 !important;
+  margin: 0 !important;
+  padding: 6px !important;
 }
 html body .search-bar > .material-symbols-outlined:first-child:not(#_):not(#__):not(#___) {
   font-size: 22px !important;
@@ -12249,11 +12285,11 @@ html body .ded-edge-searchbar input[type="search"]:not(#_):not(#__):not(#___) {
     outline: none !important;
 }
 html body .ded-party-search-trigger {
-    flex: 1 1 auto;
+    flex: 1 1 0%;
     min-width: 0;
     height: 40px;
-    display: flex;
-    align-items: center;
+    line-height: 40px;
+    display: block;
     padding: 0 6px;
     font-size: 14px;
     font-weight: 600;

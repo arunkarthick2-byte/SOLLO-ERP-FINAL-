@@ -2,6 +2,7 @@
 // SOLLO ERP - UI & ANIMATION CONTROLLER (v6.1 Enterprise)
 // ==========================================
 window.escHtml = (str) => String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+window.fmtINR = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const UI = {
     
@@ -496,9 +497,10 @@ const UI = {
         });
 
         let html = '';
+        let totalLiquid = 0;
         displayAccounts.forEach(acc => {
-            // Instantly grab the pre-calculated total instead of looping through all receipts again
             let balance = (parseFloat(acc.openingBalance) || 0) + (balanceMap[acc.id] || 0);
+            totalLiquid += balance;
             
             const color = balance >= 0 ? 'var(--md-success)' : 'var(--md-error)';
             const clickAction = `app.openAccountLedger('${acc.id}')`;
@@ -529,10 +531,60 @@ const UI = {
             `;
         });
         container.innerHTML = html;
+        const totalBadge = document.getElementById('ws-bank-total-badge');
+        if (totalBadge) {
+            totalBadge.textContent = `${totalLiquid < 0 ? '-' : ''}\u20B9${Math.abs(totalLiquid).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            totalBadge.style.color = totalLiquid >= 0 ? 'var(--md-success)' : 'var(--md-error)';
+        }
+        const firmMatch = (r) => !activeFirmId || !r.firmId || String(r.firmId) === String(activeFirmId);
+        const setCount = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = Number(val || 0).toLocaleString('en-IN'); };
+        const firmLedgers = (UI.state.rawData.ledgers || []).filter(firmMatch);
+        setCount('ws-count-products', (UI.state.rawData.items || []).filter(firmMatch).length);
+        setCount('ws-count-customers', firmLedgers.filter(l => String(l.type || '').toLowerCase() === 'customer').length);
+        setCount('ws-count-suppliers', firmLedgers.filter(l => String(l.type || '').toLowerCase() === 'supplier').length);
+        setCount('ws-count-contacts', firmLedgers.length);
+        setCount('ws-count-expenses', (UI.state.rawData.expenses || []).filter(firmMatch).length);
+        if (typeof window.getAllRecords === 'function') {
+            window.getAllRecords('adjustments').then(rows => {
+                setCount('ws-count-adjustments', (rows || []).filter(firmMatch).length);
+            }).catch(() => {});
+        }
     },
 
-    state: { 
-        activeActivity: null, 
+    updateSettingsHealth: () => {
+        const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+        const raw = (UI.state && UI.state.rawData) ? UI.state.rawData : {};
+        const firmMatch = (r) => !activeFirmId || !r.firmId || String(r.firmId) === String(activeFirmId);
+        const ageEl = document.getElementById('settings-backup-age');
+        if (ageEl) {
+            const rawTs = parseInt(localStorage.getItem('sollo_last_backup') || '0', 10);
+            if (!rawTs || isNaN(rawTs)) {
+                ageEl.textContent = 'Last Backup: Never';
+                ageEl.style.color = '#f57f17';
+            } else {
+                const days = Math.max(0, Math.floor((Date.now() - rawTs) / 86400000));
+                ageEl.textContent = days === 0 ? 'Last Backup: Today' : (days === 1 ? 'Last Backup: Yesterday' : `Last Backup: ${days}d ago`);
+                ageEl.style.color = days <= 7 ? 'var(--md-success)' : (days <= 14 ? '#f57f17' : 'var(--md-error)');
+            }
+        }
+        const sumEl = document.getElementById('settings-db-summary');
+        if (sumEl) {
+            const bills = (raw.sales || []).filter(firmMatch).length + (raw.purchases || []).filter(firmMatch).length;
+            const items = (raw.items || []).filter(firmMatch).length;
+            const parties = (raw.ledgers || []).filter(firmMatch).length;
+            sumEl.textContent = `${bills.toLocaleString('en-IN')} Bills • ${items.toLocaleString('en-IN')} Items • ${parties.toLocaleString('en-IN')} Parties`;
+        }
+        const trashEl = document.getElementById('settings-trash-count');
+        if (trashEl && typeof window.getAllRecords === 'function') {
+            window.getAllRecords('trash').then(rows => {
+                const cnt = (rows || []).filter(firmMatch).length;
+                trashEl.textContent = cnt.toLocaleString('en-IN');
+                trashEl.classList.toggle('hidden', cnt <= 0);
+            }).catch(() => {});
+        }
+    },
+    state: {
+        activeActivity: null,
         selectedProducts: [], 
         activeMasterTab: 'products',
         currentMasterType: 'products',
@@ -628,7 +680,8 @@ const UI = {
             else if (tabId === 'tab-cashbook') UI.applyFilters('cashbook');
             else if (tabId === 'tab-expenses') UI.applyFilters('expenses');
             else if (tabId === 'tab-masters') UI.applyFilters('masters');
-            else if (tabId === 'tab-timeline') UI.applyFilters('timeline'); 
+            else if (tabId === 'tab-timeline') UI.applyFilters('timeline');
+            else if (tabId === 'tab-menu' && UI.updateSettingsHealth) UI.updateSettingsHealth();
         };
 
         if (document.startViewTransition) {
@@ -1007,9 +1060,9 @@ const UI = {
             if (UI.state.activeFilters) UI.state.activeFilters['masters'] = 'All';
             
             if (type === 'customers' || type === 'suppliers' || type === 'contacts') {
-                let extraContactsFilters = type === 'contacts' ? `<option value="Customers Only">Customers Only</option><option value="Suppliers Only">Suppliers Only</option>` : '';
-                filterSelect.innerHTML = `<option value="All">All Parties</option><option value="To Receive">To Receive (Due)</option><option value="To Pay">To Pay (Due)</option><option value="Advance">Advance (Paid / Received)</option><option value="GST">GST (Registered)</option><option value="Non-GST">Non-GST (Unregistered)</option>${extraContactsFilters}`;
-                if(sortSelect) sortSelect.innerHTML = `<option value="name-asc">A to Z</option><option value="bal-desc">Balance: High to Low</option><option value="bal-asc">Balance: Low to High</option>`;
+                let extraContactsFilters = type === 'contacts' ? `<option value="Customers Only">Customers Only</option><option value="Suppliers Only">Suppliers Only</option><option value="Has Phone">Has Phone Number</option><option value="No Phone">Missing Phone Number</option>` : '';
+                filterSelect.innerHTML = `<option value="All">All Parties</option><option value="To Receive">To Receive (Due)</option><option value="To Pay">To Pay (Due)</option><option value="Advance">Advance (Paid / Received)</option><option value="AdvancePool">Advance Pool</option><option value="Settled">Settled / Zero Balance</option><option value="GST">GST (Registered)</option><option value="Non-GST">Non-GST (Unregistered)</option>${extraContactsFilters}`;
+                if(sortSelect) sortSelect.innerHTML = `<option value="name-asc">A to Z</option><option value="name-desc">Z to A</option><option value="bal-desc">Balance: High to Low</option><option value="bal-asc">Balance: Low to High</option>`;
             } else if (type === 'pay-in' || type === 'pay-out') {
                 filterSelect.innerHTML = `<option value="All">All Modes</option><option value="Cash">Cash Only</option><option value="Bank">Bank / Online Only</option>`;
                 if(sortSelect) sortSelect.innerHTML = `<option value="date-desc">Newest First</option><option value="date-asc">Oldest First</option>`;
@@ -1017,8 +1070,8 @@ const UI = {
                 filterSelect.innerHTML = `<option value="All">All Trashed Items</option>`;
                 if(sortSelect) sortSelect.innerHTML = `<option value="date-desc">Recently Deleted</option>`;
             } else {
-                filterSelect.innerHTML = `<option value="All">All Products</option><option value="In Stock">Stock Available</option>`;
-                if(sortSelect) sortSelect.innerHTML = `<option value="name-asc">A to Z</option><option value="stock-asc">Lowest Stock First</option>`;
+                filterSelect.innerHTML = `<option value="All">All Products</option><option value="In Stock">Stock Available</option><option value="Low Stock">Low Stock Alert</option><option value="Out of Stock">Out of Stock</option><option value="GST Stock">Has GST Stock</option><option value="Non-GST Stock">Has Non-GST Stock</option>`;
+                if(sortSelect) sortSelect.innerHTML = `<option value="name-asc">A to Z</option><option value="name-desc">Z to A</option><option value="stock-asc">Lowest Stock First</option><option value="stock-desc">Highest Stock First</option><option value="val-desc">Highest Stock Value</option>`;
             }
             filterSelect.value = 'All';
         }
@@ -1307,14 +1360,14 @@ const UI = {
             if (cgstRow) cgstRow.style.display = 'none';
             if (sgstRow) sgstRow.style.display = 'none';
             if (igstRow) igstRow.style.display = 'flex';
-            if (igstEl) igstEl.innerHTML = `&#8377;${roundedIgst.toFixed(2)}`;
+            if (igstEl) igstEl.innerHTML = `&#8377;${window.fmtINR(roundedIgst)}`;
         } else {
             // Show CGST/SGST, Hide IGST
             if (cgstRow) cgstRow.style.display = 'flex';
             if (sgstRow) sgstRow.style.display = 'flex';
             if (igstRow) igstRow.style.display = 'none';
-            if (cgstEl) cgstEl.innerHTML = `&#8377;${roundedCgst.toFixed(2)}`;
-            if (sgstEl) sgstEl.innerHTML = `&#8377;${roundedSgst.toFixed(2)}`;
+            if (cgstEl) cgstEl.innerHTML = `&#8377;${window.fmtINR(roundedCgst)}`;
+            if (sgstEl) sgstEl.innerHTML = `&#8377;${window.fmtINR(roundedSgst)}`;
         }
         
         const roundOffEl = document.getElementById(`${prefix}-round-off`);
@@ -1367,8 +1420,8 @@ const UI = {
         const balanceDue = Math.max(0, grandTotal - totalPaid);
         const percent = grandTotal > 0 ? Math.min(100, (totalPaid / grandTotal) * 100) : 0;
         
-        document.getElementById(`${prefix}-tracker-paid`).innerText = '₹' + totalPaid.toFixed(2);
-        document.getElementById(`${prefix}-tracker-due`).innerText = '₹' + balanceDue.toFixed(2);
+        document.getElementById(`${prefix}-tracker-paid`).innerText = '₹' + window.fmtINR(totalPaid);
+        document.getElementById(`${prefix}-tracker-due`).innerText = '₹' + window.fmtINR(balanceDue);
         document.getElementById(`${prefix}-tracker-bar`).style.width = percent + '%';
         
         if (tracker) tracker.style.display = 'block';
@@ -1399,30 +1452,85 @@ const UI = {
     applyFilters: (tab) => {
         const searchInput = tab === 'masters' ? document.getElementById('search-master-view') : document.getElementById(`search-${tab}`);
         const searchTerm = searchInput ? (searchInput.value || '').toLowerCase() : '';
+        const clearBtn = document.getElementById(`clear-search-${tab}`);
+        if (clearBtn) clearBtn.classList.toggle('hidden', !searchTerm.trim());
         
         const sortSelect = tab === 'masters' ? document.getElementById('sort-master-view') : document.getElementById(`sort-${tab}`);
         const sortOption = sortSelect ? sortSelect.value : null;
         
         const activeFilter = UI.state.activeFilters[tab];
+        const filterDot = document.getElementById(`ws-filter-dot-${tab}`);
+        if (filterDot) {
+            const dStart = document.getElementById(`${tab}-start-date`);
+            const dEnd = document.getElementById(`${tab}-end-date`);
+            const nowStr = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+            const ny = parseInt(nowStr.split('-')[0], 10);
+            const nm = parseInt(nowStr.split('-')[1], 10);
+            const fyY = nm >= 4 ? ny : ny - 1;
+            const defStart = `${fyY}-04-01`;
+            const defEnd = `${fyY + 1}-03-31`;
+            const hasCustomDate = (dStart && dStart.value && dStart.value !== defStart) || (dEnd && dEnd.value && dEnd.value !== defEnd);
+            const taxEl = document.getElementById(`${tab}-tax-filter`);
+            const modeEl = tab === 'cashbook' ? document.getElementById('cashbook-mode-filter') : (tab === 'expenses' ? document.getElementById('expenses-mode-filter') : null);
+            const hasExtra = (taxEl && taxEl.value && taxEl.value !== 'All') || (modeEl && modeEl.value && modeEl.value !== 'All');
+            const hasActive = (activeFilter && activeFilter !== 'All') || hasCustomDate || hasExtra;
+            filterDot.classList.toggle('hidden', !hasActive);
+        }
         
         let data = [];
         let containerId = '';
         let sumValue = 0;
-        const chipMap = { sales: 'sales-history-container', purchases: 'purchase-history-container', cashbook: 'cashbook-container', masters: 'master-list-container', expenses: 'expense-history-container' };
+        const chipMap = { sales: 'sales-history-container', purchases: 'purchase-history-container', cashbook: 'cashbook-container', masters: 'master-list-container', expenses: 'expense-history-container', timeline: 'timeline-list' };
         const chipTarget = chipMap[tab] ? document.getElementById(chipMap[tab]) : null;
         if (chipTarget && chipTarget.parentNode) {
             const chipId = `active-filter-chip-${tab}`;
             let chipWrap = document.getElementById(chipId);
+            const chips = [];
+            const chipStyle = 'display:inline-flex;align-items:center;gap:5px;padding:4px 10px 4px 12px;border-radius:999px;font-size:11.5px;font-weight:700;background:rgba(0,97,164,0.12);color:var(--md-primary);border:1px solid rgba(0,97,164,0.3);cursor:pointer;';
             if (activeFilter && activeFilter !== 'All' && !(tab === 'masters' && window.UI.state.suppressMasterFilterChip)) {
-                const labelMap = { AdvanceSettle: 'Can Settle with Advance', AdvancePool: 'Advance Pool', Unallocated: 'Unallocated', Pending: 'Pending', Paid: 'Settled', Open: tab === 'purchases' ? 'Open / Not Received' : 'Open / Not Shipped' };
+                const labelMap = { AdvanceSettle: 'Can Settle with Advance', AdvancePool: 'Advance Pool', Unallocated: 'Unallocated', Pending: 'Pending', Paid: 'Settled', Overdue: 'Overdue (>15d)', 'Has Phone': 'Has Phone', 'No Phone': 'Missing Phone', Open: tab === 'purchases' ? 'Open / Not Received' : 'Open / Not Shipped' };
                 const chipLabel = labelMap[activeFilter] || activeFilter;
+                chips.push(`<span onclick="if('${tab}'==='masters'){const fm=document.getElementById('filter-master-view');if(fm)fm.value='All';}window.UI.state.activeFilters['${tab}']='All';window.UI.applyFilters('${tab}');" style="${chipStyle}">Filter: ${chipLabel} <span class="material-symbols-outlined" style="font-size:14px;line-height:1;">close</span></span>`);
+            }
+            if (tab === 'sales' || tab === 'purchases' || tab === 'cashbook' || tab === 'expenses' || tab === 'timeline') {
+                const dStartEl = document.getElementById(`${tab}-start-date`);
+                const dEndEl = document.getElementById(`${tab}-end-date`);
+                const nowStr = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+                const ny = parseInt(nowStr.split('-')[0], 10);
+                const nm = parseInt(nowStr.split('-')[1], 10);
+                const fyY = nm >= 4 ? ny : ny - 1;
+                const defStart = `${fyY}-04-01`;
+                const defEnd = `${fyY + 1}-03-31`;
+                const sVal = dStartEl ? dStartEl.value : '';
+                const eVal = dEndEl ? dEndEl.value : '';
+                const fySet = dStartEl && dStartEl.getAttribute('data-fy-set') === 'true';
+                const isCustomDate = fySet && (sVal !== defStart || eVal !== defEnd);
+                if (isCustomDate) {
+                    const fmtD = (d) => (window.Utils && window.Utils.formatDateDisplay) ? window.Utils.formatDateDisplay(d) : d;
+                    let dateLabel = 'All Time';
+                    if (sVal && eVal && sVal === eVal) dateLabel = (sVal === nowStr ? 'Today: ' : '') + fmtD(sVal);
+                    else if (sVal && eVal) dateLabel = `${fmtD(sVal)} – ${fmtD(eVal)}`;
+                    else if (sVal) dateLabel = `From ${fmtD(sVal)}`;
+                    else if (eVal) dateLabel = `Up to ${fmtD(eVal)}`;
+                    const grp = tab === 'purchases' ? 'purchase-quick-date' : `${tab}-quick-date`;
+                    chips.push(`<span onclick="const fyBtn=document.querySelector('[data-group=&quot;${grp}&quot;][onclick*=&quot;fy&quot;]');if(fyBtn){fyBtn.click();}else{const s=document.getElementById('${tab}-start-date');const e=document.getElementById('${tab}-end-date');if(s)s.value='${defStart}';if(e)e.value='${defEnd}';}if(window.UI)window.UI.applyFilters('${tab}');" style="${chipStyle}">${dateLabel} <span class="material-symbols-outlined" style="font-size:14px;line-height:1;">close</span></span>`);
+                }
+                const extraId = tab === 'cashbook' ? 'cashbook-mode-filter' : (tab === 'expenses' ? 'expenses-mode-filter' : `${tab}-tax-filter`);
+                const extraGrp = tab === 'cashbook' ? 'cashbook-mode-type' : (tab === 'expenses' ? 'expenses-mode-type' : `${tab}-tax-type`);
+                const extraEl = document.getElementById(extraId);
+                if (extraEl && extraEl.value && extraEl.value !== 'All') {
+                    const extraLabel = extraEl.value === 'Bank' ? 'Bank / UPI' : extraEl.value;
+                    chips.push(`<span onclick="const allBtn=document.querySelector('[data-group=&quot;${extraGrp}&quot;]');if(allBtn){allBtn.click();}else{const el=document.getElementById('${extraId}');if(el)el.value='All';}if(window.UI)window.UI.applyFilters('${tab}');" style="${chipStyle}">${extraLabel} <span class="material-symbols-outlined" style="font-size:14px;line-height:1;">close</span></span>`);
+                }
+            }
+            if (chips.length > 0) {
                 if (!chipWrap) {
                     chipWrap = document.createElement('div');
                     chipWrap.id = chipId;
-                    chipWrap.style.cssText = 'display:flex;align-items:center;padding:6px 16px 2px 16px;';
+                    chipWrap.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 16px 4px 16px;';
                     chipTarget.parentNode.insertBefore(chipWrap, chipTarget);
                 }
-                chipWrap.innerHTML = `<span onclick="if('${tab}'==='masters'){const fm=document.getElementById('filter-master-view');if(fm)fm.value='All';}window.UI.state.activeFilters['${tab}']='All';window.UI.applyFilters('${tab}');" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 12px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(0,97,164,0.12);color:var(--md-primary);border:1px solid rgba(0,97,164,0.3);cursor:pointer;">Filter: ${chipLabel} <span class="material-symbols-outlined" style="font-size:15px;line-height:1;">close</span></span>`;
+                chipWrap.innerHTML = chips.join('');
             } else if (chipWrap) {
                 chipWrap.remove();
             }
@@ -1671,12 +1779,15 @@ const UI = {
                 if (sStart && sEnd && s.date) matchDate = (s.date >= sStart && s.date <= sEnd);
                 else if (sStart && s.date) matchDate = (s.date >= sStart);
                 else if (sEnd && s.date) matchDate = (s.date <= sEnd);
+                const sTaxVal = (document.getElementById('sales-tax-filter') || {}).value || 'All';
+                if (sTaxVal === 'GST' && s.invoiceType === 'Non-GST') return false;
+                if (sTaxVal === 'Non-GST' && s.invoiceType !== 'Non-GST') return false;
 
                 return matchSearch && matchFilter && matchDate;
             });
 
             data.forEach(s => sumValue += (s.documentType === 'return' ? -Math.abs(parseFloat(s.grandTotal) || 0) : Math.abs(parseFloat(s.grandTotal) || 0)));
-            if (document.getElementById('sum-sales')) document.getElementById('sum-sales').innerText = `\u20B9${sumValue.toFixed(2)}`;
+            if (document.getElementById('sum-sales')) document.getElementById('sum-sales').innerText = `\u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
             if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -1727,17 +1838,17 @@ const UI = {
                         statusColor = '#73777f';
                         statusBg = 'rgba(115, 119, 127, 0.1)';
                     } else if (rawBalance < -0.01 && !isReturn) {
-                        statusText = `Advance: \u20B9${Math.abs(rawBalance).toFixed(2)}`;
+                        statusText = `Advance: \u20B9${window.fmtINR(Math.abs(rawBalance))}`;
                         statusColor = '#0284c7'; 
                         statusBg = 'rgba(2, 132, 199, 0.1)';
                     } else if (isDue) {
                         // 🚨 BUG FIX: True Math Shield! Never show "Paid" if money is still owed!
                         if (paid > 0.01) {
-                            statusText = `Partial: \u20B9${balance.toFixed(2)}`;
+                            statusText = `Partial: \u20B9${window.fmtINR(balance)}`;
                             statusColor = '#ea580c'; 
                             statusBg = 'rgba(234, 88, 12, 0.1)';
                         } else {
-                            statusText = `Due: \u20B9${balance.toFixed(2)}`;
+                            statusText = `Due: \u20B9${window.fmtINR(balance)}`;
                             statusColor = '#ba1a1a'; 
                             statusBg = 'rgba(186, 26, 26, 0.1)';
                         }
@@ -1775,7 +1886,7 @@ const UI = {
                     const warningHTML = unshippedHTML + overdueHTML;
                     
                     return `
-                    <div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); ${isReturn ? 'border-left: 4px solid var(--md-error);' : ''}" onclick="window.openInvoiceOverview('sales', '${s.id}')">
+                    <div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" onclick="window.openInvoiceOverview('sales', '${s.id}')">
                         <div style="display: flex; justify-content: space-between; align-items: stretch; gap: 12px;">
                             <div style="flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;">
                                 <div>
@@ -1793,7 +1904,7 @@ const UI = {
                                 </div>
                             </div>
                             <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 8px; flex-shrink: 0; text-align: right;">
-                                <strong style="font-size: 16px; color: ${isReturn ? 'var(--md-error)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${Math.abs(parseFloat(s.grandTotal) || parseFloat(s.amount) || 0).toFixed(2)}</strong>
+                                <strong style="font-size: 16px; color: ${isReturn ? 'var(--md-error)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${window.fmtINR(Math.abs(parseFloat(s.grandTotal) || parseFloat(s.amount) || 0))}</strong>
                                 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                                     <span style="background: ${statusBg}; color: ${statusColor}; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.35; display: inline-flex; align-items: center; white-space: nowrap;">${statusText}</span>
                                     ${warningHTML}
@@ -1853,6 +1964,21 @@ const UI = {
                 // ENTERPRISE FIX: The "Ghost Penny" Shield for Purchases!
                 if (activeFilter === 'To Pay') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return';
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return' && (floatingPools[p.invoiceType === 'Non-GST' ? `${p.supplierId}_Non` : `${p.supplierId}_GST`] || 0) > 0.01;
+                else if (activeFilter === 'Overdue') {
+                    matchFilter = false;
+                    if (balance >= 100 && p.status !== 'Open' && p.status !== 'Unpaid' && p.status !== 'Completed' && p.status !== 'Cancelled' && p.documentType !== 'return') {
+                        const baseDate = p.shippedDate ? p.shippedDate : p.date;
+                        if (baseDate) {
+                            const parts = baseDate.split('-');
+                            const billDate = new Date(parts[0], parts[1] - 1, parts[2]);
+                            const todayIso = window.Utils && window.Utils.getLocalDate ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+                            const tParts = todayIso.split('-');
+                            const todayDate = new Date(tParts[0], tParts[1] - 1, tParts[2]);
+                            const exactDays = Math.floor((todayDate - billDate) / (1000 * 60 * 60 * 24));
+                            if (exactDays > 15) matchFilter = true;
+                        }
+                    }
+                }
                 else if (activeFilter === 'Open') matchFilter = p.status === 'Open' || p.status === 'Unpaid';
                 else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && p.status !== 'Open' && p.status !== 'Unpaid' && p.status !== 'Cancelled' && p.documentType !== 'return';
                 else if (activeFilter === 'Cancelled') matchFilter = p.status === 'Cancelled';
@@ -1864,12 +1990,15 @@ const UI = {
                 if (pStart && pEnd && p.date) matchDate = (p.date >= pStart && p.date <= pEnd);
                 else if (pStart && p.date) matchDate = (p.date >= pStart);
                 else if (pEnd && p.date) matchDate = (p.date <= pEnd);
+                const pTaxVal = (document.getElementById('purchases-tax-filter') || {}).value || 'All';
+                if (pTaxVal === 'GST' && p.invoiceType === 'Non-GST') return false;
+                if (pTaxVal === 'Non-GST' && p.invoiceType !== 'Non-GST') return false;
 
                 return matchSearch && matchFilter && matchDate;
             });
 
             data.forEach(p => sumValue += (p.documentType === 'return' ? -Math.abs(parseFloat(p.grandTotal) || 0) : Math.abs(parseFloat(p.grandTotal) || 0)));
-            if (document.getElementById('sum-purchases')) document.getElementById('sum-purchases').innerText = `\u20B9${sumValue.toFixed(2)}`;
+            if (document.getElementById('sum-purchases')) document.getElementById('sum-purchases').innerText = `\u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
             if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -1920,17 +2049,17 @@ const UI = {
                         statusColor = '#73777f';
                         statusBg = 'rgba(115, 119, 127, 0.1)';
                     } else if (rawBalance < -0.01 && !isReturn) {
-                        statusText = `Advance: \u20B9${Math.abs(rawBalance).toFixed(2)}`;
+                        statusText = `Advance: \u20B9${window.fmtINR(Math.abs(rawBalance))}`;
                         statusColor = '#0284c7'; 
                         statusBg = 'rgba(2, 132, 199, 0.1)';
                     } else if (isDue) {
                         // 🚨 BUG FIX: True Math Shield! Never show "Paid" if money is still owed!
                         if (paid > 0.01) {
-                            statusText = `Partial: \u20B9${balance.toFixed(2)}`;
+                            statusText = `Partial: \u20B9${window.fmtINR(balance)}`;
                             statusColor = '#ea580c'; 
                             statusBg = 'rgba(234, 88, 12, 0.1)';
                         } else {
-                            statusText = `To Pay: \u20B9${balance.toFixed(2)}`;
+                            statusText = `To Pay: \u20B9${window.fmtINR(balance)}`;
                             statusColor = '#ba1a1a'; 
                             statusBg = 'rgba(186, 26, 26, 0.1)';
                         }
@@ -1951,7 +2080,7 @@ const UI = {
                             const warningHTML = (p.status === 'Unpaid' && !isReturn) ? `<span style="color:#d97706; font-size:10.5px; font-weight:700; background:rgba(245, 127, 23, 0.12); padding:2px 8px; border-radius:999px; line-height:1.35; display:inline-flex; align-items:center; white-space:nowrap;">Not Received</span>` : '';
                             
                             return `
-<div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); ${isReturn ? 'border-left: 4px solid var(--md-error);' : ''}" onclick="window.openInvoiceOverview('purchase', '${p.id}')">
+<div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" onclick="window.openInvoiceOverview('purchase', '${p.id}')">
     <div style="display: flex; justify-content: space-between; align-items: stretch; gap: 12px;">
         <div style="flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;">
             <div>
@@ -1969,7 +2098,7 @@ const UI = {
             </div>
         </div>
         <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 8px; flex-shrink: 0; text-align: right;">
-            <strong style="font-size: 16px; color: ${isReturn ? 'var(--md-success)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${Math.abs(parseFloat(p.grandTotal) || parseFloat(p.amount) || 0).toFixed(2)}</strong>
+            <strong style="font-size: 16px; color: ${isReturn ? 'var(--md-success)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${window.fmtINR(Math.abs(parseFloat(p.grandTotal) || parseFloat(p.amount) || 0))}</strong>
             <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                 <span style="background: ${statusBg}; color: ${statusColor}; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.35; display: inline-flex; align-items: center; white-space: nowrap;">${statusText}</span>
                 ${warningHTML}
@@ -2120,6 +2249,7 @@ const UI = {
                 
                 if(sortOption === 'name-asc') data.sort((a,b) => (a.name || '').localeCompare(b.name || ''));
                 if(sortOption === 'name-desc') data.sort((a,b) => (b.name || '').localeCompare(a.name || ''));
+                if(sortOption === 'val-desc') data.sort((a,b) => ((parseFloat(b.stock) || 0) * (parseFloat(b.buyPrice) || 0)) - ((parseFloat(a.stock) || 0) * (parseFloat(a.buyPrice) || 0)));
                 if(sortOption === 'stock-asc' || sortOption === 'stock-desc') {
                     data.sort((a,b) => {
                         const getVal = (item) => {
@@ -2141,7 +2271,7 @@ const UI = {
                 const badge = document.getElementById('sum-masters');
                 if (badge) {
                     badge.style.display = 'block';
-                    badge.innerText = `Value: \u20B9${totalValuation.toFixed(2)}`;
+                    badge.innerText = `Value: \u20B9${window.fmtINR(totalValuation)}`;
                     badge.style.color = '#f57f17';
                     badge.style.background = 'rgba(245, 127, 23, 0.12)';
                 }
@@ -2187,8 +2317,8 @@ const UI = {
                             
                             <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: center; flex-shrink: 0;">
                                 <div style="text-align: right;">
-                                    <strong style="font-size: 15.5px; color: var(--md-on-surface); display: block; line-height: 1.15; font-variant-numeric: tabular-nums;">₹${(i.sellPrice || 0).toFixed(2)}</strong>
-                                    <small style="font-size: 10.5px; color: var(--md-text-muted); font-weight: 600;">Buy: ₹${(i.buyPrice || 0).toFixed(2)}</small>
+                                    <strong style="font-size: 15.5px; color: var(--md-on-surface); display: block; line-height: 1.15; font-variant-numeric: tabular-nums;">₹${window.fmtINR(i.sellPrice)}</strong>
+                                    <small style="font-size: 10.5px; color: var(--md-text-muted); font-weight: 600; font-variant-numeric: tabular-nums;">Buy: ₹${window.fmtINR(i.buyPrice)}</small>
                                 </div>
                             </div>
                         </div>
@@ -2217,6 +2347,8 @@ const UI = {
                     // 🚀 ENTERPRISE UPGRADE: Context-Aware Address Book Filters
                     else if (activeTab === 'contacts' && activeMasterFilter === 'Customers Only') matchFilter = safeType === 'customer';
                     else if (activeTab === 'contacts' && activeMasterFilter === 'Suppliers Only') matchFilter = safeType === 'supplier';
+                    else if (activeTab === 'contacts' && activeMasterFilter === 'Has Phone') matchFilter = String(l.phone || '').replace(/[^0-9+]/g, '').length >= 7;
+                    else if (activeTab === 'contacts' && activeMasterFilter === 'No Phone') matchFilter = String(l.phone || '').replace(/[^0-9+]/g, '').length < 7;
                     
                     return matchSearch && matchFilter;
                 });
@@ -2237,12 +2369,12 @@ const UI = {
                 if (badge) {
                     if (activeTab === 'customers' && activeMasterFilter === 'To Receive') {
                         badge.style.display = 'block';
-                        badge.innerText = `Receivables: \u20B9${totalDue.toFixed(2)}`;
+                        badge.innerText = `Receivables: \u20B9${window.fmtINR(totalDue)}`;
                         badge.style.color = 'var(--md-error)';
                         badge.style.background = 'rgba(186, 26, 26, 0.12)';
                     } else if (activeTab === 'suppliers' && activeMasterFilter === 'To Pay') {
                         badge.style.display = 'block';
-                        badge.innerText = `Payables: \u20B9${totalDue.toFixed(2)}`;
+                        badge.innerText = `Payables: \u20B9${window.fmtINR(totalDue)}`;
                         badge.style.color = 'var(--md-error)';
                         badge.style.background = 'rgba(186, 26, 26, 0.12)';
                     } else if (activeTab === 'contacts') {
@@ -2334,6 +2466,10 @@ const UI = {
                     if (activeMasterFilter === 'Bank') matchFilter = (c.mode || '').toLowerCase() !== 'cash';
                     return matchSearch && matchFilter && !(c.desc || '').startsWith('Expense');
                 });
+                if (sortOption === 'date-asc') data.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+                else if (sortOption === 'amt-desc') data.sort((a, b) => (parseFloat(b.amount) || 0) - (parseFloat(a.amount) || 0));
+                else if (sortOption === 'amt-asc') data.sort((a, b) => (parseFloat(a.amount) || 0) - (parseFloat(b.amount) || 0));
+                else data.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
                 UI.renderVirtualList(container, data, (c) => {
                     return UI.renderRowWiseItem(
@@ -2353,6 +2489,8 @@ const UI = {
                     const trashText = `${t.name || ''} ${t.desc || ''} ${t.invoiceNo || ''} ${t.poNo || ''} ${t.expenseNo || ''} ${t.customerName || ''} ${t.supplierName || ''} ${t.category || ''} ${t.amount || ''}`;
                     return !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, trashText) : trashText.toLowerCase().includes(searchTerm));
                 });
+                if (sortOption === 'date-asc') data.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+                else data.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
                 
                 UI.renderVirtualList(container, data, (t) => {
                     const displayTitle = t.name || t.desc || t.invoiceNo || t.poNo || t.expenseNo || t.category || 'Deleted Item';
@@ -2365,9 +2503,21 @@ const UI = {
                 data = adjList.filter(adj => {
                     const prod = products.find(p => p.id === adj.itemId);
                     const adjSearchText = `${prod ? prod.name : ''} ${adj.notes || ''} ${adj.reason || ''}`;
-                    return !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, adjSearchText) : adjSearchText.toLowerCase().includes(searchTerm));
+                    const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, adjSearchText) : adjSearchText.toLowerCase().includes(searchTerm));
+                    let matchFilter = true;
+                    if (activeMasterFilter === 'Additions') matchFilter = adj.type === 'add';
+                    else if (activeMasterFilter === 'Deductions') matchFilter = adj.type !== 'add';
+                    else if (activeMasterFilter === 'GST Pool') matchFilter = adj.pool === 'gst';
+                    else if (activeMasterFilter === 'Non-GST Pool') matchFilter = adj.pool === 'nongst' || adj.pool === 'non-gst';
+                    return matchSearch && matchFilter;
                 });
-                data.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+                if (sortOption === 'date-asc') data.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+                else if (sortOption === 'name-asc' || sortOption === 'name-desc') {
+                    const getName = (adj) => { const p = products.find(pr => pr.id === adj.itemId); return p ? (p.name || '') : ''; };
+                    data.sort((a, b) => sortOption === 'name-asc' ? getName(a).localeCompare(getName(b)) : getName(b).localeCompare(getName(a)));
+                } else {
+                    data.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+                }
                 UI.renderVirtualList(container, data, (adj) => {
                     const prod = products.find(p => p.id === adj.itemId);
                     const prodName = prod ? prod.name : 'Deleted Product';
@@ -2426,6 +2576,9 @@ const UI = {
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, expSearchText) : expSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
                 if (activeFilter !== 'All') matchFilter = e.category === activeFilter;
+                const expModeVal = (document.getElementById('expenses-mode-filter') || {}).value || 'All';
+                if (expModeVal === 'Cash' && String(e.mode || 'Cash').toLowerCase() !== 'cash') matchFilter = false;
+                if (expModeVal === 'Bank' && String(e.mode || 'Cash').toLowerCase() === 'cash') matchFilter = false;
                 
                 // 🚨 Strict Date Boundary Checker (Expenses Tab)
                 let matchDate = true;
@@ -2437,7 +2590,7 @@ const UI = {
             });
 
             data.forEach(e => sumValue += (parseFloat(e.amount) || 0));
-            if (document.getElementById('sum-expenses')) document.getElementById('sum-expenses').innerText = `\u20B9${sumValue.toFixed(2)}`;
+            if (document.getElementById('sum-expenses')) document.getElementById('sum-expenses').innerText = `\u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
             if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -2494,7 +2647,7 @@ const UI = {
                                 ${e.notes ? `<small style="display: block; margin-top: 4px; color: var(--md-text-muted); font-size: 12px;">${window.escHtml(e.notes)}</small>` : ''}
                             </div>
                             <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
-                                <strong style="font-size: 16px; color: var(--md-error); line-height: 1.2;">-\u20B9${(parseFloat(e.amount) || 0).toFixed(2)}</strong>
+                                <strong style="font-size: 16px; color: var(--md-error); line-height: 1.2; font-variant-numeric: tabular-nums;">-\u20B9${window.fmtINR(e.amount)}</strong>
                                 <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; margin-right: -6px;">
                                     <div class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.generateExpenseVoucherPDF('${e.id}')" style="width: 34px; height: 34px; border-radius: 50%; color: var(--md-error); display: flex; align-items: center; justify-content: center;">
                                         <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
@@ -2581,6 +2734,10 @@ const UI = {
                 if (cbStart && cbEnd && c.date) matchDate = (c.date >= cbStart && c.date <= cbEnd);
                 else if (cbStart && c.date) matchDate = (c.date >= cbStart);
                 else if (cbEnd && c.date) matchDate = (c.date <= cbEnd);
+                const cbModeVal = (document.getElementById('cashbook-mode-filter') || {}).value || 'All';
+                const isCashEntry = (c.accountId === 'cash') || (!c.accountId && safeMode.includes('cash')) || safeMode === 'cash';
+                if (cbModeVal === 'Cash' && !isCashEntry) return false;
+                if (cbModeVal === 'Bank' && isCashEntry) return false;
                 
                 return matchSearch && matchFilter && matchDate;
             });
@@ -2611,6 +2768,12 @@ const UI = {
                 const currentOut = parseFloat(outCard.innerText.replace(/[^\d.-]/g, '')) || 0;
                 if (window.animateCurrency) window.animateCurrency('cashbook-total-out', currentOut, totalOut, 800);
                 else outCard.innerText = `₹${totalOut.toLocaleString('en-IN', {minimumFractionDigits: 2})}`;
+            }
+            const netCard = document.getElementById('cashbook-total-net');
+            if (netCard) {
+                const netVal = totalIn - totalOut;
+                netCard.textContent = `${netVal < 0 ? '-' : '+'}\u20B9${Math.abs(netVal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                netCard.style.color = netVal >= 0 ? 'var(--md-success)' : 'var(--md-error)';
             }
 
             // Keep backward compatibility for the old badge just in case
@@ -2698,7 +2861,7 @@ const UI = {
                         : `<small style="display: block; margin-top: 4px; color: var(--md-text-muted); font-size: 12px;">Party: <strong style="color:var(--md-primary)">${t.ledgerName || 'N/A'}</strong> | Mode: ${t.mode || 'Cash'}</small>`;
 
                     const unallocAmt = getUnallocatedAmt(t);
-                    const unallocBadge = unallocAmt > 0.01 ? `<span style="display:inline-block; margin-top:4px; padding:2px 7px; border-radius:4px; font-size:10px; font-weight:800; background:rgba(2, 132, 199, 0.12); color:#0284c7;">${refData ? 'Excess Adv' : 'Unlinked Adv'}: ₹${unallocAmt.toFixed(2)}</span>` : '';
+                    const unallocBadge = unallocAmt > 0.01 ? `<span style="display:inline-block; margin-top:4px; padding:2px 7px; border-radius:4px; font-size:10px; font-weight:800; background:rgba(2, 132, 199, 0.12); color:#0284c7;">${refData ? 'Excess Adv' : 'Unlinked Adv'}: ₹${window.fmtINR(unallocAmt)}</span>` : '';
                     const isMoneyIn = t.type === 'in';
                     const icon = isMoneyIn ? 'arrow_downward' : 'arrow_upward';
                     const rowColor = isMoneyIn ? 'var(--md-success)' : 'var(--md-error)';
@@ -2717,7 +2880,7 @@ const UI = {
                                 ${unallocBadge}
                             </div>
                             <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
-                                <strong style="font-size: 16px; color: ${rowColor}; line-height: 1.2;">${isMoneyIn ? '+' : '-'}\u20B9${(parseFloat(t.amount) || 0).toFixed(2)}</strong>
+                                <strong style="font-size: 16px; color: ${rowColor}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isMoneyIn ? '+' : '-'}\u20B9${window.fmtINR(t.amount)}</strong>
                                 <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; margin-right: -6px;">
                                     <div class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app) window.app.generateReceiptPDF('${t.id}')" style="width: 34px; height: 34px; border-radius: 50%; color: var(--md-error); display: flex; align-items: center; justify-content: center;">
                                         <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
@@ -2794,10 +2957,13 @@ const UI = {
 
             // STRICT ERP LOGIC: Sort by Date AND Time (Descending) to fix Backdated Receipt chronological desync!
             // 🚨 PERFORMANCE FIX: Direct string comparison is 100x faster than running 'new Date()' on 30,000 rows!
+            const tlSort = (UI.state.activeSorts && UI.state.activeSorts['timeline']) ? UI.state.activeSorts['timeline'] : 'date-desc';
             data.sort((a, b) => {
+                if (tlSort === 'amt-desc') return (parseFloat(b.amount) || 0) - (parseFloat(a.amount) || 0);
+                if (tlSort === 'amt-asc') return (parseFloat(a.amount) || 0) - (parseFloat(b.amount) || 0);
                 const dateA = a.date || '';
                 const dateB = b.date || '';
-                if (dateA !== dateB) return dateA < dateB ? 1 : -1;
+                if (dateA !== dateB) return tlSort === 'date-asc' ? (dateA < dateB ? -1 : 1) : (dateA < dateB ? 1 : -1);
                 
                 // ENTERPRISE FIX: Extract the integer timestamp to prevent Timeline same-day scrambling!
                 const timeA = parseInt(String(a.id || '').split('-').pop()) || 0;
@@ -2888,8 +3054,8 @@ const UI = {
                                     </div>
                                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
                                         <div>
-                                            <strong style="font-size: 14px; color: ${amtColor};">${sign}\u20B9${Math.abs(t.amount || 0).toFixed(2)}</strong><br>
-                                            <small style="color: var(--md-text-muted);">Bal: \u20B9${(t.runningBalance || 0).toFixed(2)}</small>
+                                            <strong style="font-size: 14px; color: ${amtColor}; font-variant-numeric: tabular-nums;">${sign}\u20B9${window.fmtINR(Math.abs(t.amount || 0))}</strong><br>
+                                            <small style="color: var(--md-text-muted); font-variant-numeric: tabular-nums;">Bal: \u20B9${window.fmtINR(t.runningBalance)}</small>
                                         </div>
                                         ${t.id !== 'open-bal' ? `
                                         <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; margin-right: -6px;">
@@ -2949,8 +3115,8 @@ const UI = {
                                     </div>
                                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
                                         <div>
-                                            <strong style="font-size: 14px; color: ${amtColor};">${t.id === 'open-bal' ? '' : (increasesBalance ? '+' : '-')}\u20B9${Math.abs(parseFloat(t.amount) || 0).toFixed(2)}</strong><br>
-                                            <small style="color: var(--md-text-muted);">Bal: \u20B9${Math.abs(parseFloat(t.runningBalance) || 0).toFixed(2)}${Math.abs(parseFloat(t.runningBalance) || 0) > 0.01 ? ((parseFloat(t.runningBalance) || 0) > 0 ? ' Dr' : ' Cr') : ''}</small>
+                                            <strong style="font-size: 14px; color: ${amtColor}; font-variant-numeric: tabular-nums;">${t.id === 'open-bal' ? '' : (increasesBalance ? '+' : '-')}\u20B9${window.fmtINR(Math.abs(parseFloat(t.amount) || 0))}</strong><br>
+                                            <small style="color: var(--md-text-muted); font-variant-numeric: tabular-nums;">Bal: \u20B9${window.fmtINR(Math.abs(parseFloat(t.runningBalance) || 0))}${Math.abs(parseFloat(t.runningBalance) || 0) > 0.01 ? ((parseFloat(t.runningBalance) || 0) > 0 ? ' Dr' : ' Cr') : ''}</small>
                                         </div>
                                         ${t.id !== 'open-bal' ? `
                                         <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; margin-right: -6px;">
@@ -2980,7 +3146,7 @@ const UI = {
                         
                         // 🚨 FIX: ALWAYS show the exact financial amount on the right side!
                         const safeAmount = Math.abs(parseFloat(t.amount) || parseFloat(t.grandTotal) || 0);
-                        const rightVal = `${sign}\u20B9${safeAmount.toFixed(2)}`;
+                        const rightVal = `${sign}\u20B9${window.fmtINR(safeAmount)}`;
 
                         // 🚀 DYNAMIC PDF & CLICK LOGIC (Auto-detects document type)
                         let clickAction = '';
@@ -4228,7 +4394,7 @@ const UI = {
             const rateLabel = isSales ? 'Last sold' : 'Last bought';
             return {
                 price: lastRate,
-                msg: `<div class="smart-rate-hint" style="margin-top: 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); const card=this.closest('.item-entry-card'); const rEl=card&&card.querySelector('.row-rate'); if(rEl){rEl.value='${lastRate}'; rEl.dispatchEvent(new Event('input',{bubbles:true}));}" style="color: var(--md-primary); font-weight: 700; font-size: 11px; background: rgba(0,97,164,0.1); padding: 3px 8px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 13px;">history</span> ${rateLabel}: ₹${lastRate} (${dateStr})</span><span class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${itemId}', '${itemName}');" style="color: var(--md-text-muted); font-size: 11px; font-weight: 600; cursor: pointer;">History</span></div>`
+                msg: `<div class="smart-rate-hint" style="margin-top: 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); const card=this.closest('.item-entry-card'); const rEl=card&&card.querySelector('.row-rate'); if(rEl){rEl.value='${lastRate}'; rEl.dispatchEvent(new Event('input',{bubbles:true}));}" style="color: var(--md-primary); font-weight: 700; font-size: 11px; background: rgba(0,97,164,0.1); padding: 3px 8px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 13px;">history</span> ${rateLabel}: ₹${lastRate} (${dateStr})</span><span class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${String(itemId || '').replace(/'/g, "\\'")}', '${String(itemName || '').replace(/'/g, "\\'")}');" style="color: var(--md-text-muted); font-size: 11px; font-weight: 600; cursor: pointer;">History</span></div>`
             };
         }
         return { price: defaultPrice, msg: '' };
@@ -5587,6 +5753,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     case 'profitleakage':
                         if (window.app) window.app.openProfitLeakageReport();
                         break;
+                    case 'ratecard':
+                        if (window.app) window.app.openRateCardReport();
+                        break;
+                    case 'silentcustomers':
+                        if (window.app) window.app.openSilentCustomersReport();
+                        break;
+                    case 'workingcapital':
+                        if (window.app) window.app.openWorkingCapitalReport();
+                        break;
                     case 'activity':
                         if (window.UI) {
                             const target = btn.getAttribute('data-target');
@@ -6685,7 +6860,8 @@ document.addEventListener('visibilitychange', () => {
         // ⏱️ TRACK TIME: Record exactly when the user left the app
         window.solloAppHiddenTime = Date.now();
 
-        if (lockScreen && localStorage.getItem('sollo_app_pin')) {
+        window.solloWasLockedBeforeHide = Boolean(lockScreen && window.getComputedStyle(lockScreen).display !== 'none');
+        if (lockScreen) {
             lockScreen.style.transition = 'none';
             lockScreen.style.opacity = '1';
             lockScreen.style.display = 'flex';
@@ -6703,14 +6879,18 @@ document.addEventListener('visibilitychange', () => {
                 }
             }
         }
-        if (lockScreen && lockScreen.style.display !== 'none') {
+        if (lockScreen && window.getComputedStyle(lockScreen).display !== 'none') {
             const hasPin = Boolean(localStorage.getItem('sollo_app_pin'));
+            const lockLimit = hasPin ? (5 * 60 * 1000) : (30 * 1000);
             const timeAway = Date.now() - (window.solloAppHiddenTime || 0);
-            if (!hasPin || timeAway < 60000) {
+            if (!window.solloWasLockedBeforeHide && timeAway < lockLimit) {
                 lockScreen.style.transition = 'opacity 0.25s ease';
                 lockScreen.style.opacity = '0';
                 setTimeout(() => {
-                    if (document.visibilityState === 'visible') lockScreen.style.display = 'none';
+                    if (document.visibilityState === 'visible') {
+                        lockScreen.style.display = 'none';
+                        if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
+                    }
                 }, 260);
             }
         }
@@ -7072,9 +7252,9 @@ window.openInvoiceOverview = function(type, id) {
                 <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--md-surface-variant); padding: 12px 16px;">
                     <div style="flex: 1; padding-right: 12px;">
                         <strong style="display: block; font-size: 14px; color: var(--md-on-surface);">${window.escHtml(item.name || 'Item')}</strong>
-                        <small style="color: var(--md-text-muted);">${qty} ${item.uom || 'pcs'} × ₹${rate.toFixed(2)}</small>
+                        <small style="color: var(--md-text-muted);">${qty} ${item.uom || 'pcs'} × ₹${window.fmtINR(rate)}</small>
                     </div>
-                    <strong style="font-size: 15px; color: var(--md-on-surface);">₹${lineTotal.toFixed(2)}</strong>
+                    <strong style="font-size: 15px; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">₹${window.fmtINR(lineTotal)}</strong>
                 </div>`;
             });
         } else {
@@ -7091,7 +7271,7 @@ window.openInvoiceOverview = function(type, id) {
         
 
         const totalGstAmt = Math.abs(parseFloat(doc.gstTotal || doc.totalGst || 0));
-        const halfGst = (totalGstAmt / 2).toFixed(2);
+        const halfGst = window.fmtINR(totalGstAmt / 2);
         let gstBreakdownHTML = '';
 
         // 🚨 PULL THE IGST FLAG FROM THE SAVED INVOICE DATA
@@ -7101,10 +7281,10 @@ window.openInvoiceOverview = function(type, id) {
             gstBreakdownHTML = `<div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; color: var(--md-text-muted);"><span>Taxes</span><span style="color: var(--md-on-surface); font-weight: bold;">Non-GST / Exempt</span></div>`;
         } else {
             let taxSplitHTML = isIGST 
-                ? `<span>IGST: <strong style="color: var(--md-on-surface);">₹${totalGstAmt.toFixed(2)}</strong></span>` 
+                ? `<span>IGST: <strong style="color: var(--md-on-surface);">₹${window.fmtINR(totalGstAmt)}</strong></span>` 
                 : `<span>CGST: <strong style="color: var(--md-on-surface);">₹${halfGst}</strong></span><span>SGST: <strong style="color: var(--md-on-surface);">₹${halfGst}</strong></span>`;
             gstBreakdownHTML = `
-                <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: var(--md-text-muted);"><span>Total GST</span><span style="color: var(--md-on-surface);">+ ₹${totalGstAmt.toFixed(2)}</span></div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: var(--md-text-muted);"><span>Total GST</span><span style="color: var(--md-on-surface); font-variant-numeric: tabular-nums;">+ ₹${window.fmtINR(totalGstAmt)}</span></div>
                 <div style="display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 11px; color: var(--md-text-muted); padding: 2px 0;">${taxSplitHTML}</div>`;
         }
         let linksHTML = '';
@@ -7129,7 +7309,7 @@ window.openInvoiceOverview = function(type, id) {
                             <small style="color:var(--md-text-muted);">Auto-Adjusted from Advance Pool</small>
                         </div>
                     </div>
-                    <strong style="font-size: 15px; color: #0284c7;">+₹${advanceAppliedToThisInvoice.toFixed(2)}</strong>
+                    <strong style="font-size: 15px; color: #0284c7; font-variant-numeric: tabular-nums;">+₹${window.fmtINR(advanceAppliedToThisInvoice)}</strong>
                 </div>`;
             }
             linkedReceipts.forEach(r => {
@@ -7158,7 +7338,7 @@ window.openInvoiceOverview = function(type, id) {
                         </div>
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-                        <strong style="font-size: 15px; color: ${isMoneyIn ? 'var(--md-success)' : 'var(--md-error)'};">${isMoneyIn ? '+' : '-'}₹${displayAmt.toFixed(2)}</strong>
+                        <strong style="font-size: 15px; color: ${isMoneyIn ? 'var(--md-success)' : 'var(--md-error)'}; font-variant-numeric: tabular-nums;">${isMoneyIn ? '+' : '-'}₹${window.fmtINR(displayAmt)}</strong>
                         ${!r.isAutoGenerated ? `<span class="material-symbols-outlined tap-target" title="Unlink from this bill" onclick="event.stopPropagation(); window.unlinkReceiptFromDoc('${r.id}', '${doc.id}', '${type}');" style="font-size: 18px; color: var(--md-text-muted); padding: 4px; border-radius: 50%; background: var(--md-surface-variant);">link_off</span>` : ''}
                     </div>
                 </div>`;
@@ -7178,7 +7358,7 @@ window.openInvoiceOverview = function(type, id) {
                             <small style="color:var(--md-text-muted);">${ret.date ? window.Utils.formatDateDisplay(ret.date) : ''} • ${retLabel}</small>
                         </div>
                     </div>
-                    <strong style="font-size: 15px; color: #7c3aed;">-₹${retAmt.toFixed(2)}</strong>
+                    <strong style="font-size: 15px; color: #7c3aed; font-variant-numeric: tabular-nums;">-₹${window.fmtINR(retAmt)}</strong>
                 </div>`;
             });
             linksHTML += `</div>`;
@@ -7202,7 +7382,7 @@ window.openInvoiceOverview = function(type, id) {
                             <small style="color:var(--md-text-muted);">${e.date ? window.Utils.formatDateDisplay(e.date) : ''}</small>
                         </div>
                     </div>
-                    <strong style="font-size: 15px; color: var(--md-error);">-₹${parseFloat(e.amount).toFixed(2)}</strong>
+                    <strong style="font-size: 15px; color: var(--md-error); font-variant-numeric: tabular-nums;">-₹${window.fmtINR(e.amount)}</strong>
                 </div>`;
             });
             linksHTML += `</div>`;
@@ -7364,17 +7544,17 @@ window.openInvoiceOverview = function(type, id) {
                 <div style="padding: 14px 16px 18px 16px; background: transparent;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                         <span style="font-size: 13px; color: var(--md-text-muted);">Subtotal</span>
-                        <strong style="font-size: 14px; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">₹${rawSubtotal.toFixed(2)}</strong>
+                        <strong style="font-size: 14px; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">₹${window.fmtINR(rawSubtotal)}</strong>
                     </div>
                     ${discountVal > 0 ? `
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                         <span style="font-size: 13px; color: var(--md-text-muted);">Discount</span>
-                        <strong style="font-size: 14px; color: var(--md-success); font-variant-numeric: tabular-nums;">- ₹${discountVal.toFixed(2)}</strong>
+                        <strong style="font-size: 14px; color: var(--md-success); font-variant-numeric: tabular-nums;">- ₹${window.fmtINR(discountVal)}</strong>
                     </div>` : ''}
                     ${freightVal > 0 ? `
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                         <span style="font-size: 13px; color: var(--md-text-muted);">Freight</span>
-                        <strong style="font-size: 14px; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">+ ₹${freightVal.toFixed(2)}</strong>
+                        <strong style="font-size: 14px; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">+ ₹${window.fmtINR(freightVal)}</strong>
                     </div>` : ''}
                     ${gstBreakdownHTML}
                     <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--md-outline-variant);">
@@ -7858,7 +8038,7 @@ window.openSolloSelectModal = function(sel) {
         const safeText = (opt.text || opt.value || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         return `<div class="sub-radio-row ${isSel ? 'selected' : ''}" data-idx="${idx}" style="padding: 14px 20px;"><span class="sub-radio-text" style="font-size: 15px; font-weight: ${isSel ? '700' : '500'};">${safeText}</span><div class="sub-radio-circle"></div></div>`;
     }).join('');
-    overlay.innerHTML = `<div class="sub-modal-card" onclick="event.stopPropagation()" style="width: 86%; max-width: 340px; max-height: 75vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;"><div style="padding: 18px 20px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;"><span>${title || 'Select Option'}</span><span class="material-symbols-outlined tap-target" style="font-size: 22px; color: var(--md-text-muted); cursor: pointer;" onclick="const el=document.getElementById('ai-analytics-modal-select'); if(el) el.remove();">close</span></div><div style="flex: 1; overflow-y: auto; padding: 4px 0;">${optsHtml}</div></div>`;
+    overlay.innerHTML = `<div class="sub-modal-card" onclick="event.stopPropagation()" style="width: 86%; max-width: 340px; max-height: 75vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;"><div style="padding: 18px 20px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;"><span>${title || 'Select Option'}</span><span class="material-symbols-outlined tap-target" style="font-size: 24px; color: var(--md-primary); cursor: pointer;" onclick="const el=document.getElementById('ai-analytics-modal-select'); if(el) el.remove();">close</span></div><div style="flex: 1; overflow-y: auto; padding: 4px 0;">${optsHtml}</div></div>`;
     overlay.querySelectorAll('.sub-radio-row').forEach(r => {
         r.onclick = function() {
             const idx = parseInt(this.getAttribute('data-idx'), 10);

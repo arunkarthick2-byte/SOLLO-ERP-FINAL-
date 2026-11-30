@@ -482,6 +482,7 @@ const app = {
             if (window.UI) {
                 if (typeof window.UI.renderDashboard === 'function') {
                     try { window.UI.renderDashboard(); } catch (e) {}
+            try { if (typeof app.updateHomeSilentAlert === 'function') app.updateHomeSilentAlert(); } catch (e) {}
                 }
                 if (typeof window.UI.hideSplash === 'function') window.UI.hideSplash();
                 setTimeout(() => {
@@ -964,6 +965,1163 @@ const app = {
         document.body.insertAdjacentHTML('beforeend', html);
         document.body.style.overflow = 'hidden';
     },
+    openRateCardReport: () => {
+        if (window.UI) window.UI.openActivity('activity-rate-card-report');
+        const idEl = document.getElementById('rc-party-id');
+        const dispEl = document.getElementById('rc-party-display');
+        const badgeEl = document.getElementById('rc-party-type-badge');
+        const kpiEl = document.getElementById('rc-kpi-strip');
+        const listEl = document.getElementById('rate-card-report-list');
+        if (idEl) idEl.value = '';
+        if (dispEl) {
+            dispEl.innerText = 'Select Party...';
+            dispEl.style.color = 'var(--md-text-muted)';
+        }
+        const pWrap = document.getElementById('rc-product-search-wrap');
+        const pInp = document.getElementById('search-rc-products');
+        if (pWrap) pWrap.style.display = 'none';
+        if (pInp) pInp.value = '';
+        if (badgeEl) badgeEl.style.display = 'none';
+        if (kpiEl) kpiEl.style.display = 'none';
+        if (listEl) listEl.innerHTML = '<div class="ded-empty-msg">Select a customer or supplier above to view their Rate Card.</div>';
+        window._lastRateCardPayload = null;
+    },
+    renderRateCardReport: () => {
+        const idEl = document.getElementById('rc-party-id');
+        const partyId = idEl ? String(idEl.value || '').trim() : '';
+        const listEl = document.getElementById('rate-card-report-list');
+        const kpiEl = document.getElementById('rc-kpi-strip');
+        const badgeEl = document.getElementById('rc-party-type-badge');
+        if (!partyId || !listEl) {
+            if (kpiEl) kpiEl.style.display = 'none';
+            if (badgeEl) badgeEl.style.display = 'none';
+            if (listEl) listEl.innerHTML = '<div class="ded-empty-msg">Select a customer or supplier above to view their Rate Card.</div>';
+            window._lastRateCardPayload = null;
+            return;
+        }
+        const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+        const raw = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : {};
+        const party = (raw.ledgers || []).find(l => String(l.id) === partyId) || { id: partyId, name: document.getElementById('rc-party-display')?.innerText || 'Party', type: 'Customer' };
+        const isCust = String(party.type || '').toLowerCase() === 'customer';
+        const docType = isCust ? 'sales' : 'purchase';
+        const docs = (isCust ? (raw.sales || []) : (raw.purchases || [])).filter(doc => {
+            if (activeFirmId && doc.firmId && String(doc.firmId) !== String(activeFirmId)) return false;
+            const docParty = isCust ? doc.customerId : doc.supplierId;
+            return String(docParty) === partyId && doc.status !== 'Open' && doc.status !== 'Cancelled' && doc.documentType !== 'return';
+        });
+        docs.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id || '').localeCompare(String(b.id || '')));
+        if (badgeEl) {
+            badgeEl.innerText = isCust ? 'Customer' : 'Supplier';
+            badgeEl.style.display = 'inline-block';
+        }
+        const rateMap = new Map();
+        let totalValue = 0;
+        docs.forEach(doc => {
+            const docDate = doc.date || '';
+            const docNo = String(doc.invoiceNo || doc.poNo || doc.orderNo || 'Bill').trim();
+            (doc.items || []).forEach(row => {
+                const rawName = String(row.name || 'Unnamed Item').trim();
+                const itemKey = String(row.itemId || row.id || rawName.toLowerCase());
+                const rate = parseFloat(row.rate);
+                const qty = Math.abs(parseFloat(row.qty) || 0);
+                if (isNaN(rate)) return;
+                const lineVal = rate * qty;
+                totalValue += lineVal;
+                const prev = rateMap.get(itemKey);
+                if (!prev) {
+                    rateMap.set(itemKey, { itemKey: itemKey, name: rawName, uom: row.uom || '', lastRate: rate, prevRate: null, lastDate: docDate, lastDocNo: docNo, lastDocId: doc.id, minRate: rate, maxRate: rate, totalQty: qty, totalVal: lineVal, orders: 1, history: [{ date: docDate, docNo: docNo, docId: doc.id, qty: qty, rate: rate, diff: null }] });
+                } else {
+                    const diff = rate - prev.lastRate;
+                    prev.prevRate = prev.lastRate;
+                    prev.lastRate = rate;
+                    prev.lastDate = docDate;
+                    prev.lastDocNo = docNo;
+                    prev.lastDocId = doc.id;
+                    prev.totalQty += qty;
+                    prev.totalVal += lineVal;
+                    prev.orders += 1;
+                    if (rate < prev.minRate) prev.minRate = rate;
+                    if (rate > prev.maxRate) prev.maxRate = rate;
+                    if (row.uom) prev.uom = row.uom;
+                    prev.history.push({ date: docDate, docNo: docNo, docId: doc.id, qty: qty, rate: rate, diff: diff });
+                }
+            });
+        });
+        const list = Array.from(rateMap.values()).map(item => ({
+            ...item,
+            avgRate: item.totalQty > 0 ? (item.totalVal / item.totalQty) : item.lastRate
+        })).sort((a, b) => String(b.lastDate || '').localeCompare(String(a.lastDate || '')) || a.name.localeCompare(b.name));
+        window._lastRateCardPayload = { party, isCust, docType, totalBills: docs.length, totalValue, list };
+        const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+        const fmtQty = (q) => Number.isInteger(q) ? q.toLocaleString('en-IN') : (parseFloat(q) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const pWrap = document.getElementById('rc-product-search-wrap');
+        const pInp = document.getElementById('search-rc-products');
+        if (pWrap) pWrap.style.display = list.length > 6 ? 'flex' : 'none';
+        if (pInp) pInp.value = '';
+        if (kpiEl) {
+            kpiEl.style.display = 'flex';
+            const cntEl = document.getElementById('rc-kpi-count');
+            const billsEl = document.getElementById('rc-kpi-bills');
+            const valEl = document.getElementById('rc-kpi-value');
+            if (cntEl) cntEl.innerText = String(list.length);
+            if (billsEl) billsEl.innerText = String(docs.length);
+            if (valEl) valEl.innerText = fmt(totalValue);
+        }
+        if (list.length === 0) {
+            listEl.innerHTML = `<div class="ded-empty-msg">No ${isCust ? 'sales' : 'purchase'} rate history found for this party.</div>`;
+            return;
+        }
+        const rows = list.map(item => {
+            const safeItemKey = String(item.itemKey || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const uomSub = item.uom ? ' ' + item.uom : '';
+            const perUnit = item.uom ? ` / ${esc(item.uom)}` : '';
+            const hasRange = Math.abs(item.maxRate - item.minRate) > 0.01;
+            const rangeHtml = hasRange
+                ? `<strong>${fmt(item.avgRate)}</strong><br><span class="ded-sub-ref">${fmt(item.minRate)}–${fmt(item.maxRate)}</span>`
+                : `<strong>${fmt(item.avgRate)}</strong><br><span class="ded-sub-ref">Fixed</span>`;
+            let trendHtml = '';
+            if (item.prevRate !== null && Math.abs(item.lastRate - item.prevRate) > 0.01) {
+                const diff = item.lastRate - item.prevRate;
+                const up = diff > 0;
+                const trendColor = isCust ? (up ? 'var(--md-success)' : 'var(--md-error)') : (up ? 'var(--md-error)' : 'var(--md-success)');
+                trendHtml = `<br><span style="font-size: 10.5px; font-weight: 700; color: ${trendColor};">${up ? '▲ +' : '▼ -'}${fmt(Math.abs(diff))}</span>`;
+            }
+            return `<tr class="tap-target ded-clickable-row" onclick="if(window.app) window.app.openRateCardHistory('${safeItemKey}')">
+                <td class="ded-doc-col"><strong>${esc(item.name)}</strong><br><span class="ded-sub-ref">${item.orders} ${item.orders === 1 ? 'bill' : 'bills'} • ${esc(fmtQty(item.totalQty))}${esc(uomSub)}</span></td>
+                <td class="ded-date-col"><strong>${esc(item.lastDocNo)}</strong><br><span class="ded-sub-ref">${esc(fmtDate(item.lastDate))}</span></td>
+                <td class="number-col">${rangeHtml}</td>
+                <td class="number-col"><strong style="color: var(--md-primary);">${fmt(item.lastRate)}</strong><span class="ded-sub-ref">${perUnit}</span>${trendHtml}</td>
+            </tr>`;
+        }).join('');
+        listEl.innerHTML = `<div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table"><thead><tr><th>Product</th><th>Last Bill</th><th class="number-col">Avg / Range</th><th class="number-col">${isCust ? 'Last Sold' : 'Last Bought'}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    },
+    openRateCardHistory: (itemKey) => {
+        const payload = window._lastRateCardPayload;
+        if (!payload || !payload.list) return;
+        const item = payload.list.find(x => x.itemKey === itemKey);
+        if (!item) return;
+        window._activeRateCardHistory = {
+            partyName: payload.party ? payload.party.name : 'Party',
+            isCust: payload.isCust,
+            docType: payload.docType,
+            item: item,
+            changesOnly: false
+        };
+        const titleEl = document.getElementById('rc-hist-title');
+        const subEl = document.getElementById('rc-hist-subtitle');
+        const searchEl = document.getElementById('search-rc-history');
+        const toggleBtn = document.getElementById('rc-hist-changes-btn');
+        if (titleEl) titleEl.innerText = item.name || 'Rate History';
+        if (subEl) subEl.innerText = `${window._activeRateCardHistory.partyName} • ${payload.isCust ? 'Customer (Sales)' : 'Supplier (Purchases)'}`;
+        if (searchEl) searchEl.value = '';
+        if (toggleBtn) {
+            toggleBtn.innerText = 'Changes Only';
+            toggleBtn.style.background = 'var(--md-surface-variant)';
+            toggleBtn.style.color = 'var(--md-on-surface-variant)';
+        }
+        const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        const fmtQty = (q) => Number.isInteger(q) ? q.toLocaleString('en-IN') : (parseFloat(q) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const bEl = document.getElementById('rc-hist-kpi-bills');
+        const qEl = document.getElementById('rc-hist-kpi-qty');
+        const rEl = document.getElementById('rc-hist-kpi-range');
+        if (bEl) bEl.innerText = String(item.orders || 0);
+        if (qEl) qEl.innerText = `${fmtQty(item.totalQty || 0)}${item.uom ? ' ' + item.uom : ''}`;
+        if (rEl) {
+            const hasRange = Math.abs(item.maxRate - item.minRate) > 0.01;
+            rEl.innerText = hasRange ? `${fmt(item.minRate)}–${fmt(item.maxRate)}` : fmt(item.lastRate);
+        }
+        if (window.UI) window.UI.openActivity('activity-rate-card-history');
+        app.renderRateCardHistory();
+    },
+    toggleRateCardChangesOnly: () => {
+        const st = window._activeRateCardHistory;
+        if (!st) return;
+        st.changesOnly = !st.changesOnly;
+        const btn = document.getElementById('rc-hist-changes-btn');
+        if (btn) {
+            btn.innerText = st.changesOnly ? 'Changes Only ✓' : 'Changes Only';
+            btn.style.background = st.changesOnly ? 'var(--md-primary)' : 'var(--md-surface-variant)';
+            btn.style.color = st.changesOnly ? '#ffffff' : 'var(--md-on-surface-variant)';
+        }
+        app.renderRateCardHistory();
+    },
+    renderRateCardHistory: () => {
+        const st = window._activeRateCardHistory;
+        const listEl = document.getElementById('rc-history-list');
+        if (!st || !st.item || !listEl) return;
+        const searchEl = document.getElementById('search-rc-history');
+        const term = String(searchEl ? searchEl.value : '').trim().toLowerCase();
+        const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+        const fmtQty = (q) => Number.isInteger(q) ? q.toLocaleString('en-IN') : (parseFloat(q) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const uomSub = st.item.uom ? ' ' + st.item.uom : '';
+        let entries = (st.item.history || []).slice().reverse();
+        if (st.changesOnly) {
+            entries = entries.filter(e => e.diff !== null && Math.abs(e.diff) > 0.01);
+        }
+        if (term) {
+            entries = entries.filter(e => {
+                const hay = `${e.docNo} ${fmtDate(e.date)} ${e.rate}`;
+                return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+            });
+        }
+        if (entries.length === 0) {
+            listEl.innerHTML = `<div class="ded-empty-msg">${st.changesOnly ? 'Rate stayed fixed across all bills.' : 'No matching bills found.'}</div>`;
+            return;
+        }
+        const rows = entries.map(e => {
+            const safeDocId = String(e.docId || '').replace(/'/g, "\\'");
+            let diffHtml = '';
+            if (e.diff !== null && Math.abs(e.diff) > 0.01) {
+                const up = e.diff > 0;
+                const col = st.isCust ? (up ? 'var(--md-success)' : 'var(--md-error)') : (up ? 'var(--md-error)' : 'var(--md-success)');
+                diffHtml = `<br><span style="font-size: 10.5px; font-weight: 700; color: ${col};">${up ? '▲ +' : '▼ -'}${fmt(Math.abs(e.diff))}</span>`;
+            }
+            return `<tr class="tap-target ded-clickable-row" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('${st.docType}', '${safeDocId}')">
+                <td class="ded-date-col">${esc(fmtDate(e.date))}</td>
+                <td class="ded-doc-col"><strong>${esc(e.docNo)}</strong></td>
+                <td class="number-col">${esc(fmtQty(e.qty))}${esc(uomSub)}</td>
+                <td class="number-col"><strong style="color: var(--md-primary);">${fmt(e.rate)}</strong>${diffHtml}</td>
+            </tr>`;
+        }).join('');
+        listEl.innerHTML = `<div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table"><thead><tr><th>Date</th><th>Bill No.</th><th class="number-col">Qty</th><th class="number-col">Rate</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    },
+    filterRateCardProducts: (q) => {
+        const listEl = document.getElementById('rate-card-report-list');
+        if (!listEl) return;
+        const term = String(q || '').trim().toLowerCase();
+        listEl.querySelectorAll('tbody tr').forEach(tr => {
+            const txt = (tr.innerText || '').toLowerCase();
+            const match = !term || (window.fuzzyMatch ? window.fuzzyMatch(term, txt) : txt.includes(term));
+            tr.style.display = match ? '' : 'none';
+        });
+    },
+    exportRateCardHistoryPDF: async () => {
+        try {
+            const st = window._activeRateCardHistory;
+            if (!st || !st.item) {
+                return window.Utils ? window.Utils.showToast('No product rate history to export.') : null;
+            }
+            const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+            const fmtQty = (q) => Number.isInteger(q) ? q.toLocaleString('en-IN') : (parseFloat(q) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            let entries = (st.item.history || []).slice().reverse();
+            if (st.changesOnly) {
+                entries = entries.filter(e => e.diff !== null && Math.abs(e.diff) > 0.01);
+            }
+            if (entries.length === 0) {
+                return window.Utils ? window.Utils.showToast('No bills available to export.') : null;
+            }
+            if (window.Utils) window.Utils.showToast('Generating Rate History PDF...');
+            const biz = await window.getRecordById('businessProfile', app.state.firmId) || {};
+            const brandColor = localStorage.getItem('sollo_brand_color') && localStorage.getItem('sollo_brand_color') !== '#000000' ? localStorage.getItem('sollo_brand_color') : '#0061a4';
+            const todayStr = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+            const bizLoc = [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
+            const uomTxt = st.item.uom ? ' ' + st.item.uom : '';
+            const hasRange = Math.abs(st.item.maxRate - st.item.minRate) > 0.01;
+            const tableBody = [
+                [
+                    { text: '#', style: 'th', alignment: 'center' },
+                    { text: 'DATE', style: 'th' },
+                    { text: 'BILL NO.', style: 'th' },
+                    { text: 'QTY', style: 'th', alignment: 'right' },
+                    { text: 'RATE', style: 'th', alignment: 'right' },
+                    { text: 'CHANGE', style: 'th', alignment: 'right' }
+                ]
+            ];
+            entries.forEach((e, idx) => {
+                const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+                let chgText = '-';
+                let chgColor = '#64748b';
+                if (e.diff !== null && Math.abs(e.diff) > 0.01) {
+                    const up = e.diff > 0;
+                    chgText = `${up ? '+' : '-'}${fmt(Math.abs(e.diff))}`;
+                    chgColor = st.isCust ? (up ? '#16a34a' : '#dc2626') : (up ? '#dc2626' : '#16a34a');
+                }
+                tableBody.push([
+                    { text: String(idx + 1), alignment: 'center', color: '#64748b', margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: fmtDate(e.date), color: '#475569', margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: e.docNo, bold: true, color: '#0f172a', margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: `${fmtQty(e.qty)}${uomTxt}`, alignment: 'right', color: '#334155', margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: fmt(e.rate), alignment: 'right', bold: true, color: brandColor, margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: chgText, alignment: 'right', bold: chgText !== '-', color: chgColor, margin: [0, 5, 0, 5], fillColor: bg }
+                ]);
+            });
+            const docDefinition = {
+                pageSize: 'A4',
+                pageOrientation: 'portrait',
+                pageMargins: [28, 36, 28, 36],
+                defaultStyle: { font: 'Roboto', fontSize: 8.5, color: '#1e293b' },
+                styles: {
+                    header: { fontSize: 16, bold: true, color: '#0f172a' },
+                    subHeader: { fontSize: 13.5, bold: true, color: brandColor, alignment: 'right' },
+                    th: { bold: true, fillColor: brandColor, color: '#ffffff', margin: [0, 5, 0, 5], fontSize: 8 }
+                },
+                background: function () { return { canvas: [{ type: 'rect', x: 0, y: 0, w: 595.28, h: 6, color: brandColor }] }; },
+                footer: function (currentPage, pageCount) {
+                    return {
+                        columns: [
+                            { text: `Generated on ${fmtDate(todayStr)} • SOLLO ERP`, fontSize: 7.5, color: '#94a3b8' },
+                            { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, bold: true, color: '#64748b' }
+                        ],
+                        margin: [28, 10, 28, 0]
+                    };
+                },
+                content: [
+                    {
+                        columns: [
+                            {
+                                width: '*',
+                                stack: [
+                                    (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [110, 40], margin: [0, 0, 0, 6] } : null,
+                                    { text: biz.name || 'Company Name', style: 'header' },
+                                    bizLoc ? { text: bizLoc, fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] } : null,
+                                    biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null
+                                ].filter(Boolean)
+                            },
+                            {
+                                width: 210,
+                                stack: [
+                                    { text: 'PRODUCT RATE HISTORY', style: 'subHeader' },
+                                    { text: st.changesOnly ? 'Rate Changes Only' : 'Complete Bill-Wise Timeline', alignment: 'right', fontSize: 9, bold: true, color: '#475569', margin: [0, 3, 0, 0] },
+                                    { text: `As of ${fmtDate(todayStr)}`, alignment: 'right', fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] }
+                                ]
+                            }
+                        ],
+                        margin: [0, 0, 0, 14]
+                    },
+                    {
+                        table: {
+                            widths: ['*', 'auto', 'auto', 'auto'],
+                            body: [[
+                                { stack: [{ text: 'PRODUCT & PARTY', fontSize: 7, bold: true, color: '#64748b' }, { text: st.item.name || 'Product', fontSize: 10.5, bold: true, color: '#0f172a', margin: [0, 2, 0, 0] }, { text: `${st.partyName} (${st.isCust ? 'Customer' : 'Supplier'})`, fontSize: 8.5, color: '#475569', margin: [0, 1, 0, 0] }], fillColor: '#f8fafc', margin: [6, 6, 6, 6] },
+                                { stack: [{ text: 'BILLS', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: String(entries.length), fontSize: 11, bold: true, color: '#0f172a', alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'TOTAL QTY', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: `${fmtQty(st.item.totalQty)}${uomTxt}`, fontSize: 10.5, bold: true, color: '#0f172a', alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'RATE RANGE', fontSize: 7, bold: true, color: brandColor, alignment: 'right' }, { text: hasRange ? `${fmt(st.item.minRate)} - ${fmt(st.item.maxRate)}` : fmt(st.item.lastRate), fontSize: 10.5, bold: true, color: brandColor, alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#eef4fa', margin: [8, 6, 8, 6] }
+                            ]]
+                        },
+                        layout: { hLineWidth: () => 0.75, vLineWidth: () => 0.5, hLineColor: () => '#cbd5e1', vLineColor: () => '#e2e8f0' },
+                        margin: [0, 0, 0, 14]
+                    },
+                    {
+                        table: { headerRows: 1, widths: [22, 62, '*', 'auto', 'auto', 'auto'], body: tableBody },
+                        layout: {
+                            hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? 1.2 : 0.5; },
+                            vLineWidth: () => 0.5,
+                            hLineColor: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? brandColor : '#cbd5e1'; },
+                            vLineColor: () => '#e2e8f0',
+                            paddingLeft: () => 5,
+                            paddingRight: () => 5
+                        }
+                    }
+                ]
+            };
+            const safeItem = String(st.item.name || 'Product').replace(/[^a-zA-Z0-9]+/g, '_');
+            const safeParty = String(st.partyName || 'Party').replace(/[^a-zA-Z0-9]+/g, '_');
+            window.Utils.processVectorPDF(docDefinition, `Rate_History_${safeParty}_${safeItem}.pdf`, `Here is the Rate History for ${st.item.name} (${st.partyName}).`);
+        } catch (error) {
+            console.error('Rate History PDF Error:', error);
+            if (window.Utils) window.Utils.alertModal(error.message, 'PDF Export Failed');
+        }
+    },
+    exportRateCardPDF: async () => {
+        try {
+            const payload = window._lastRateCardPayload;
+            if (!payload || !payload.party) {
+                return window.Utils ? window.Utils.showToast('Please select a party first.') : null;
+            }
+            if (!payload.list || payload.list.length === 0) {
+                return window.Utils ? window.Utils.showToast('No rate history available to export.') : null;
+            }
+            if (window.Utils) window.Utils.showToast('Generating Rate Card PDF...');
+            const { party, isCust, totalBills, totalValue, list } = payload;
+            const biz = await window.getRecordById('businessProfile', app.state.firmId) || {};
+            const brandColor = localStorage.getItem('sollo_brand_color') && localStorage.getItem('sollo_brand_color') !== '#000000' ? localStorage.getItem('sollo_brand_color') : '#0061a4';
+            const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+            const fmtQty = (q) => Number.isInteger(q) ? q.toLocaleString('en-IN') : (parseFloat(q) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const todayStr = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+            const bizLoc = [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
+            const tableBody = [
+                [
+                    { text: '#', style: 'th', alignment: 'center' },
+                    { text: 'PRODUCT', style: 'th' },
+                    { text: 'BILLS / QTY', style: 'th', alignment: 'right' },
+                    { text: 'LAST BILL & DATE', style: 'th' },
+                    { text: 'AVG RATE', style: 'th', alignment: 'right' },
+                    { text: 'RATE RANGE', style: 'th', alignment: 'right' },
+                    { text: isCust ? 'LAST SOLD' : 'LAST BOUGHT', style: 'th', alignment: 'right' }
+                ]
+            ];
+            list.forEach((item, idx) => {
+                const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+                const hasRange = Math.abs(item.maxRate - item.minRate) > 0.01;
+                const uomTxt = item.uom ? ' ' + item.uom : '';
+                const unitTxt = item.uom ? ' / ' + item.uom : '';
+                tableBody.push([
+                    { text: String(idx + 1), alignment: 'center', color: '#64748b', margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: item.name, bold: true, color: '#0f172a', margin: [0, 5, 0, 5], fillColor: bg },
+                    { stack: [{ text: `${fmtQty(item.totalQty)}${uomTxt}`, bold: true, alignment: 'right' }, { text: `${item.orders} ${item.orders === 1 ? 'bill' : 'bills'}`, fontSize: 7.5, color: '#64748b', alignment: 'right' }], margin: [0, 4, 0, 4], fillColor: bg },
+                    { stack: [{ text: item.lastDocNo, bold: true, color: '#0f172a' }, { text: fmtDate(item.lastDate), fontSize: 7.5, color: '#64748b' }], margin: [0, 4, 0, 4], fillColor: bg },
+                    { text: fmt(item.avgRate), alignment: 'right', color: '#334155', margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: hasRange ? `${fmt(item.minRate)} - ${fmt(item.maxRate)}` : 'Fixed', alignment: 'right', fontSize: 8, color: '#64748b', margin: [0, 5, 0, 5], fillColor: bg },
+                    { stack: [{ text: fmt(item.lastRate), bold: true, color: brandColor, alignment: 'right' }, unitTxt ? { text: unitTxt.trim(), fontSize: 7.5, color: '#64748b', alignment: 'right' } : null].filter(Boolean), margin: [0, 4, 0, 4], fillColor: bg }
+                ]);
+            });
+            const docDefinition = {
+                pageSize: 'A4',
+                pageOrientation: 'portrait',
+                pageMargins: [28, 36, 28, 36],
+                defaultStyle: { font: 'Roboto', fontSize: 8.5, color: '#1e293b' },
+                styles: {
+                    header: { fontSize: 16, bold: true, color: '#0f172a' },
+                    subHeader: { fontSize: 14, bold: true, color: brandColor, alignment: 'right' },
+                    th: { bold: true, fillColor: brandColor, color: '#ffffff', margin: [0, 5, 0, 5], fontSize: 8 }
+                },
+                background: function () { return { canvas: [{ type: 'rect', x: 0, y: 0, w: 595.28, h: 6, color: brandColor }] }; },
+                footer: function (currentPage, pageCount) {
+                    return {
+                        columns: [
+                            { text: `Generated on ${fmtDate(todayStr)} • SOLLO ERP`, fontSize: 7.5, color: '#94a3b8' },
+                            { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, bold: true, color: '#64748b' }
+                        ],
+                        margin: [28, 10, 28, 0]
+                    };
+                },
+                content: [
+                    {
+                        columns: [
+                            {
+                                width: '*',
+                                stack: [
+                                    (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [110, 40], margin: [0, 0, 0, 6] } : null,
+                                    { text: biz.name || 'Company Name', style: 'header' },
+                                    bizLoc ? { text: bizLoc, fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] } : null,
+                                    biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null
+                                ].filter(Boolean)
+                            },
+                            {
+                                width: 200,
+                                stack: [
+                                    { text: 'PARTY RATE CARD', style: 'subHeader' },
+                                    { text: isCust ? 'Customer Sales Rates' : 'Supplier Purchase Rates', alignment: 'right', fontSize: 9, bold: true, color: '#475569', margin: [0, 3, 0, 0] },
+                                    { text: `As of ${fmtDate(todayStr)}`, alignment: 'right', fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] }
+                                ]
+                            }
+                        ],
+                        margin: [0, 0, 0, 14]
+                    },
+                    {
+                        table: {
+                            widths: ['*', 'auto', 'auto', 'auto'],
+                            body: [[
+                                { stack: [{ text: isCust ? 'CUSTOMER' : 'SUPPLIER', fontSize: 7, bold: true, color: '#64748b' }, { text: party.name || 'Party', fontSize: 10.5, bold: true, color: '#0f172a', margin: [0, 2, 0, 0] }, party.phone ? { text: 'Phone: ' + party.phone, fontSize: 8, color: '#475569', margin: [0, 1, 0, 0] } : null, party.gst ? { text: 'GSTIN: ' + party.gst, fontSize: 8, color: '#334155', margin: [0, 1, 0, 0] } : null].filter(Boolean), fillColor: '#f8fafc', margin: [6, 6, 6, 6] },
+                                { stack: [{ text: 'PRODUCTS', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: String(list.length), fontSize: 11, bold: true, color: '#0f172a', alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'BILLS', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: String(totalBills), fontSize: 11, bold: true, color: '#0f172a', alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'TOTAL VALUE', fontSize: 7, bold: true, color: brandColor, alignment: 'right' }, { text: fmt(totalValue), fontSize: 11, bold: true, color: brandColor, alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#eef4fa', margin: [8, 6, 8, 6] }
+                            ]]
+                        },
+                        layout: { hLineWidth: () => 0.75, vLineWidth: () => 0.5, hLineColor: () => '#cbd5e1', vLineColor: () => '#e2e8f0' },
+                        margin: [0, 0, 0, 14]
+                    },
+                    {
+                        table: { headerRows: 1, widths: [20, '*', 'auto', 'auto', 'auto', 'auto', 'auto'], body: tableBody },
+                        layout: {
+                            hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? 1.2 : 0.5; },
+                            vLineWidth: () => 0.5,
+                            hLineColor: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? brandColor : '#cbd5e1'; },
+                            vLineColor: () => '#e2e8f0',
+                            paddingLeft: () => 5,
+                            paddingRight: () => 5
+                        }
+                    }
+                ]
+            };
+            const safeFile = String(party.name || 'Party').replace(/[^a-zA-Z0-9]+/g, '_');
+            window.Utils.processVectorPDF(docDefinition, `Rate_Card_${safeFile}.pdf`, `Here is the Party Rate Card for ${party.name}.`);
+        } catch (error) {
+            console.error('Rate Card PDF Error:', error);
+            if (window.Utils) window.Utils.alertModal(error.message, 'PDF Export Failed');
+        }
+    },
+    computeSilentCustomers: () => {
+        const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+        const raw = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : {};
+        const sales = raw.sales || [];
+        const ledgers = raw.ledgers || [];
+        const cashbook = raw.cashbook || [];
+        const itemsMaster = raw.items || [];
+        const itemMasterMap = new Map();
+        itemsMaster.forEach(it => { if (it && it.id != null) itemMasterMap.set(String(it.id), it); });
+        const ledgerMap = new Map();
+        const dueMap = new Map();
+        ledgers.forEach(l => {
+            if (!l || l.id == null) return;
+            const lid = String(l.id);
+            ledgerMap.set(lid, l);
+            if (String(l.type || '').toLowerCase() === 'customer') {
+                const ob = Math.abs(parseFloat(l.openingBalance) || 0);
+                const bType = String(l.balanceType || '').toLowerCase();
+                dueMap.set(lid, (bType.includes('pay') || bType.includes('credit')) ? -ob : ob);
+            }
+        });
+        const todayStr = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+        const todayMs = new Date(todayStr + 'T00:00:00').getTime();
+        const recentOpenOrderCusts = new Set();
+        const custMap = new Map();
+        sales.forEach(s => {
+            if (activeFirmId && s.firmId && String(s.firmId) !== String(activeFirmId)) return;
+            if (s.status === 'Cancelled') return;
+            const cid = String(s.customerId || '').trim();
+            if (!cid) return;
+            if (s.status === 'Open') {
+                if (s.date) {
+                    const oMs = new Date(s.date + 'T00:00:00').getTime();
+                    if (!isNaN(oMs) && (todayMs - oMs) / 86400000 <= 14) recentOpenOrderCusts.add(cid);
+                }
+                return;
+            }
+            const amt = Math.abs(parseFloat(s.grandTotal) || 0);
+            if (dueMap.has(cid)) {
+                dueMap.set(cid, dueMap.get(cid) + (s.documentType === 'return' ? -amt : amt));
+            }
+            if (s.documentType === 'return' || !s.date) return;
+            if (!custMap.has(cid)) {
+                const l = ledgerMap.get(cid);
+                custMap.set(cid, {
+                    id: cid,
+                    name: (l && l.name) || s.customerName || 'Customer',
+                    phone: (l && l.phone) ? String(l.phone).replace(/[^0-9]/g, '') : '',
+                    dates: [],
+                    billHistory: [],
+                    itemMap: new Map(),
+                    totalSales: 0,
+                    bills: 0
+                });
+            }
+            const entry = custMap.get(cid);
+            entry.dates.push(s.date);
+            entry.billHistory.push({ date: s.date, amt });
+            entry.totalSales += amt;
+            entry.bills += 1;
+            (s.items || []).forEach(row => {
+                const iid = String(row.itemId || row.id || row.name || '').trim();
+                if (!iid) return;
+                const master = itemMasterMap.get(iid) || {};
+                const iName = row.name || master.name || 'Item';
+                const iUom = row.uom || row.unit || master.uom || '';
+                const qty = Math.abs(parseFloat(row.qty) || 0);
+                const rate = Math.abs(parseFloat(row.rate) || 0);
+                const lineVal = qty * rate;
+                if (!entry.itemMap.has(iid)) {
+                    entry.itemMap.set(iid, { id: iid, name: iName, uom: iUom, dates: [], totalQty: 0, totalVal: 0, orders: 0 });
+                }
+                const ie = entry.itemMap.get(iid);
+                ie.dates.push(s.date);
+                ie.totalQty += qty;
+                ie.totalVal += lineVal;
+                ie.orders += 1;
+            });
+        });
+        cashbook.forEach(r => {
+            if (activeFirmId && r.firmId && String(r.firmId) !== String(activeFirmId)) return;
+            const lid = String(r.ledgerId || '').trim();
+            if (!lid || !dueMap.has(lid)) return;
+            const rAmt = Math.abs(parseFloat(r.amount) || 0);
+            dueMap.set(lid, dueMap.get(lid) + (r.type === 'in' ? -rAmt : rAmt));
+        });
+        const calcMedianCycle = (dateList) => {
+            const uniq = Array.from(new Set(dateList)).sort();
+            if (uniq.length < 2) return null;
+            const gaps = [];
+            for (let i = 1; i < uniq.length; i++) {
+                const d1 = new Date(uniq[i - 1] + 'T00:00:00').getTime();
+                const d2 = new Date(uniq[i] + 'T00:00:00').getTime();
+                gaps.push(Math.max(1, Math.round((d2 - d1) / 86400000)));
+            }
+            const recent = gaps.slice(-6).sort((a, b) => a - b);
+            const mid = Math.floor(recent.length / 2);
+            const med = recent.length % 2 === 1 ? recent[mid] : Math.round((recent[mid - 1] + recent[mid]) / 2);
+            return { uniq, avgCycle: Math.max(7, med), lastDate: uniq[uniq.length - 1] };
+        };
+        const silent = [];
+        custMap.forEach(c => {
+            const billStats = calcMedianCycle(c.dates);
+            if (!billStats) return;
+            const lastMs = new Date(billStats.lastDate + 'T00:00:00').getTime();
+            const daysSince = Math.max(0, Math.round((todayMs - lastMs) / 86400000));
+            if (daysSince > 365) return;
+            const avgBill = c.bills > 0 ? (c.totalSales / c.bills) : 0;
+            const avgOrderDayVal = c.totalSales / billStats.uniq.length;
+            const estBillMonthly = avgOrderDayVal * (30 / billStats.avgCycle);
+            const rawDue = dueMap.has(c.id) ? dueMap.get(c.id) : 0;
+            const pendingDue = rawDue > 1 ? Math.round(rawDue) : 0;
+            const overdueItems = [];
+            let topItemAll = null;
+            c.itemMap.forEach(it => {
+                if (!topItemAll || it.totalVal > topItemAll.totalVal) topItemAll = it;
+                const ist = calcMedianCycle(it.dates);
+                if (!ist) return;
+                const iLastMs = new Date(ist.lastDate + 'T00:00:00').getTime();
+                const iDays = Math.max(0, Math.round((todayMs - iLastMs) / 86400000));
+                if (iDays > 365) return;
+                const iThresh = Math.max(21, Math.round(ist.avgCycle * 1.6));
+                if (iDays >= iThresh) {
+                    const avgQty = it.orders > 0 ? Math.round((it.totalQty / it.orders) * 10) / 10 : 0;
+                    const estItemMonthly = (it.totalVal / ist.uniq.length) * (30 / ist.avgCycle);
+                    overdueItems.push({ name: it.name, uom: it.uom, avgQty, avgCycle: ist.avgCycle, daysSince: iDays, lastDate: ist.lastDate, estMonthly: estItemMonthly, orders: it.orders });
+                }
+            });
+            overdueItems.sort((a, b) => b.estMonthly - a.estMonthly || b.daysSince - a.daysSince);
+            const topMissed = overdueItems[0] || null;
+            const hasOpenOrder = recentOpenOrderCusts.has(c.id);
+            const billThresh = Math.max(21, Math.round(billStats.avgCycle * 1.5));
+            const isFullSilent = !hasOpenOrder && daysSince >= billThresh;
+            let volDropPct = 0;
+            if (!isFullSilent && c.billHistory.length >= 4 && daysSince <= 90) {
+                const sortedBills = c.billHistory.slice().sort((a, b) => a.date.localeCompare(b.date));
+                const recent3 = sortedBills.slice(-3);
+                const prev = sortedBills.slice(0, -3);
+                const avgRecent = recent3.reduce((s, b) => s + b.amt, 0) / recent3.length;
+                const avgPrev = prev.reduce((s, b) => s + b.amt, 0) / prev.length;
+                if (avgPrev > 0 && avgRecent < avgPrev * 0.6) {
+                    volDropPct = Math.round(((avgPrev - avgRecent) / avgPrev) * 100);
+                }
+            }
+            if (isFullSilent) {
+                const isHighRisk = daysSince >= Math.max(60, Math.round(billStats.avgCycle * 2.5));
+                const focusItem = topMissed || (topItemAll ? { name: topItemAll.name, uom: topItemAll.uom, avgQty: Math.round((topItemAll.totalQty / Math.max(1, topItemAll.orders)) * 10) / 10, avgCycle: billStats.avgCycle, daysSince, lastDate: billStats.lastDate } : null);
+                silent.push({
+                    id: c.id, name: c.name, phone: c.phone, bills: c.bills,
+                    reason: 'silent', avgCycle: billStats.avgCycle, lastDate: billStats.lastDate, daysSince,
+                    avgBill, estMonthly: estBillMonthly, isHighRisk, pendingDue,
+                    focusItem, missedCount: overdueItems.length, volDropPct: 0
+                });
+            } else if (!hasOpenOrder && topMissed) {
+                const isHighRisk = topMissed.daysSince >= Math.max(60, Math.round(topMissed.avgCycle * 2.5));
+                silent.push({
+                    id: c.id, name: c.name, phone: c.phone, bills: c.bills,
+                    reason: 'item_drop', avgCycle: topMissed.avgCycle, lastDate: topMissed.lastDate, daysSince: topMissed.daysSince,
+                    avgBill, estMonthly: topMissed.estMonthly, isHighRisk, pendingDue,
+                    focusItem: topMissed, missedCount: overdueItems.length, volDropPct: 0
+                });
+            } else if (volDropPct >= 40) {
+                silent.push({
+                    id: c.id, name: c.name, phone: c.phone, bills: c.bills,
+                    reason: 'vol_drop', avgCycle: billStats.avgCycle, lastDate: billStats.lastDate, daysSince,
+                    avgBill, estMonthly: estBillMonthly * (volDropPct / 100), isHighRisk: volDropPct >= 60, pendingDue,
+                    focusItem: topItemAll ? { name: topItemAll.name, uom: topItemAll.uom, avgQty: Math.round((topItemAll.totalQty / Math.max(1, topItemAll.orders)) * 10) / 10 } : null,
+                    missedCount: 0, volDropPct
+                });
+            }
+        });
+        silent.sort((a, b) => b.estMonthly - a.estMonthly || b.daysSince - a.daysSince);
+        return silent;
+    },
+    setSilentRadarMode: (mode, el) => {
+        app.state.silentRadarMode = mode || 'all';
+        document.querySelectorAll('#silent-radar-tabs .erp-segment-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === app.state.silentRadarMode));
+        app.renderSilentCustomersReport();
+    },
+    updateHomeSilentAlert: () => {
+        const box = document.getElementById('home-silent-customer-banner');
+        const txt = document.getElementById('home-silent-customer-sub');
+        if (!box || !txt) return;
+        const list = app.computeSilentCustomers();
+        if (!list || list.length === 0) {
+            box.classList.add('hidden');
+            return;
+        }
+        const silentCnt = list.filter(x => x.reason === 'silent').length;
+        const itemCnt = list.filter(x => x.reason === 'item_drop').length;
+        const volCnt = list.filter(x => x.reason === 'vol_drop').length;
+        const parts = [];
+        if (silentCnt > 0) parts.push(`${silentCnt} silent`);
+        if (itemCnt > 0) parts.push(`${itemCnt} missed core item`);
+        if (volCnt > 0) parts.push(`${volCnt} volume drop`);
+        const detail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+        txt.innerText = `${list.length} regular ${list.length === 1 ? 'customer' : 'customers'} need follow-up${detail}`;
+        box.classList.remove('hidden');
+    },
+    openSilentCustomersReport: () => {
+        if (window.UI) window.UI.openActivity('activity-silent-customers-report');
+        app.state.silentRadarMode = 'all';
+        document.querySelectorAll('#silent-radar-tabs .erp-segment-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'all'));
+        const searchEl = document.getElementById('search-silent-customers');
+        if (searchEl) searchEl.value = '';
+        app.renderSilentCustomersReport();
+    },
+    renderSilentCustomersReport: () => {
+        const listEl = document.getElementById('silent-customers-list');
+        if (!listEl) return;
+        const all = app.computeSilentCustomers();
+        const mode = app.state.silentRadarMode || 'all';
+        const modeFiltered = mode === 'all' ? all : all.filter(x => x.reason === mode);
+        const searchEl = document.getElementById('search-silent-customers');
+        const term = String(searchEl ? searchEl.value : '').trim().toLowerCase();
+        const filtered = !term ? modeFiltered : modeFiltered.filter(x => {
+            const itemTxt = x.focusItem ? x.focusItem.name : '';
+            const hay = `${x.name} ${x.phone} ${itemTxt} ${x.daysSince} ${x.avgCycle}`;
+            return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+        });
+        const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const totalRisk = modeFiltered.reduce((s, x) => s + (x.estMonthly || 0), 0);
+        const cntEl = document.getElementById('silent-kpi-count');
+        const riskEl = document.getElementById('silent-kpi-risk');
+        if (cntEl) cntEl.innerText = String(modeFiltered.length);
+        if (riskEl) riskEl.innerText = fmt(totalRisk);
+        if (filtered.length === 0) {
+            listEl.innerHTML = `<div class="ded-empty-msg">${all.length === 0 ? 'All regular customers and core items are ordering on schedule.' : 'No matching customers in this view.'}</div>`;
+            return;
+        }
+        listEl.innerHTML = filtered.map(c => {
+            const safeId = String(c.id).replace(/'/g, "\\'");
+            const safeName = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const safePhone = String(c.phone || '').replace(/'/g, "\\'");
+            const safeItem = c.focusItem ? String(c.focusItem.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '';
+            let badgeBg = c.isHighRisk ? 'rgba(186, 26, 26, 0.12)' : 'rgba(245, 127, 23, 0.14)';
+            let badgeCol = c.isHighRisk ? 'var(--md-error)' : '#f57f17';
+            let badgeTxt = c.isHighRisk ? 'High Risk' : 'Due Reorder';
+            if (c.reason === 'item_drop') {
+                badgeBg = 'rgba(0, 97, 164, 0.12)';
+                badgeCol = 'var(--md-primary)';
+                badgeTxt = c.missedCount > 1 ? `Missed ${c.missedCount} Items` : 'Missed Item';
+            } else if (c.reason === 'vol_drop') {
+                badgeBg = 'rgba(186, 26, 26, 0.12)';
+                badgeCol = 'var(--md-error)';
+                badgeTxt = `Vol -${c.volDropPct}%`;
+            }
+            const itemLine = c.focusItem
+                ? `<div style="font-size: 12px; color: var(--md-primary); font-weight: 600; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${c.reason === 'item_drop' ? 'Stopped:' : 'Core item:'} ${esc(c.focusItem.name)}${c.focusItem.avgQty ? ` (~${c.focusItem.avgQty} ${esc(c.focusItem.uom || '')})` : ''}</div>`
+                : '';
+            const cycleLine = c.reason === 'vol_drop'
+                ? `Recent 3 bills dropped <strong>${c.volDropPct}%</strong> • Last bill: <strong>${c.daysSince}d ago</strong> (${esc(fmtDate(c.lastDate))})`
+                : `Orders every ~<strong>${c.avgCycle}d</strong> • Last: <strong>${c.daysSince}d ago</strong> (${esc(fmtDate(c.lastDate))})`;
+            const callBtn = c.phone ? `<a href="tel:${esc(c.phone)}" onclick="event.stopPropagation();" class="tap-target" title="Call" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 20px;">call</span></a>` : '';
+            const dueTag = c.pendingDue > 0 ? ` • <strong style="color: var(--md-error);">Due: ${fmt(c.pendingDue)}</strong>` : '';
+            const waBtn = c.phone ? `<div role="button" onclick="event.stopPropagation(); if(window.app) window.app.sendSilentCheckInWA('${safePhone}', '${safeName}', ${c.pendingDue || 0}, '${safeItem}');" class="tap-target" title="WhatsApp Check-In" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div>` : '';
+            return `<div class="tap-target" onclick="if(window.app) window.app.openPartyLedger('${safeId}', 'Customer', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 10px;">
+                <div style="flex: 1; min-width: 0;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <strong style="font-size: 14.5px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(c.name)}</strong>
+                        <span style="padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; background: ${badgeBg}; color: ${badgeCol}; flex-shrink: 0;">${badgeTxt}</span>
+                    </div>
+                    ${itemLine}
+                    <div style="font-size: 12px; color: var(--md-text-muted); margin-top: 2px;">${cycleLine}</div>
+                    <div style="font-size: 11.5px; color: var(--md-text-muted); margin-top: 2px; font-variant-numeric: tabular-nums;">${c.bills} bills • Avg bill: <strong style="color: var(--md-primary);">${fmt(c.avgBill)}</strong>${dueTag}</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">${callBtn}${waBtn}</div>
+            </div>`;
+        }).join('');
+    },
+    sendSilentCheckInWA: async (phone, partyName, pendingDue = 0, focusItem = '') => {
+        const clean = String(phone || '').replace(/[^0-9]/g, '');
+        if (!clean) return;
+        const waPhone = clean.length === 10 ? ('91' + clean) : clean;
+        const biz = (window.getRecordById && app.state) ? (await window.getRecordById('businessProfile', app.state.firmId) || {}) : {};
+        const firmName = (biz.name || 'our team').trim();
+        const dueNum = parseFloat(pendingDue) || 0;
+        const dueStr = dueNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const itemRef = focusItem ? ` for *${focusItem}*` : '';
+        const msg = dueNum > 0
+            ? `Hello *${partyName || 'Sir/Madam'}*,\nGreetings from *${firmName}*.\n\nHope you are doing well! Just checking in regarding your account — there is a pending balance of *₹${dueStr}*. Kindly let us know when you can arrange the settlement, and feel free to share any upcoming requirements${itemRef} as well.\n\nThank you,\n*${firmName}*`
+            : `Hello *${partyName || 'Sir/Madam'}*,\nGreetings from *${firmName}*.\n\nHope business is going well! Just checking in to see if you need any stock or replenishment${itemRef} soon. Let us know whenever you'd like us to arrange a dispatch.\n\nThank you,\n*${firmName}*`;
+        const url = `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
+        const win = window.open(url, '_blank');
+        if (!win) window.location.href = url;
+    },
+    exportSilentCustomersPDF: async () => {
+        try {
+            const allList = app.computeSilentCustomers();
+            const mode = app.state.silentRadarMode || 'all';
+            const list = mode === 'all' ? allList : allList.filter(x => x.reason === mode);
+            if (!list || list.length === 0) {
+                return window.Utils ? window.Utils.showToast('No customers to export in this view.') : null;
+            }
+            if (window.Utils) window.Utils.showToast('Generating Silent Customers PDF...');
+            const biz = await window.getRecordById('businessProfile', app.state.firmId) || {};
+            const brandColor = localStorage.getItem('sollo_brand_color') && localStorage.getItem('sollo_brand_color') !== '#000000' ? localStorage.getItem('sollo_brand_color') : '#0061a4';
+            const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+            const todayStr = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+            const bizLoc = [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
+            const totalRisk = list.reduce((s, x) => s + (x.estMonthly || 0), 0);
+            const highCount = list.filter(x => x.isHighRisk).length;
+            const tableBody = [
+                [
+                    { text: '#', style: 'th', alignment: 'center' },
+                    { text: 'CUSTOMER', style: 'th' },
+                    { text: 'AVG CYCLE', style: 'th', alignment: 'center' },
+                    { text: 'LAST BILL', style: 'th' },
+                    { text: 'AVG BILL', style: 'th', alignment: 'right' },
+                    { text: 'STATUS', style: 'th', alignment: 'center' }
+                ]
+            ];
+            list.forEach((c, idx) => {
+                const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+                tableBody.push([
+                    { text: String(idx + 1), alignment: 'center', color: '#64748b', margin: [0, 5, 0, 5], fillColor: bg },
+                    { stack: [{ text: c.name, bold: true, color: '#0f172a' }, c.focusItem ? { text: `${c.reason === 'item_drop' ? 'Stopped:' : 'Core:'} ${c.focusItem.name}${c.focusItem.avgQty ? ` (~${c.focusItem.avgQty} ${c.focusItem.uom || ''})` : ''}`, fontSize: 7.5, bold: true, color: brandColor } : null, c.phone ? { text: c.phone, fontSize: 7.5, color: '#64748b' } : null, c.pendingDue > 0 ? { text: 'Due: ' + fmt(c.pendingDue), fontSize: 7.5, bold: true, color: '#dc2626' } : null].filter(Boolean), margin: [0, 4, 0, 4], fillColor: bg },
+                    { text: `Every ~${c.avgCycle}d\n(${c.bills} bills)`, alignment: 'center', fontSize: 8, color: '#334155', margin: [0, 4, 0, 4], fillColor: bg },
+                    { stack: [{ text: `${c.daysSince}d ago`, bold: true, color: c.isHighRisk ? '#dc2626' : '#d97706' }, { text: fmtDate(c.lastDate), fontSize: 7.5, color: '#64748b' }], margin: [0, 4, 0, 4], fillColor: bg },
+                    { text: fmt(c.avgBill), alignment: 'right', bold: true, color: brandColor, margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: c.reason === 'item_drop' ? 'MISSED ITEM' : (c.reason === 'vol_drop' ? `VOL -${c.volDropPct}%` : (c.isHighRisk ? 'HIGH RISK' : 'DUE REORDER')), alignment: 'center', bold: true, fontSize: 7.5, color: c.reason === 'item_drop' ? brandColor : (c.isHighRisk || c.reason === 'vol_drop' ? '#dc2626' : '#d97706'), margin: [0, 5, 0, 5], fillColor: bg }
+                ]);
+            });
+            const docDefinition = {
+                pageSize: 'A4',
+                pageOrientation: 'portrait',
+                pageMargins: [28, 36, 28, 36],
+                defaultStyle: { font: 'Roboto', fontSize: 8.5, color: '#1e293b' },
+                styles: {
+                    header: { fontSize: 16, bold: true, color: '#0f172a' },
+                    subHeader: { fontSize: 13.5, bold: true, color: brandColor, alignment: 'right' },
+                    th: { bold: true, fillColor: brandColor, color: '#ffffff', margin: [0, 5, 0, 5], fontSize: 8 }
+                },
+                background: function () { return { canvas: [{ type: 'rect', x: 0, y: 0, w: 595.28, h: 6, color: brandColor }] }; },
+                footer: function (currentPage, pageCount) {
+                    return {
+                        columns: [
+                            { text: `Generated on ${fmtDate(todayStr)} • SOLLO ERP`, fontSize: 7.5, color: '#94a3b8' },
+                            { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, bold: true, color: '#64748b' }
+                        ],
+                        margin: [28, 10, 28, 0]
+                    };
+                },
+                content: [
+                    {
+                        columns: [
+                            {
+                                width: '*',
+                                stack: [
+                                    (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [110, 40], margin: [0, 0, 0, 6] } : null,
+                                    { text: biz.name || 'Company Name', style: 'header' },
+                                    bizLoc ? { text: bizLoc, fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] } : null,
+                                    biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null
+                                ].filter(Boolean)
+                            },
+                            {
+                                width: 210,
+                                stack: [
+                                    { text: 'SILENT CUSTOMER RADAR', style: 'subHeader' },
+                                    { text: 'Regular Buyers Overdue for Reorder', alignment: 'right', fontSize: 9, bold: true, color: '#475569', margin: [0, 3, 0, 0] },
+                                    { text: `As of ${fmtDate(todayStr)}`, alignment: 'right', fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] }
+                                ]
+                            }
+                        ],
+                        margin: [0, 0, 0, 14]
+                    },
+                    {
+                        table: {
+                            widths: ['*', 'auto', 'auto'],
+                            body: [[
+                                { stack: [{ text: 'SILENT CUSTOMERS', fontSize: 7, bold: true, color: '#64748b' }, { text: String(list.length), fontSize: 12, bold: true, color: '#d97706', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'HIGH RISK (60D+)', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: String(highCount), fontSize: 12, bold: true, color: '#dc2626', alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'EST. MONTHLY VALUE AT RISK', fontSize: 7, bold: true, color: brandColor, alignment: 'right' }, { text: fmt(totalRisk), fontSize: 12, bold: true, color: brandColor, alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#eef4fa', margin: [8, 6, 8, 6] }
+                            ]]
+                        },
+                        layout: { hLineWidth: () => 0.75, vLineWidth: () => 0.5, hLineColor: () => '#cbd5e1', vLineColor: () => '#e2e8f0' },
+                        margin: [0, 0, 0, 14]
+                    },
+                    {
+                        table: { headerRows: 1, widths: [20, '*', 64, 68, 'auto', 64], body: tableBody },
+                        layout: {
+                            hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? 1.2 : 0.5; },
+                            vLineWidth: () => 0.5,
+                            hLineColor: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? brandColor : '#cbd5e1'; },
+                            vLineColor: () => '#e2e8f0',
+                            paddingLeft: () => 5,
+                            paddingRight: () => 5
+                        }
+                    }
+                ]
+            };
+            window.Utils.processVectorPDF(docDefinition, `Silent_Customers_${todayStr}.pdf`, `Here is the Silent Customer Follow-Up Report as of ${fmtDate(todayStr)}.`);
+        } catch (error) {
+            console.error('Silent Customers PDF Error:', error);
+            if (window.Utils) window.Utils.alertModal(error.message, 'PDF Export Failed');
+        }
+    },
+    computeWorkingCapital: () => {
+        const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+        const raw = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : {};
+        const firmMatch = (r) => !activeFirmId || !r.firmId || String(r.firmId) === String(activeFirmId);
+        const accounts = (raw.accounts || []).filter(firmMatch);
+        const cashbook = (raw.cashbook || []).filter(firmMatch);
+        const items = (raw.items || []).filter(firmMatch);
+        const ledgers = (raw.ledgers || []).filter(firmMatch);
+        const sales = (raw.sales || []).filter(firmMatch);
+        const purchases = (raw.purchases || []).filter(firmMatch);
+        const allAccs = [...accounts];
+        if (!allAccs.some(a => a.id === 'cash')) allAccs.unshift({ id: 'cash', name: 'Cash Drawer', type: 'Cash', openingBalance: 0 });
+        const accBalMap = {};
+        cashbook.forEach(r => {
+            const tid = r.accountId || 'cash';
+            const amt = parseFloat(r.amount) || 0;
+            accBalMap[tid] = (accBalMap[tid] || 0) + (r.type === 'in' ? amt : -amt);
+        });
+        let cashInHand = 0, bankAccounts = 0;
+        const bankList = [];
+        allAccs.forEach(a => {
+            const bal = (parseFloat(a.openingBalance) || 0) + (accBalMap[a.id] || 0);
+            if (a.id === 'cash' || String(a.type || '').toLowerCase() === 'cash') {
+                cashInHand += bal;
+            } else {
+                bankAccounts += bal;
+                bankList.push({ id: a.id, name: a.name || 'Bank Account', balance: bal });
+            }
+        });
+        const wcPurchaseMap = {};
+        purchases.forEach(p => {
+            if (p.status !== 'Open' && p.status !== 'Cancelled') {
+                (p.items || []).forEach(row => {
+                    const id = String(row.itemId || row.id);
+                    if (!wcPurchaseMap[id]) wcPurchaseMap[id] = { qty: 0, val: 0 };
+                    const q = parseFloat(row.qty) || 0;
+                    const r = parseFloat(row.rate) || 0;
+                    if (p.documentType === 'return') { wcPurchaseMap[id].qty -= q; wcPurchaseMap[id].val -= (q * r); }
+                    else { wcPurchaseMap[id].qty += q; wcPurchaseMap[id].val += (q * r); }
+                });
+            }
+        });
+        let stockValue = 0, gstStockVal = 0, nonGstStockVal = 0, inStockCount = 0, totalUnits = 0;
+        items.forEach(it => {
+            const rawGst = parseFloat(it.stockGst);
+            const rawNon = parseFloat(it.stockNonGst);
+            const gq = isNaN(rawGst) ? (parseFloat(it.stock) || 0) : rawGst;
+            const nq = isNaN(rawNon) ? 0 : rawNon;
+            const qty = gq + nq;
+            const pData = wcPurchaseMap[String(it.id)] || { qty: 0, val: 0 };
+            const cost = pData.qty > 0 ? (pData.val / pData.qty) : (parseFloat(it.buyPrice) || 0);
+            if (qty > 0) {
+                inStockCount++;
+                totalUnits += qty;
+                stockValue += qty * cost;
+                gstStockVal += gq * cost;
+                nonGstStockVal += nq * cost;
+            }
+        });
+        let outputTax = 0, inputTax = 0;
+        sales.forEach(s => {
+            if (s.status === 'Open' || s.status === 'Cancelled') return;
+            const mult = s.documentType === 'return' ? -1 : 1;
+            const gst = parseFloat(s.totalGst) || ((parseFloat(s.cgstTotal) || 0) + (parseFloat(s.sgstTotal) || 0) + (parseFloat(s.igstTotal) || 0));
+            outputTax += Math.abs(gst) * mult;
+        });
+        purchases.forEach(p => {
+            if (p.status === 'Open' || p.status === 'Cancelled') return;
+            const mult = p.documentType === 'return' ? -1 : 1;
+            const gst = parseFloat(p.totalGst) || ((parseFloat(p.cgstTotal) || 0) + (parseFloat(p.sgstTotal) || 0) + (parseFloat(p.igstTotal) || 0));
+            inputTax += Math.abs(gst) * mult;
+        });
+        const netTaxLiability = outputTax > inputTax ? (outputTax - inputTax) : 0;
+        const netTaxReceivable = inputTax > outputTax ? (inputTax - outputTax) : 0;
+        const salesByCust = new Map();
+        sales.forEach(s => {
+            if (s.status === 'Open' || s.status === 'Cancelled' || !s.customerId) return;
+            const k = String(s.customerId);
+            if (!salesByCust.has(k)) salesByCust.set(k, []);
+            salesByCust.get(k).push(s);
+        });
+        const purchBySupp = new Map();
+        purchases.forEach(p => {
+            if (p.status === 'Open' || p.status === 'Cancelled' || !p.supplierId) return;
+            const k = String(p.supplierId);
+            if (!purchBySupp.has(k)) purchBySupp.set(k, []);
+            purchBySupp.get(k).push(p);
+        });
+        const cbByLedger = new Map();
+        cashbook.forEach(r => {
+            if (!r.ledgerId) return;
+            const k = String(r.ledgerId);
+            if (!cbByLedger.has(k)) cbByLedger.set(k, []);
+            cbByLedger.get(k).push(r);
+        });
+        let sundryDebtors = 0, debtorCount = 0, customerAdvances = 0, custAdvCount = 0;
+        let sundryCreditors = 0, creditorCount = 0, supplierAdvances = 0, suppAdvCount = 0;
+        ledgers.forEach(l => {
+            if (!l || l.id == null) return;
+            const lid = String(l.id);
+            const isCust = String(l.type || '').toLowerCase() === 'customer';
+            const isSupp = String(l.type || '').toLowerCase() === 'supplier';
+            if (!isCust && !isSupp) return;
+            const ob = Math.abs(parseFloat(l.openingBalance) || 0);
+            const bType = String(l.balanceType || '').toLowerCase();
+            const isAdv = isCust ? (bType.includes('pay') || bType.includes('credit')) : (bType.includes('receive') || bType.includes('debit'));
+            let balGST = 0;
+            let balNon = !isAdv ? ob : -ob;
+            const pDocs = (isCust ? salesByCust.get(lid) : purchBySupp.get(lid)) || [];
+            pDocs.forEach(d => {
+                const amt = Math.abs(parseFloat(d.grandTotal) || 0);
+                const imp = d.documentType === 'return' ? -amt : amt;
+                if (d.invoiceType === 'Non-GST') balNon += imp; else balGST += imp;
+            });
+            const pRecs = cbByLedger.get(lid) || [];
+            pRecs.forEach(r => {
+                let isNon = r.taxPool === 'Non-GST';
+                const legacyRef = r.invoiceRef || r.linkedInvoice;
+                if (!r.taxPool || r.taxPool === 'All') {
+                    isNon = true;
+                    if (legacyRef) {
+                        const firstRef = String(legacyRef).split(',')[0].trim();
+                        const linkedDoc = pDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
+                        if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNon = false;
+                    }
+                }
+                const amt = Math.abs(parseFloat(r.amount) || 0);
+                const imp = isCust ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
+                if (isNon) balNon += imp; else balGST += imp;
+            });
+            let hasDue = false, hasAdv = false;
+            [balGST, balNon].forEach(val => {
+                if (val > 0.01) {
+                    hasDue = true;
+                    if (isCust) sundryDebtors += val; else sundryCreditors += val;
+                } else if (val < -0.01) {
+                    hasAdv = true;
+                    if (isCust) customerAdvances += Math.abs(val); else supplierAdvances += Math.abs(val);
+                }
+            });
+            if (hasDue) { if (isCust) debtorCount++; else creditorCount++; }
+            if (hasAdv) { if (isCust) custAdvCount++; else suppAdvCount++; }
+        });
+        const cashAndBank = cashInHand + bankAccounts;
+        const currentAssets = cashAndBank + stockValue + sundryDebtors + supplierAdvances + netTaxReceivable;
+        const currentLiabilities = sundryCreditors + customerAdvances + netTaxLiability;
+        const netWorkingCapital = currentAssets - currentLiabilities;
+        const currentRatio = currentLiabilities > 1 ? (currentAssets / currentLiabilities) : null;
+        const quickAssets = cashAndBank + sundryDebtors;
+        const quickRatio = currentLiabilities > 1 ? (quickAssets / currentLiabilities) : null;
+        return { cashInHand, bankAccounts, bankList, cashAndBank, stockValue, gstStockVal, nonGstStockVal, inStockCount, totalUnits, sundryDebtors, debtorCount, supplierAdvances, suppAdvCount, netTaxReceivable, sundryCreditors, creditorCount, customerAdvances, custAdvCount, netTaxLiability, currentAssets, currentLiabilities, netWorkingCapital, currentRatio, quickRatio };
+    },
+    openWCMasterDrill: async (type, title, presetFilter) => {
+        if (!window.UI) return;
+        await window.UI.openMasterView(type, title);
+        if (presetFilter) {
+            const fm = document.getElementById('filter-master-view');
+            if (fm) fm.value = presetFilter;
+            if (window.UI.state && window.UI.state.activeFilters) window.UI.state.activeFilters['masters'] = presetFilter;
+            window.UI.applyFilters('masters');
+        }
+    },
+    openWorkingCapitalReport: () => {
+        if (window.UI) window.UI.openActivity('activity-working-capital-report');
+        const wc = app.computeWorkingCapital();
+        const fmt = (v) => `${v < 0 ? '-' : ''}\u20B9${Math.abs(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const esc = (s) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(String(s || '')) : String(s || '');
+        const netEl = document.getElementById('wc-kpi-net');
+        const ratioEl = document.getElementById('wc-kpi-ratio');
+        const quickEl = document.getElementById('wc-kpi-quick');
+        if (netEl) {
+            netEl.textContent = fmt(wc.netWorkingCapital);
+            netEl.style.color = wc.netWorkingCapital >= 0 ? 'var(--md-success)' : 'var(--md-error)';
+        }
+        if (ratioEl) {
+            if (wc.currentRatio === null) { ratioEl.textContent = 'Debt Free'; ratioEl.style.color = 'var(--md-success)'; }
+            else { ratioEl.textContent = `${wc.currentRatio.toFixed(2)}x`; ratioEl.style.color = wc.currentRatio >= 1.5 ? 'var(--md-success)' : (wc.currentRatio >= 1 ? '#f57f17' : 'var(--md-error)'); }
+        }
+        if (quickEl) {
+            if (wc.quickRatio === null) { quickEl.textContent = 'Debt Free'; quickEl.style.color = 'var(--md-success)'; }
+            else { quickEl.textContent = `${wc.quickRatio.toFixed(2)}x`; quickEl.style.color = wc.quickRatio >= 1 ? 'var(--md-success)' : (wc.quickRatio >= 0.7 ? '#f57f17' : 'var(--md-error)'); }
+        }
+        const barHost = document.getElementById('wc-allocation-bar');
+        if (barHost) {
+            const posCash = Math.max(0, wc.cashAndBank);
+            const otherAssets = wc.supplierAdvances + wc.netTaxReceivable;
+            const denom = posCash + wc.stockValue + wc.sundryDebtors + otherAssets;
+            const pCash = denom > 0 ? Math.round((posCash / denom) * 100) : 0;
+            const pStock = denom > 0 ? Math.round((wc.stockValue / denom) * 100) : 0;
+            const pRec = denom > 0 ? Math.round((wc.sundryDebtors / denom) * 100) : 0;
+            const pOther = denom > 0 ? Math.max(0, 100 - pCash - pStock - pRec) : 0;
+            let insight = 'Balanced working capital across cash, inventory, and receivables.';
+            if (wc.netWorkingCapital < 0) insight = 'Alert: Short-term liabilities exceed current assets. Focus on collections.';
+            else if (wc.quickRatio !== null && wc.quickRatio < 0.8) insight = `Tight liquid cover (Quick Ratio ${wc.quickRatio.toFixed(2)}x) — most capital is locked in stock.`;
+            else if (pStock >= 55) insight = `Inventory-heavy: ${pStock}% of gross current assets are tied up in stock.`;
+            else if (pRec >= 50) insight = `Receivables-heavy: ${pRec}% of capital is sitting with customers — push collections.`;
+            else if (wc.quickRatio === null || wc.quickRatio >= 1.2) insight = 'Strong liquidity: Cash & receivables comfortably cover short-term liabilities.';
+            barHost.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><span style="font-size:11px;font-weight:800;color:var(--md-text-muted);text-transform:uppercase;letter-spacing:0.4px;">Asset Mix</span><strong style="font-size:12px;color:var(--md-on-surface);font-variant-numeric:tabular-nums;">Gross Assets: ${fmt(wc.currentAssets)}</strong></div><div style="display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--md-surface-variant);gap:2px;"><div style="width:${pCash}%;background:#16a34a;"></div><div style="width:${pStock}%;background:#0061a4;"></div><div style="width:${pRec}%;background:#f57f17;"></div>${pOther > 0 ? `<div style="width:${pOther}%;background:#7c3aed;"></div>` : ''}</div><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:8px;font-size:11px;font-weight:700;color:var(--md-text-muted);"><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#16a34a;margin-right:4px;"></span>Cash/Bank ${pCash}%</span><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#0061a4;margin-right:4px;"></span>Stock ${pStock}%</span><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f57f17;margin-right:4px;"></span>Debtors ${pRec}%</span>${pOther > 0 ? `<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#7c3aed;margin-right:4px;"></span>Adv/ITC ${pOther}%</span>` : ''}</div><div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--md-outline-variant);font-size:12px;font-weight:600;color:var(--md-on-surface);line-height:1.4;">${insight}</div>`;
+        }
+        const listHost = document.getElementById('wc-breakdown-list');
+        if (listHost) {
+            const renderRow = (r) => `<div class="tap-target" onclick="${r.tap}" style="display:flex;align-items:center;gap:12px;padding:13px 16px;background:var(--md-surface);border-bottom:1px solid var(--md-outline-variant);cursor:pointer;"><div class="icon-circle" style="background:${r.bg};color:${r.col};width:38px;height:38px;flex-shrink:0;box-shadow:none;"><span class="material-symbols-outlined" style="font-size:19px;">${r.icon}</span></div><div style="flex:1;min-width:0;"><strong style="font-size:14px;color:var(--md-on-surface);display:block;">${r.title}</strong><small style="font-size:11.5px;color:var(--md-text-muted);">${r.sub}</small></div><div style="text-align:right;flex-shrink:0;display:flex;align-items:center;gap:4px;"><strong style="font-size:14px;color:${r.valCol};font-variant-numeric:tabular-nums;">${r.val}</strong><span class="material-symbols-outlined" style="font-size:18px;color:var(--md-outline);">chevron_right</span></div></div>`;
+            const assetRows = [
+                { icon: 'payments', bg: 'rgba(20, 108, 46, 0.1)', col: '#16a34a', title: 'Cash in Hand', sub: 'Tap to open Cash Drawer statement', val: fmt(wc.cashInHand), valCol: wc.cashInHand >= 0 ? 'var(--md-success)' : 'var(--md-error)', tap: "if(window.app) window.app.openAccountLedger('cash');" }
+            ];
+            wc.bankList.forEach(b => {
+                const safeId = String(b.id).replace(/'/g, "\\'");
+                assetRows.push({ icon: 'account_balance', bg: 'rgba(0, 97, 164, 0.1)', col: 'var(--md-primary)', title: esc(b.name), sub: 'Bank account • Tap for statement', val: fmt(b.balance), valCol: b.balance >= 0 ? 'var(--md-success)' : 'var(--md-error)', tap: `if(window.app) window.app.openAccountLedger('${safeId}');` });
+            });
+            const stockSub = `${wc.inStockCount.toLocaleString('en-IN')} in-stock • GST ${fmt(wc.gstStockVal)} | Non-GST ${fmt(wc.nonGstStockVal)}`;
+            assetRows.push(
+                { icon: 'inventory_2', bg: 'rgba(0, 97, 164, 0.1)', col: 'var(--md-primary)', title: 'Closing Stock (at Cost)', sub: stockSub, val: fmt(wc.stockValue), valCol: 'var(--md-primary)', tap: "if(window.app) window.app.openWCMasterDrill('products', 'Inventory Master', 'In Stock');" },
+                { icon: 'call_received', bg: 'rgba(245, 127, 23, 0.12)', col: '#f57f17', title: 'Sundry Debtors (Receivables)', sub: `${wc.debtorCount.toLocaleString('en-IN')} customer${wc.debtorCount === 1 ? '' : 's'} • Tap for aging`, val: fmt(wc.sundryDebtors), valCol: '#f57f17', tap: "if(window.app && window.app.openPartyDueAgingModal) window.app.openPartyDueAgingModal('receivables');" }
+            );
+            if (wc.supplierAdvances > 0.01) {
+                assetRows.push({ icon: 'outbox', bg: 'rgba(124, 58, 237, 0.1)', col: '#7c3aed', title: 'Supplier Advances', sub: `${wc.suppAdvCount.toLocaleString('en-IN')} supplier${wc.suppAdvCount === 1 ? '' : 's'} with advance • Tap to filter`, val: fmt(wc.supplierAdvances), valCol: '#7c3aed', tap: "if(window.app) window.app.openWCMasterDrill('suppliers', 'Supplier Master', 'Advance');" });
+            }
+            if (wc.netTaxReceivable > 0.01) {
+                assetRows.push({ icon: 'request_quote', bg: 'rgba(124, 58, 237, 0.1)', col: '#7c3aed', title: 'Net GST ITC Receivable', sub: 'Excess Input Tax Credit • Tap for GST', val: fmt(wc.netTaxReceivable), valCol: '#7c3aed', tap: "if(window.app && window.app.openGSTReport) window.app.openGSTReport();" });
+            }
+            const liabRows = [
+                { icon: 'call_made', bg: 'rgba(186, 26, 26, 0.1)', col: 'var(--md-error)', title: 'Sundry Creditors (Payables)', sub: `${wc.creditorCount.toLocaleString('en-IN')} supplier${wc.creditorCount === 1 ? '' : 's'} • Tap for aging`, val: fmt(wc.sundryCreditors), valCol: 'var(--md-error)', tap: "if(window.app && window.app.openPartyDueAgingModal) window.app.openPartyDueAgingModal('payables');" }
+            ];
+            if (wc.customerAdvances > 0.01) {
+                liabRows.push({ icon: 'savings', bg: 'rgba(186, 26, 26, 0.1)', col: 'var(--md-error)', title: 'Customer Advances', sub: `${wc.custAdvCount.toLocaleString('en-IN')} customer${wc.custAdvCount === 1 ? '' : 's'} with credit • Tap to filter`, val: fmt(wc.customerAdvances), valCol: 'var(--md-error)', tap: "if(window.app) window.app.openWCMasterDrill('customers', 'Customer Master', 'Advance');" });
+            }
+            if (wc.netTaxLiability > 0.01) {
+                liabRows.push({ icon: 'request_quote', bg: 'rgba(186, 26, 26, 0.1)', col: 'var(--md-error)', title: 'Net GST Payable', sub: 'Output GST minus ITC • Tap for GST', val: fmt(wc.netTaxLiability), valCol: 'var(--md-error)', tap: "if(window.app && window.app.openGSTReport) window.app.openGSTReport();" });
+            }
+            const secHdr = (label, total, col) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px 8px 16px;"><span style="font-size:11px;font-weight:800;color:var(--md-text-muted);text-transform:uppercase;letter-spacing:0.6px;">${label}</span><strong style="font-size:12.5px;color:${col};font-variant-numeric:tabular-nums;">${total}</strong></div>`;
+            listHost.innerHTML = secHdr('Current Assets', fmt(wc.currentAssets), 'var(--md-success)') + `<div style="border-top:1px solid var(--md-outline-variant);">${assetRows.map(renderRow).join('')}</div>` + secHdr('Less: Current Liabilities', fmt(wc.currentLiabilities), 'var(--md-error)') + `<div style="border-top:1px solid var(--md-outline-variant);">${liabRows.map(renderRow).join('')}</div>`;
+        }
+    },
+    exportWorkingCapitalPDF: async () => {
+        try {
+            if (typeof pdfMake === 'undefined' || !window.Utils || typeof window.Utils.processVectorPDF !== 'function') {
+                if (window.Utils) window.Utils.showToast('PDF Engine loading...');
+                return;
+            }
+            const wc = app.computeWorkingCapital();
+            const biz = (await window.getRecordById('businessProfile', app.state.firmId)) || {};
+            const brandColor = localStorage.getItem('sollo_brand_color') || '#0061a4';
+            const todayStr = window.Utils.getLocalDate ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+            const fmtDate = (d) => window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(d) : d;
+            const fmt = (v) => `${v < 0 ? '-' : ''}Rs. ${Math.abs(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            const body = [
+                [{ text: 'Working Capital Component', bold: true, color: '#ffffff', fillColor: brandColor, margin: [6, 6, 6, 6] }, { text: 'Details', bold: true, color: '#ffffff', fillColor: brandColor, margin: [6, 6, 6, 6] }, { text: 'Amount', bold: true, alignment: 'right', color: '#ffffff', fillColor: brandColor, margin: [6, 6, 6, 6] }],
+                [{ text: 'Cash in Hand', bold: true, margin: [6, 5, 6, 5] }, { text: 'Cash Drawer', color: '#64748b', margin: [6, 5, 6, 5] }, { text: fmt(wc.cashInHand), alignment: 'right', bold: true, color: '#16a34a', margin: [6, 5, 6, 5] }],
+                [{ text: 'Bank Accounts', bold: true, fillColor: '#f8fafc', margin: [6, 5, 6, 5] }, { text: `${wc.bankList.length} bank account(s)`, color: '#64748b', fillColor: '#f8fafc', margin: [6, 5, 6, 5] }, { text: fmt(wc.bankAccounts), alignment: 'right', bold: true, color: '#16a34a', fillColor: '#f8fafc', margin: [6, 5, 6, 5] }],
+                [{ text: 'Closing Stock (at Cost)', bold: true, margin: [6, 5, 6, 5] }, { text: `${wc.inStockCount} in-stock items`, color: '#64748b', margin: [6, 5, 6, 5] }, { text: fmt(wc.stockValue), alignment: 'right', bold: true, color: brandColor, margin: [6, 5, 6, 5] }],
+                [{ text: 'Sundry Debtors (Receivables)', bold: true, fillColor: '#f8fafc', margin: [6, 5, 6, 5] }, { text: `${wc.debtorCount} customers`, color: '#64748b', fillColor: '#f8fafc', margin: [6, 5, 6, 5] }, { text: fmt(wc.sundryDebtors), alignment: 'right', bold: true, color: '#d97706', fillColor: '#f8fafc', margin: [6, 5, 6, 5] }]
+            ];
+            if (wc.supplierAdvances > 0.01) body.push([{ text: 'Supplier Advances', bold: true, margin: [6, 5, 6, 5] }, { text: `${wc.suppAdvCount} suppliers`, color: '#64748b', margin: [6, 5, 6, 5] }, { text: fmt(wc.supplierAdvances), alignment: 'right', bold: true, color: '#7c3aed', margin: [6, 5, 6, 5] }]);
+            if (wc.netTaxReceivable > 0.01) body.push([{ text: 'Net GST ITC Receivable', bold: true, margin: [6, 5, 6, 5] }, { text: 'Input Tax Credit', color: '#64748b', margin: [6, 5, 6, 5] }, { text: fmt(wc.netTaxReceivable), alignment: 'right', bold: true, color: '#7c3aed', margin: [6, 5, 6, 5] }]);
+            body.push([{ text: 'TOTAL CURRENT ASSETS', bold: true, fillColor: '#f0fdf4', margin: [6, 6, 6, 6] }, { text: '', fillColor: '#f0fdf4' }, { text: fmt(wc.currentAssets), alignment: 'right', bold: true, color: '#16a34a', fillColor: '#f0fdf4', margin: [6, 6, 6, 6] }]);
+            body.push([{ text: 'Less: Sundry Creditors (Payables)', bold: true, margin: [6, 5, 6, 5] }, { text: `${wc.creditorCount} suppliers`, color: '#64748b', margin: [6, 5, 6, 5] }, { text: '- ' + fmt(wc.sundryCreditors), alignment: 'right', bold: true, color: '#dc2626', margin: [6, 5, 6, 5] }]);
+            if (wc.customerAdvances > 0.01) body.push([{ text: 'Less: Customer Advances', bold: true, fillColor: '#f8fafc', margin: [6, 5, 6, 5] }, { text: `${wc.custAdvCount} customers`, color: '#64748b', fillColor: '#f8fafc', margin: [6, 5, 6, 5] }, { text: '- ' + fmt(wc.customerAdvances), alignment: 'right', bold: true, color: '#dc2626', fillColor: '#f8fafc', margin: [6, 5, 6, 5] }]);
+            if (wc.netTaxLiability > 0.01) body.push([{ text: 'Less: Net GST Payable', bold: true, margin: [6, 5, 6, 5] }, { text: 'Output GST minus ITC', color: '#64748b', margin: [6, 5, 6, 5] }, { text: '- ' + fmt(wc.netTaxLiability), alignment: 'right', bold: true, color: '#dc2626', margin: [6, 5, 6, 5] }]);
+            body.push([{ text: 'NET WORKING CAPITAL', bold: true, fillColor: '#eff6ff', margin: [6, 8, 6, 8] }, { text: `Current: ${wc.currentRatio === null ? 'Debt Free' : wc.currentRatio.toFixed(2) + 'x'}  |  Quick: ${wc.quickRatio === null ? 'Debt Free' : wc.quickRatio.toFixed(2) + 'x'}`, bold: true, fontSize: 8.5, color: '#334155', fillColor: '#eff6ff', margin: [6, 8, 6, 8] }, { text: fmt(wc.netWorkingCapital), alignment: 'right', bold: true, color: wc.netWorkingCapital >= 0 ? '#16a34a' : '#dc2626', fillColor: '#eff6ff', margin: [6, 8, 6, 8] }]);
+            const docDefinition = {
+                pageSize: 'A4',
+                pageMargins: [32, 36, 32, 36],
+                background: function () { return { canvas: [{ type: 'rect', x: 0, y: 0, w: 595.28, h: 6, color: brandColor }] }; },
+                content: [
+                    { text: biz.name || 'Company Name', fontSize: 16, bold: true, color: brandColor },
+                    { text: `WORKING CAPITAL STATEMENT  •  As of ${fmtDate(todayStr)}`, fontSize: 9.5, bold: true, color: '#64748b', margin: [0, 3, 0, 14] },
+                    { table: { widths: ['*', 155, 120], body: body }, layout: 'lightHorizontalLines' }
+                ]
+            };
+            window.Utils.processVectorPDF(docDefinition, `Working_Capital_${todayStr}.pdf`, `Working Capital Statement as of ${fmtDate(todayStr)}.`);
+        } catch (error) {
+            console.error('Working Capital PDF Error:', error);
+            if (window.Utils) window.Utils.alertModal(error.message, 'PDF Export Failed');
+        }
+    },
     openPartyDueAgingModal: async (mode = 'receivables') => {
         const isRec = mode === 'receivables';
         const title = isRec ? 'Receivables Aging' : 'Payables Aging';
@@ -1148,7 +2306,7 @@ const app = {
                 <div style="background:${bgSurf};flex-shrink:0;padding:14px 16px 12px 16px;border-bottom:1px solid ${borderCol};">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                         <strong style="font-size:16px;font-weight:700;color:${fgMain};flex:1;">${esc(title)}</strong>
-                        <span class="material-symbols-outlined tap-target" onclick="if(window._closePartyDueAging) window._closePartyDueAging()" style="color:${fgMuted};font-size:22px;cursor:pointer;padding:2px;">close</span>
+                        <span class="material-symbols-outlined tap-target" onclick="if(window._closePartyDueAging) window._closePartyDueAging()" style="color:var(--md-primary);font-size:24px;cursor:pointer;padding:2px;">close</span>
                     </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                         <span id="party-due-aging-count" style="font-size:12px;font-weight:600;color:${fgMuted};">${pendingEntries.length} Pending Bill${pendingEntries.length === 1 ? '' : 's'}</span>
@@ -1359,11 +2517,11 @@ const app = {
                         ${(item.billTotal && item.billTotal - item.balance > 0.5) ? `<div style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); font-variant-numeric: tabular-nums;">of ${fmt(item.billTotal)}</div>` : ''}
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span style="background: rgba(186, 26, 26, 0.12); color: var(--md-error); padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; white-space: nowrap;">${item.diffDays || 0}d overdue</span>
-                            <div class="tap-target" title="WhatsApp Reminder" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareOverdueReminder('${safePhone}', '${safeName}', ${parseFloat(item.balance) || 0}, '${safeDocNo}');" style="width: 28px; height: 28px; border-radius: 50%; background: rgba(22, 163, 74, 0.12); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
+                            <div class="tap-target" title="WhatsApp Reminder" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareOverdueReminder('${safePhone}', '${safeName}', ${parseFloat(item.balance) || 0}, '${safeDocNo}');" style="width: 28px; height: 28px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
                             </div>
-                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${safeId}'; window.app.generatePDF('sales'); }" style="width: 28px; height: 28px; border-radius: 50%; background: rgba(186, 26, 26, 0.1); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
-                                <span class="material-symbols-outlined" style="font-size: 17px;">picture_as_pdf</span>
+                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${safeId}'; window.app.generatePDF('sales'); }" style="width: 28px; height: 28px; padding: 0; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
+                                <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
                             </div>
                         </div>
                     </div>
@@ -1545,6 +2703,7 @@ const app = {
             window.UI.applyFilters('timeline');
             window.UI.renderDashboard();
         }
+        if (typeof app.updateHomeSilentAlert === 'function') app.updateHomeSilentAlert();
         
         // 🚨 ENTERPRISE UPGRADE: Calculate and Update Pending Cloud Syncs
         if (typeof app.checkPendingSyncs === 'function') {
@@ -1942,6 +3101,7 @@ const app = {
                 { val: 'Non-GST Stock', text: 'Has Non-GST Stock' }
             );
             sortOptions.push(
+                { val: 'val-desc', text: 'Highest Stock Value (₹)' },
                 { val: 'stock-asc', text: 'Lowest Stock First' },
                 { val: 'stock-desc', text: 'Highest Stock First' }
             );
@@ -1950,7 +3110,9 @@ const app = {
                 { val: 'To Receive', text: 'Pending Dues (To Receive)' },
                 { val: 'Advance', text: 'Advance Received' },
                 { val: 'AdvancePool', text: 'Has Advance Pool (Unlinked)' },
-                { val: 'Settled', text: 'Settled / Zero Balance' }
+                { val: 'Settled', text: 'Settled / Zero Balance' },
+                { val: 'GST', text: 'GST Registered' },
+                { val: 'Non-GST', text: 'Non-GST (Unregistered)' }
             );
             sortOptions.push(
                 { val: 'bal-desc', text: 'Highest Balance First' },
@@ -1961,7 +3123,9 @@ const app = {
                 { val: 'To Pay', text: 'Pending Bills (To Pay)' },
                 { val: 'Advance', text: 'Advance Paid' },
                 { val: 'AdvancePool', text: 'Has Advance Pool (Unlinked)' },
-                { val: 'Settled', text: 'Settled / Zero Balance' }
+                { val: 'Settled', text: 'Settled / Zero Balance' },
+                { val: 'GST', text: 'GST Registered' },
+                { val: 'Non-GST', text: 'Non-GST (Unregistered)' }
             );
             sortOptions.push(
                 { val: 'bal-desc', text: 'Highest Balance First' },
@@ -1970,17 +3134,50 @@ const app = {
         } else if (type === 'contacts') {
             filterOptions.push(
                 { val: 'Customers Only', text: 'Customers Only' },
-                { val: 'Suppliers Only', text: 'Suppliers Only' }
+                { val: 'Suppliers Only', text: 'Suppliers Only' },
+                { val: 'To Receive', text: 'Pending Dues (To Receive)' },
+                { val: 'To Pay', text: 'Pending Bills (To Pay)' },
+                { val: 'Advance', text: 'Advance (Paid / Received)' },
+                { val: 'AdvancePool', text: 'Has Advance Pool (Unlinked)' },
+                { val: 'Settled', text: 'Settled / Zero Balance' },
+                { val: 'GST', text: 'GST Registered' },
+                { val: 'Non-GST', text: 'Non-GST (Unregistered)' },
+                { val: 'Has Phone', text: 'Has Phone Number' },
+                { val: 'No Phone', text: 'Missing Phone Number' }
+            );
+            sortOptions.push(
+                { val: 'bal-desc', text: 'Highest Balance First' },
+                { val: 'bal-asc', text: 'Lowest Balance First' }
             );
         } else if (type === 'adjustments') {
             filterOptions.push(
                 { val: 'Additions', text: 'Additions (+)' },
-                { val: 'Deductions', text: 'Deductions (-)' }
+                { val: 'Deductions', text: 'Deductions (-)' },
+                { val: 'GST Pool', text: 'GST Pool Only' },
+                { val: 'Non-GST Pool', text: 'Non-GST Pool Only' }
             );
-            sortOptions.push(
+            sortOptions = [
                 { val: 'date-desc', text: 'Newest First' },
-                { val: 'date-asc', text: 'Oldest First' }
+                { val: 'date-asc', text: 'Oldest First' },
+                { val: 'name-asc', text: 'Product A to Z' },
+                { val: 'name-desc', text: 'Product Z to A' }
+            ];
+        } else if (type === 'pay-in' || type === 'pay-out') {
+            filterOptions.push(
+                { val: 'Cash', text: 'Cash Only' },
+                { val: 'Bank', text: 'Bank / Online Only' }
             );
+            sortOptions = [
+                { val: 'date-desc', text: 'Newest First' },
+                { val: 'date-asc', text: 'Oldest First' },
+                { val: 'amt-desc', text: 'Highest Amount' },
+                { val: 'amt-asc', text: 'Lowest Amount' }
+            ];
+        } else if (type === 'trash') {
+            sortOptions = [
+                { val: 'date-desc', text: 'Recently Deleted' },
+                { val: 'date-asc', text: 'Oldest Deleted' }
+            ];
         }
 
         // Generate HTML for the popups
@@ -2063,9 +3260,9 @@ const app = {
                 listEl.innerHTML = '<p style="text-align:center; color:var(--md-text-muted); margin-top: 20px;">No items found.</p>';
             } else {
                 listEl.innerHTML = records.map(r => `
-                    <li style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border: 1px solid var(--md-surface-variant); border-radius: 8px; margin-bottom: 8px; background: var(--md-surface);">
+                    <li style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border: none; border-bottom: 1px solid var(--md-outline-variant); border-radius: 0; margin: 0; background: var(--md-surface);">
                         <span style="font-size: 16px; font-weight: 500; line-height: 1; margin: 0; padding: 0;">${window.Utils.sanitizeHTML(r.name)}</span>
-                        <div class="tap-target" style="color: var(--md-error); display: flex; justify-content: center; align-items: center; padding: 4px; margin: 0;" onclick="app.deleteSimpleMaster('${storeName}', '${r.id}', '${title}')">
+                        <div class="tap-target" style="color: var(--md-error); display: flex; justify-content: center; align-items: center; padding: 4px; margin: 0;" onclick="app.deleteSimpleMaster('${storeName}', '${String(r.id || '').replace(/'/g, "\\'")}', '${String(title || '').replace(/'/g, "\\'")}')">
                             <span class="material-symbols-outlined" style="font-size: 24px; display: flex; justify-content: center; align-items: center; line-height: 1; margin: 0; padding: 0;">delete</span>
                         </div>
                     </li>
@@ -3186,7 +4383,7 @@ const app = {
         // 🚨 CLEAN ERP DISPLAY: Show available Advance Pool cleanly without warning clutter
         if (displayBox) {
             if (totalAdvance > 0.01) {
-                displayBox.innerHTML = `<span style="color:#0284c7; font-weight:700; font-size:14px;">Advance Pool: ₹${totalAdvance.toFixed(2)}</span>`;
+                displayBox.innerHTML = `<span style="color:#0284c7; font-weight:700; font-size:14px; font-variant-numeric: tabular-nums;">Advance Pool: ₹${window.fmtINR(totalAdvance)}</span>`;
             } else {
                 displayBox.innerText = 'Advance / On Account';
                 displayBox.style.color = 'var(--md-text-muted)';
@@ -3822,7 +5019,7 @@ const app = {
                         return `
                         <div class="tap-target" onclick="app.openReceipt('${r.id}', '${r.type}')" style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;">
                             <div><div style="font-weight:bold; color:var(--md-primary);">${r.receiptNo || (r.isAutoGenerated ? 'Auto-Generated Receipt' : 'Manual Receipt')}</div><small style="color:var(--md-text-muted);">${window.Utils.formatDateDisplay(r.date)} | Mode: ${r.mode}</small></div>
-                            <div style="font-weight:bold; font-size:16px; color:${color};">${sign}&#8377;${splitAmt.toFixed(2)}</div>
+                            <div style="font-weight:bold; font-size:16px; color:${color}; font-variant-numeric: tabular-nums;">${sign}&#8377;${window.fmtINR(splitAmt)}</div>
                         </div>`;
                     }).join('');
                 } else {
@@ -3852,7 +5049,7 @@ const app = {
                     expList.innerHTML = linkedExpenses.map(e => `
                         <div class="tap-target" onclick="app.openForm('expense', '${e.id}')" style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;">
                             <div><div style="font-weight:bold; color:var(--md-error);">${e.expenseNo || 'EXP'} - ${e.category}</div><small style="color:var(--md-text-muted);">${window.Utils.formatDateDisplay(e.date)} | ${e.notes || 'No notes'}</small></div>
-                            <div style="font-weight:bold; font-size:16px; color:var(--md-error);">\u20B9${parseFloat(e.amount).toFixed(2)}</div>
+                            <div style="font-weight:bold; font-size:16px; color:var(--md-error); font-variant-numeric: tabular-nums;">\u20B9${window.fmtINR(e.amount)}</div>
                         </div>
                     `).join('');
                 } else {
@@ -4385,6 +5582,7 @@ if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId)
     if (!splitConfirmed) {
         if (window.Utils) window.Utils.showToast("⚠️ Save Cancelled.");
         // 🚨 CRITICAL FIX: Unlock the form so the user can click Save again!
+        delete form.dataset.submitting;
         form.removeAttribute('data-is-submitting');
         if (submitBtn) { 
             submitBtn.disabled = false; 
@@ -6384,7 +7582,77 @@ if (data.id && splitConfirmed) {
             if (dateFilter === 'year') return itemYear === currentYear;
             return true;
         };
+        const pad2 = (n) => String(n).padStart(2, '0');
+        let dashFrom = '';
+        let dashTo = '';
+        if (dateFilter === 'today') {
+            dashFrom = todayStr;
+            dashTo = todayStr;
+        } else if (dateFilter === 'month') {
+            const lastD = new Date(currentYear, currentMonth + 1, 0).getDate();
+            dashFrom = `${currentYear}-${pad2(currentMonth + 1)}-01`;
+            dashTo = `${currentYear}-${pad2(currentMonth + 1)}-${pad2(lastD)}`;
+        } else if (dateFilter === 'last_month') {
+            let lm = currentMonth - 1;
+            let ly = currentYear;
+            if (lm < 0) { lm = 11; ly -= 1; }
+            const lastD = new Date(ly, lm + 1, 0).getDate();
+            dashFrom = `${ly}-${pad2(lm + 1)}-01`;
+            dashTo = `${ly}-${pad2(lm + 1)}-${pad2(lastD)}`;
+        } else if (dateFilter === 'year') {
+            dashFrom = `${currentYear}-01-01`;
+            dashTo = `${currentYear}-12-31`;
+        } else if (dateFilter === 'custom' && dashboardCustomDate) {
+            const [cy, cm] = dashboardCustomDate.split('-').map(Number);
+            const lastD = new Date(cy, cm, 0).getDate();
+            dashFrom = `${cy}-${pad2(cm)}-01`;
+            dashTo = `${cy}-${pad2(cm)}-${pad2(lastD)}`;
+        }
+        window._openDeepProduct = (id, name) => {
+            if (window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm(id, name);
+            setTimeout(() => {
+                const fEl = document.getElementById('adv-item-from-date');
+                const tEl = document.getElementById('adv-item-to-date');
+                if (fEl) fEl.value = dashFrom;
+                if (tEl) tEl.value = dashTo;
+                if (window.applyAdvancedItemFilters) window.applyAdvancedItemFilters();
+            }, 180);
+        };
+        window._openDeepParty = (id, type, name) => {
+            const sEl = document.getElementById('timeline-start-date');
+            const eEl = document.getElementById('timeline-end-date');
+            const qEl = document.getElementById('search-timeline');
+            if (sEl) { sEl.setAttribute('data-fy-set', 'true'); sEl.value = dashFrom; }
+            if (eEl) eEl.value = dashTo;
+            if (qEl) qEl.value = '';
+            if (window.app) window.app.openPartyLedger(id, type, name);
+        };
+        window._openDeepExpense = (cat) => {
+            if (!window.UI) return;
+            const sEl = document.getElementById('expenses-start-date');
+            const eEl = document.getElementById('expenses-end-date');
+            const qEl = document.getElementById('search-expenses');
+            const mEl = document.getElementById('expenses-mode-filter');
+            if (sEl) { sEl.setAttribute('data-fy-set', 'true'); sEl.value = dashFrom; }
+            if (eEl) eEl.value = dashTo;
+            if (qEl) qEl.value = '';
+            if (mEl) mEl.value = 'All';
+            window.UI.state.activeFilters['expenses'] = cat || 'All';
+            window.UI.applyFilters('expenses');
+            window.UI.openActivity('activity-expense-ledger');
+        };
 
+        const daBadge = document.getElementById('deep-analytics-period-badge');
+        if (daBadge) {
+            const labels = { today: 'Today', month: 'This Month', last_month: 'Last Month', year: 'This Year', all: 'All Time' };
+            let badgeTxt = labels[dateFilter] || 'All Time';
+            if (dateFilter === 'custom' && dashboardCustomDate) {
+                const [cy, cm] = dashboardCustomDate.split('-').map(Number);
+                const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                badgeTxt = (mNames[cm - 1] || '') + ' ' + cy;
+            }
+            daBadge.innerText = badgeTxt;
+        }
         const firmId = app.state.firmId;
         const sales = (window.UI.state.rawData.sales || []).filter(s => s.firmId === firmId && s.status !== 'Open' && s.status !== 'Cancelled' && isDateInRange(s.date));
         const purchases = (window.UI.state.rawData.purchases || []).filter(p => p.firmId === firmId && p.status !== 'Open' && p.status !== 'Cancelled' && isDateInRange(p.date));
@@ -6413,7 +7681,7 @@ if (data.id && splitConfirmed) {
         let prodHtml = topProducts.map((p, idx) => {
             const safeName = window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(p.name).replace(/'/g, "\\'") : p.name;
             const rowBorder = idx < topProducts.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
-            return `<div class="tap-target" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${p.id}', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;"><span style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${p.name}</span><strong style="color: var(--md-primary); font-size: 15px;">₹${p.total.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong></div>`;
+            return `<div class="tap-target" onclick="if(window._openDeepProduct) window._openDeepProduct('${p.id}', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;"><span style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${p.name}</span><strong style="color: var(--md-primary); font-size: 15px;">₹${p.total.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong></div>`;
         }).join('');
         document.getElementById('analytics-top-products').innerHTML = prodHtml || '<small style="color: var(--md-text-muted);">No sales data available.</small>';
 
@@ -6438,7 +7706,7 @@ if (data.id && splitConfirmed) {
             
             const rowBorder = idx < topCustomers.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
             return `
-            <div class="tap-target" onclick="app.openPartyLedger('${c.id}', 'Customer', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;">
+            <div class="tap-target" onclick="if(window._openDeepParty) window._openDeepParty('${c.id}', 'Customer', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;">
                 <div>
                     <strong style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${c.name}</strong>
                     <small style="display: block; font-size: 11px; color: var(--md-text-muted);">Docs: ${c.docCount} | ${percentage}% of Sales</small>
@@ -6469,7 +7737,7 @@ if (data.id && splitConfirmed) {
 
             const rowBorder = idx < topSuppliers.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
             return `
-            <div class="tap-target" onclick="app.openPartyLedger('${c.id}', 'Supplier', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;">
+            <div class="tap-target" onclick="if(window._openDeepParty) window._openDeepParty('${c.id}', 'Supplier', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;">
                 <div>
                     <strong style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${c.name}</strong>
                     <small style="display: block; font-size: 11px; color: var(--md-text-muted);">Docs: ${c.docCount} | ${percentage}% of Spend</small>
@@ -6499,7 +7767,7 @@ if (data.id && splitConfirmed) {
         let expHtml = topExpenses.map((e, idx) => {
             const safeCat = String(e.cat || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
             const rowBorder = idx < topExpenses.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
-            return `<div class="tap-target" onclick="if(window.UI){ const sEl=document.getElementById('expenses-start-date'); const eEl=document.getElementById('expenses-end-date'); const qEl=document.getElementById('search-expenses'); if(sEl){sEl.value=''; sEl.setAttribute('data-fy-set','true');} if(eEl) eEl.value=''; if(qEl) qEl.value='${safeCat}'; UI.state.activeFilters['expenses']='All'; UI.applyFilters('expenses'); UI.openActivity('activity-expense-ledger'); }" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;"><span style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${e.cat}</span><strong style="color: var(--md-error); font-size: 15px;">₹${e.total.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong></div>`;
+            return `<div class="tap-target" onclick="if(window._openDeepExpense) window._openDeepExpense('${safeCat}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;"><span style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${e.cat}</span><strong style="color: var(--md-error); font-size: 15px;">₹${e.total.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong></div>`;
         }).join('');
         document.getElementById('analytics-top-expenses').innerHTML = expHtml || '<small style="color: var(--md-text-muted);">No expense data available.</small>';
     },
@@ -7467,8 +8735,8 @@ if (data.id && splitConfirmed) {
         if (totTaxEl) totTaxEl.innerText = '₹0.00';
         const billsWrap = document.getElementById('party-tax-bills-wrap');
         if (billsWrap) billsWrap.innerHTML = '<div class="ded-empty-msg">Select a party above to view bill-wise tax details.</div>';
-        const taxMoBtn = document.querySelector('#activity-party-tax-report .activity-content > div:first-child button:nth-child(2)');
-        if (taxMoBtn && window.setActiveFilterButton) window.setActiveFilterButton(taxMoBtn);
+        const taxBadge = document.getElementById('tax-report-period-badge');
+        if (taxBadge) taxBadge.textContent = 'This Month';
         if (window.UI) window.UI.openActivity('activity-party-tax-report');
     },
     generatePartyTaxReport: async () => {
@@ -7570,8 +8838,8 @@ if (data.id && splitConfirmed) {
         
         document.getElementById('item-profit-total').innerHTML = '₹0.00';
         document.getElementById('item-profit-list').innerHTML = '';
-        const profMoBtn = document.querySelector('#activity-item-profit-report .activity-content > div:first-child button:nth-child(2)');
-        if (profMoBtn && window.setActiveFilterButton) window.setActiveFilterButton(profMoBtn);
+        const profBadge = document.getElementById('item-profit-period-badge');
+        if (profBadge) profBadge.textContent = 'This Month';
 
         if (window.UI) window.UI.openActivity('activity-item-profit-report');
         if (typeof app.generateItemProfitReport === 'function') app.generateItemProfitReport();
@@ -7767,7 +9035,7 @@ if (data.id && splitConfirmed) {
             const html = `<div id="sheet-ded-report-filter" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
                 <div style="padding: 20px 20px 14px 20px; border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
                     <span style="font-size: 17px; font-weight: 800; color: var(--md-on-surface);">Filter Report Period</span>
-                    <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px; cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-ded-report-filter')">close</span>
+                    <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-ded-report-filter')">close</span>
                 </div>
                 <div style="padding: 16px 20px 20px 20px; flex: 1; overflow-y: auto; overflow-x: hidden;">
                     <label class="erp-section-label" style="margin-top: 0;">Timeframe</label>
@@ -7783,8 +9051,10 @@ if (data.id && splitConfirmed) {
                         <div style="flex: 1;"><label class="erp-section-label">End Date</label><input type="date" id="ded-filter-to" class="erp-date-input" onchange="app.applyDedCustomDates()"></div>
                     </div>
                 </div>
-                <div style="padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px)) 20px; border-top: 1px solid var(--md-outline-variant); display: flex; flex-shrink: 0;">
-                    <button type="button" class="btn-primary tap-target" style="flex: 1; margin: 0; min-height: 46px; border-radius: 12px; font-size: 14px; font-weight: 800;" onclick="app.selectDedDateBtn('month')">Reset</button>
+                <div style="padding: 12px 24px 16px 24px; display: flex; justify-content: flex-end; gap: 8px; flex-shrink: 0; border-top: 1px solid var(--md-outline-variant); background: var(--md-surface); border-radius: 0 0 12px 12px;">
+                    <button type="button" class="dialog-text-btn tap-target" style="margin-right: auto; color: var(--md-error);" onclick="app.selectDedDateBtn('month'); if(window.UI) UI.closeBottomSheet('sheet-ded-report-filter');">RESET</button>
+                    <button type="button" class="dialog-text-btn tap-target" onclick="if(window.UI) UI.closeBottomSheet('sheet-ded-report-filter')">CLOSE</button>
+                    <button type="button" class="dialog-text-btn tap-target" onclick="if(window.UI) UI.closeBottomSheet('sheet-ded-report-filter')">DONE</button>
                 </div>
             </div>`;
             document.body.insertAdjacentHTML('beforeend', html);
@@ -7843,8 +9113,8 @@ if (data.id && splitConfirmed) {
         const toEl = document.getElementById('expense-report-to');
         if (fromEl) fromEl.value = `${yyyy}-${mm}-01`;
         if (toEl) toEl.value = `${yyyy}-${mm}-${dd}`;
-        const expMoBtn = document.querySelector('#activity-expense-report .activity-content > div:first-child button:nth-child(2)');
-        if (expMoBtn && window.setActiveFilterButton) window.setActiveFilterButton(expMoBtn);
+        const expBadge = document.getElementById('exp-period-badge');
+        if (expBadge) expBadge.textContent = 'This Month';
 
         if (window.UI) window.UI.openActivity('activity-expense-report');
         app.generateExpenseReport();
@@ -9388,7 +10658,7 @@ if (data.id && splitConfirmed) {
                 const filterSheetHtml = `<div id="sheet-uni-report-filter" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
                     <div style="padding: 20px 20px 14px 20px; border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
                         <span style="font-size: 17px; font-weight: 800; color: var(--md-on-surface);">Filter & Sort Report</span>
-                        <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px; cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-uni-report-filter')">close</span>
+                        <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-uni-report-filter')">close</span>
                     </div>
                     <div style="padding: 16px 20px 20px 20px; flex: 1; overflow-y: auto; overflow-x: hidden;">
                         <label class="erp-section-label" style="margin-top: 0;">Timeframe</label>
@@ -9438,8 +10708,10 @@ if (data.id && splitConfirmed) {
                             </div>
                         </div>
                     </div>
-                    <div style="padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px)) 20px; border-top: 1px solid var(--md-outline-variant); display: flex; gap: 10px; flex-shrink: 0;">
-                        <button type="button" class="btn-primary tap-target" style="flex: 1; margin: 0; min-height: 46px; border-radius: 12px; font-size: 14px; font-weight: 800;" onclick="app.resetUniversalFilters()">Reset</button>
+                    <div style="padding: 12px 24px 16px 24px; display: flex; justify-content: flex-end; gap: 8px; flex-shrink: 0; border-top: 1px solid var(--md-outline-variant); background: var(--md-surface); border-radius: 0 0 12px 12px;">
+                        <button type="button" class="dialog-text-btn tap-target" style="margin-right: auto; color: var(--md-error);" onclick="app.resetUniversalFilters(); if(window.UI) UI.closeBottomSheet('sheet-uni-report-filter');">RESET</button>
+                        <button type="button" class="dialog-text-btn tap-target" onclick="if(window.UI) UI.closeBottomSheet('sheet-uni-report-filter')">CLOSE</button>
+                        <button type="button" class="dialog-text-btn tap-target" onclick="if(window.UI) UI.closeBottomSheet('sheet-uni-report-filter')">DONE</button>
                     </div>
                 </div>`;
                 document.body.insertAdjacentHTML('beforeend', filterSheetHtml);
@@ -10053,7 +11325,7 @@ if (data.id && splitConfirmed) {
                         </div>
                         <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
                             <span id="pnl-sub-pdf-btn" class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:22px;cursor:pointer;padding:2px;" onclick="if(window.app) window.app.exportPnlSubDetailPDF()">picture_as_pdf</span>
-                            <span class="material-symbols-outlined tap-target" style="color:var(--md-outline, #94a3b8);font-size:24px;cursor:pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-pnl-subdetail')">close</span>
+                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-pnl-subdetail')">close</span>
                         </div>
                     </div>
                     <div id="pnl-sub-summary" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 12px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);"></div>
@@ -11825,7 +13097,7 @@ if (data.id && splitConfirmed) {
                         <strong style="font-size:16px; font-weight:700; color:var(--md-on-surface); display:block;">Bank &amp; Cash Ledgers</strong>
                         <small style="color:var(--md-text-muted); font-size:12px;">Select an account to view passbook</small>
                     </div>
-                    <span class="material-symbols-outlined tap-target" onclick="this.closest('.bottom-sheet').remove(); document.getElementById('bank-ledger-overlay')?.remove();" style="color:var(--md-outline, #94a3b8); font-size:24px; cursor:pointer;">close</span>
+                    <span class="material-symbols-outlined tap-target" onclick="this.closest('.bottom-sheet').remove(); document.getElementById('bank-ledger-overlay')?.remove();" style="color: var(--md-primary); font-size: 24px; cursor: pointer;">close</span>
                 </div>
                 <div style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
                     ${displayAccounts.map(a => `
@@ -11884,7 +13156,7 @@ window.triggerKhataReport = async () => {
                     <strong style="font-size:16px; font-weight:700; color:var(--md-on-surface); display:block;">Khata Statement</strong>
                     <small style="color:var(--md-text-muted); font-size:12px;">Select a party to generate report</small>
                 </div>
-                <span class="material-symbols-outlined tap-target" onclick="this.closest('.bottom-sheet').remove(); document.getElementById('khata-overlay')?.remove();" style="color:var(--md-outline, #94a3b8); font-size:24px; cursor:pointer;">close</span>
+                <span class="material-symbols-outlined tap-target" onclick="this.closest('.bottom-sheet').remove(); document.getElementById('khata-overlay')?.remove();" style="color: var(--md-primary); font-size: 24px; cursor: pointer;">close</span>
             </div>
             <div class="search-container" style="position:relative; margin-bottom:10px;">
                 <span class="material-symbols-outlined" style="position:absolute; left:12px; top:12px; color:var(--md-outline);">search</span>
@@ -12309,37 +13581,38 @@ setInterval(() => {
 // ==========================================
 let inactivityTimer;
 let lastActivityAt = Date.now();
-const IDLE_TIMEOUT = 5 * 60 * 1000;
+const getIdleTimeout = () => localStorage.getItem('sollo_app_pin') ? (5 * 60 * 1000) : (30 * 1000);
+const isLockScreenHidden = (el) => !el || window.getComputedStyle(el).display === 'none';
 const triggerPrivacyLock = () => {
-    if (!localStorage.getItem('sollo_app_pin')) return;
     const lockScreen = document.getElementById('app-lock-screen');
-    if (lockScreen && lockScreen.style.display === 'none') {
+    if (lockScreen && isLockScreenHidden(lockScreen)) {
+        lockScreen.style.transition = 'opacity 0.2s ease';
         lockScreen.style.opacity = '1';
         lockScreen.style.display = 'flex';
-        if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(50);
+        if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(40);
     }
 };
-const resetInactivityTimer = () => {
-    if (!localStorage.getItem('sollo_app_pin')) return;
+const resetInactivityTimer = (force) => {
     const now = Date.now();
-    if (now - lastActivityAt < 5000 && inactivityTimer) return;
+    if (!force && now - lastActivityAt < 3000 && inactivityTimer) return;
     lastActivityAt = now;
     clearTimeout(inactivityTimer);
     const lockScreen = document.getElementById('app-lock-screen');
-    if (lockScreen && lockScreen.style.display === 'none') {
-        inactivityTimer = setTimeout(triggerPrivacyLock, IDLE_TIMEOUT);
+    if (lockScreen && isLockScreenHidden(lockScreen)) {
+        inactivityTimer = setTimeout(triggerPrivacyLock, getIdleTimeout());
     }
 };
+window.resetSolloInactivityTimer = () => resetInactivityTimer(true);
 ['touchstart', 'click', 'keypress'].forEach(evt => {
-    document.addEventListener(evt, resetInactivityTimer, { passive: true });
+    document.addEventListener(evt, () => resetInactivityTimer(false), { passive: true });
 });
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && localStorage.getItem('sollo_app_pin')) {
-        if (Date.now() - lastActivityAt >= IDLE_TIMEOUT) triggerPrivacyLock();
-        else resetInactivityTimer();
+    if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivityAt >= getIdleTimeout()) triggerPrivacyLock();
+        else resetInactivityTimer(true);
     }
 });
-resetInactivityTimer();
+resetInactivityTimer(true);
 window.addEventListener('appinstalled', () => {
     window.deferredInstallPrompt = null;
     if (window.Utils && window.Utils.showToast) {
@@ -12439,7 +13712,7 @@ window.AnalyticsEngine = {
             <div style="background:var(--md-surface, #ffffff); color:var(--md-on-surface, #0f172a); padding:0; border-radius:16px; width:100%; max-width:440px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
                 <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--md-outline-variant); padding: 16px 20px;">
                     <h3 style="margin:0; color:var(--md-on-surface); font-size:17px; font-weight:800;">${title}</h3>
-                    <span class="material-symbols-outlined tap-target" style="cursor:pointer; color:var(--md-text-muted); font-size:24px;" onclick="document.getElementById('${modalId}').remove(); document.body.style.overflow='';">close</span>
+                    <span class="material-symbols-outlined tap-target" style="cursor: pointer; color: var(--md-primary); font-size: 24px;" onclick="document.getElementById('${modalId}').remove(); document.body.style.overflow='';">close</span>
                 </div>
                 <div style="background:var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); color:${summaryColor}; padding:14px 20px; font-weight:800; font-size: 14px; text-align:center;">
                     ${summaryText}
@@ -12486,7 +13759,7 @@ window.AnalyticsEngine = {
                         const lossPerItem = buyPrice - netSellPrice;
                         const totalLoss = lossPerItem * Math.abs(parseFloat(row.qty) || 0);
                         invoiceLeakage += totalLoss;
-                        invoiceIssues.push(`• <strong>${row.name}</strong><br>Sold @ ₹${netSellPrice.toFixed(2)} (Cost: ₹${buyPrice.toFixed(2)})`);
+                        invoiceIssues.push(`• <strong>${row.name}</strong><br>Sold @ ₹${window.fmtINR(netSellPrice)} (Cost: ₹${window.fmtINR(buyPrice)})`);
                     }
                 }
             });
@@ -12498,7 +13771,7 @@ window.AnalyticsEngine = {
                     <div style="border-bottom: 1px solid var(--md-outline-variant); background: transparent; padding: 14px 20px;">
                         <div style="display: flex; justify-content: space-between; font-weight: 800; color: var(--md-on-surface); margin-bottom: 4px; font-size: 14px;">
                             <span>Inv: ${sale.invoiceNo || 'N/A'} <span style="color:var(--md-text-muted); font-size:11px; font-weight:600;">(${window.Utils.formatDateDisplay(sale.date)})</span></span>
-                            <span style="color: var(--md-error);">Loss: -₹${invoiceLeakage.toFixed(2)}</span>
+                            <span style="color: var(--md-error); font-variant-numeric: tabular-nums;">Loss: -₹${window.fmtINR(invoiceLeakage)}</span>
                         </div>
                         <div style="font-size: 12px; color: var(--md-text-muted); font-weight: 600;">Customer: ${sale.customerName || 'Cash Sale'}</div>
                         <div style="font-size: 12px; color: var(--md-on-surface); margin-top: 6px; line-height: 1.5;">${invoiceIssues.join('<br>')}</div>
@@ -12508,7 +13781,7 @@ window.AnalyticsEngine = {
         });
 
         const summaryColor = totalLeakage > 0 ? '#dc2626' : '#16a34a';
-        const summaryText = totalLeakage > 0 ? `⚠️ Found ₹${totalLeakage.toFixed(2)} in Profit Leakage across ${flaggedCount} Invoices.` : '✅ All sales are mathematically profitable!';
+        const summaryText = totalLeakage > 0 ? `⚠️ Found ₹${window.fmtINR(totalLeakage)} in Profit Leakage across ${flaggedCount} Invoices.` : '✅ All sales are mathematically profitable!';
         window.AnalyticsEngine.showReportModal('Gross Profit Audit', summaryText, summaryColor, leakageHtml);
     },
 

@@ -367,6 +367,18 @@
                     <p id="overdue-text" class="hidden"></p>
                     <div id="list-overdue"></div>
                 </div>
+                <div id="home-silent-customer-banner" class="dash-bento-card hidden tap-target" onclick="if(window.app) window.app.openSilentCustomersReport()" style="padding: 13px 16px; margin-bottom: 20px; border-radius: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer;">
+                    <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
+                        <span class="dash-stage-badge" style="background: rgba(245, 127, 23, 0.12); color: #f57f17; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="font-size: 19px;">person_alert</span>
+                        </span>
+                        <div style="min-width: 0;">
+                            <strong style="display: block; font-size: 14px; color: var(--md-on-surface); line-height: 1.2;">Silent Customer Radar</strong>
+                            <small id="home-silent-customer-sub" style="display: block; font-size: 12px; color: var(--md-text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Checking customer cycles...</small>
+                        </div>
+                    </div>
+                    <span style="font-size: 11px; font-weight: 700; color: #f57f17; text-transform: uppercase; letter-spacing: 0.5px; flex-shrink: 0;">View ▸</span>
+                </div>
             </div>
 
             <!-- ================= ENTERPRISE REPORTS COMMAND CENTER ================= -->
@@ -497,6 +509,11 @@
                             <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">Profit Leakage Audit</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Items sold below cost</small></div>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
+                        <div class="m3-card tap-target report-btn" data-action="silentcustomers">
+                            <div class="icon-circle" style="background: rgba(245, 127, 23, 0.12); color: #f57f17; width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">person_alert</span></div>
+                            <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">Silent Customer Radar</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Regular buyers overdue for reorder</small></div>
+                            <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
+                        </div>
                     </div>
 
                     <!-- 4. PURCHASE REPORTS -->
@@ -560,6 +577,11 @@
                             <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">Party Ledger (Khata)</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Running balance statement</small></div>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
+                        <div class="m3-card tap-target report-btn" data-action="ratecard">
+                            <div class="icon-circle" style="background: rgba(245, 127, 23, 0.12); color: #f57f17; width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">sell</span></div>
+                            <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">Party Rate Card</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Last sold &amp; bought prices by party or item</small></div>
+                            <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
+                        </div>
                     </div>
 
                     <!-- 7. FINAL ACCOUNTS -->
@@ -574,6 +596,11 @@
                         <div class="m3-card tap-target report-btn" data-action="advreport" data-tab="bs">
                             <div class="icon-circle" style="background: rgba(106, 27, 154, 0.1); color: #6a1b9a; width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">balance</span></div>
                             <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">Balance Sheet</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Assets vs Liabilities statement</small></div>
+                            <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
+                        </div>
+                        <div class="m3-card tap-target report-btn" data-action="workingcapital">
+                            <div class="icon-circle" style="background: rgba(20, 108, 46, 0.1); color: #146c2e; width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">donut_large</span></div>
+                            <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">Working Capital Snapshot</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Where your business money is locked</small></div>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
                         <div class="m3-card tap-target report-btn" data-action="fyclose">
@@ -646,8 +673,9 @@
                         <div class="search-bar ws-trans-search-bar">
                             <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                             <input type="text" id="search-sales" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
+                            <span id="clear-search-sales" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-sales'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('sales');">close</span>
                             <div id="sum-sales" class="ws-trans-sum-badge">&#8377;0.00</div>
-                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-sales-filter')">tune</span>
+                            <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-sales-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-sales" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
                         </div>
                         <input type="hidden" id="sort-sales" value="doc-desc">
                         <div id="sales-history-container"></div>
@@ -657,8 +685,9 @@
                         <div class="search-bar ws-trans-search-bar">
                             <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                             <input type="text" id="search-purchases" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
+                            <span id="clear-search-purchases" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-purchases'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('purchases');">close</span>
                             <div id="sum-purchases" class="ws-trans-sum-badge">&#8377;0.00</div>
-                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-purchases-filter')">tune</span>
+                            <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-purchases-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-purchases" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
                         </div>
                         <input type="hidden" id="sort-purchases" value="doc-desc">
                         <div id="purchase-history-container"></div>
@@ -668,19 +697,23 @@
                         <div class="search-bar ws-trans-search-bar">
                             <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                             <input type="text" id="search-cashbook" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
+                            <span id="clear-search-cashbook" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-cashbook'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('cashbook');">close</span>
                             <div style="width: 1px; height: 20px; background: var(--md-outline-variant); margin: 0 4px;"></div>
-                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-cashbook-filter')">tune</span>
+                            <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-cashbook-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-cashbook" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
                         </div>
                         <input type="hidden" id="sort-cashbook" value="date-desc">
-                        <!-- Live Cashbook Metrics -->
-                        <div id="cashbook-metrics-card" class="ws-cashbook-metrics-container">
-                            <div class="ws-cashbook-metric-box" style="background: rgba(20, 108, 46, 0.08); border-color: rgba(20, 108, 46, 0.2);">
-                                <div class="ws-cashbook-metric-label" style="color: var(--md-success);">Total Money In</div>
-                                <div id="cashbook-total-in" class="ws-cashbook-metric-value" style="color: var(--md-success);">₹0.00</div>
+                        <div id="cashbook-metrics-card" class="ded-kpi-strip" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: 1px solid var(--md-outline-variant);">
+                            <div style="padding: 12px 10px; border-right: 1px solid var(--md-outline-variant); min-width: 0;">
+                                <div style="font-size: 10px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Money In</div>
+                                <div id="cashbook-total-in" style="font-size: 14px; font-weight: 800; color: var(--md-success); margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">&#8377;0.00</div>
                             </div>
-                            <div class="ws-cashbook-metric-box" style="background: rgba(186, 26, 26, 0.08); border-color: rgba(186, 26, 26, 0.2);">
-                                <div class="ws-cashbook-metric-label" style="color: var(--md-error);">Total Money Out</div>
-                                <div id="cashbook-total-out" class="ws-cashbook-metric-value" style="color: var(--md-error);">₹0.00</div>
+                            <div style="padding: 12px 10px; border-right: 1px solid var(--md-outline-variant); min-width: 0;">
+                                <div style="font-size: 10px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Money Out</div>
+                                <div id="cashbook-total-out" style="font-size: 14px; font-weight: 800; color: var(--md-error); margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">&#8377;0.00</div>
+                            </div>
+                            <div style="padding: 12px 10px; min-width: 0;">
+                                <div style="font-size: 10px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Net Flow</div>
+                                <div id="cashbook-total-net" style="font-size: 14px; font-weight: 800; color: var(--md-on-surface); margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">&#8377;0.00</div>
                             </div>
                         </div>
                         <div id="cashbook-container"></div>
@@ -699,31 +732,37 @@
                         <div class="m3-card tap-target master-action-btn" data-action="master" data-type="products" data-title="Inventory Master">
                             <div class="icon-circle" style="background: var(--md-primary-container); color: var(--md-primary); width: 48px; height: 48px;"><span class="material-symbols-outlined">inventory_2</span></div>
                             <div style="flex: 1;"><strong class="large-text">Products / Inventory</strong><br><small style="color: var(--md-text-muted);">Manage your items and stock</small></div>
+                            <span id="ws-count-products" style="font-size: 11.5px; font-weight: 700; color: var(--md-text-muted); padding: 2px 8px; border-radius: 999px; background: var(--md-surface-variant); font-variant-numeric: tabular-nums;">0</span>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
                         <div class="m3-card tap-target master-action-btn" data-action="master" data-type="customers" data-title="Customer Master">
                             <div class="icon-circle" style="background: var(--md-primary-container); color: var(--md-primary); width: 48px; height: 48px;"><span class="material-symbols-outlined">groups</span></div>
                             <div style="flex: 1;"><strong class="large-text">Customers / Receivables</strong><br><small style="color: var(--md-text-muted);">Manage buyers and dues</small></div>
+                            <span id="ws-count-customers" style="font-size: 11.5px; font-weight: 700; color: var(--md-text-muted); padding: 2px 8px; border-radius: 999px; background: var(--md-surface-variant); font-variant-numeric: tabular-nums;">0</span>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
                         <div class="m3-card tap-target master-action-btn" data-action="master" data-type="suppliers" data-title="Supplier Master">
                             <div class="icon-circle" style="background: var(--md-primary-container); color: var(--md-primary); width: 48px; height: 48px;"><span class="material-symbols-outlined">local_shipping</span></div>
                             <div style="flex: 1;"><strong class="large-text">Suppliers / Payables</strong><br><small style="color: var(--md-text-muted);">Manage vendors and bills</small></div>
+                            <span id="ws-count-suppliers" style="font-size: 11.5px; font-weight: 700; color: var(--md-text-muted); padding: 2px 8px; border-radius: 999px; background: var(--md-surface-variant); font-variant-numeric: tabular-nums;">0</span>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
                         <div class="m3-card tap-target master-action-btn" data-action="master" data-type="contacts" data-title="Address Book">
                             <div class="icon-circle" style="background: var(--md-surface-variant); color: var(--md-on-surface-variant); width: 48px; height: 48px;"><span class="material-symbols-outlined">contact_phone</span></div>
                             <div style="flex: 1;"><strong class="large-text">Address Book</strong><br><small style="color: var(--md-text-muted);">All saved contacts</small></div>
+                            <span id="ws-count-contacts" style="font-size: 11.5px; font-weight: 700; color: var(--md-text-muted); padding: 2px 8px; border-radius: 999px; background: var(--md-surface-variant); font-variant-numeric: tabular-nums;">0</span>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
                         <div class="m3-card tap-target master-action-btn" data-action="master" data-type="adjustments" data-title="Stock Audit Log">
                             <div class="icon-circle" style="background: var(--md-surface-variant); color: var(--md-on-surface-variant); width: 48px; height: 48px;"><span class="material-symbols-outlined">build</span></div>
                             <div style="flex: 1;"><strong class="large-text">Stock Adjustments</strong><br><small style="color: var(--md-text-muted);">Audit logs and corrections</small></div>
+                            <span id="ws-count-adjustments" style="font-size: 11.5px; font-weight: 700; color: var(--md-text-muted); padding: 2px 8px; border-radius: 999px; background: var(--md-surface-variant); font-variant-numeric: tabular-nums;">0</span>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
                         <div class="m3-card tap-target master-action-btn" data-action="activity" data-target="activity-expense-ledger">
                             <div class="icon-circle" style="background: var(--md-surface-variant); color: var(--md-on-surface-variant); width: 48px; height: 48px;"><span class="material-symbols-outlined">receipt_long</span></div>
                             <div style="flex: 1;"><strong class="large-text">Expense Ledger</strong><br><small style="color: var(--md-text-muted);">Track your business costs</small></div>
+                            <span id="ws-count-expenses" style="font-size: 11.5px; font-weight: 700; color: var(--md-text-muted); padding: 2px 8px; border-radius: 999px; background: var(--md-surface-variant); font-variant-numeric: tabular-nums;">0</span>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
                     </div>
@@ -732,7 +771,7 @@
                     <div class="fintech-hub-container">
                         <div>
                             <strong class="fintech-hub-title">Bank & Cash</strong>
-                            <small class="fintech-hub-subtitle">Manage accounts & transfers</small>
+                            <small class="fintech-hub-subtitle">Total Liquid: <strong id="ws-bank-total-badge" style="color: var(--md-success); font-variant-numeric: tabular-nums;">&#8377;0.00</strong></small>
                         </div>
                         
                         <!-- iOS-Style Unified Action Capsule -->
@@ -889,8 +928,8 @@ Cash Recovery & Aging</strong>
                 <strong class="report-section-title">
 Document Studio</strong>
                 <div class="m3-card tap-target setting-btn" data-action="docformats" style="display: flex; align-items: center; gap: 16px; margin-bottom: 24px; padding: 16px; cursor: pointer;">
-                        <div class="icon-circle" style="background: rgba(245, 127, 23, 0.1); color: #f57f17; width: 40px; height: 40px; flex-shrink: 0; box-shadow: none; display: flex; align-items: center; justify-content: center; border-radius: 50%;">
-                            <span class="material-symbols-outlined" style="font-size: 20px;">123</span>
+                        <div class="icon-circle" style="background: rgba(245, 127, 23, 0.1); color: #f57f17; width: 44px; height: 44px; flex-shrink: 0; box-shadow: none; display: flex; align-items: center; justify-content: center; border-radius: 50%;">
+                            <span class="material-symbols-outlined" style="font-size: 22px;">123</span>
                         </div>
                         <div style="flex: 1; min-width: 0;">
                             <strong style="font-size:15px; color: var(--md-on-surface); display: block;">Document Numbering</strong>
@@ -997,10 +1036,14 @@ App Experience</strong>
 Data & Security</strong>
                 <div class="report-section-list">
                     
-                    <div style="padding: 16px; background: rgba(0, 97, 164, 0.05); border: 1px solid rgba(0, 97, 164, 0.2); border-radius: 8px 8px 0 0; border-bottom: none;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                            <strong style="font-size: 15px; color: #0061a4; display: flex; align-items: center; gap: 8px;"><span class="material-symbols-outlined" style="font-size: 18px;">cloud</span> Google Drive Sync</strong>
-                            <span id="cloud-status-tab" style="display: inline-block; font-size: 11px; font-weight: 800; color: #0061a4; background: rgba(255,255,255,0.5); padding: 4px 8px; border-radius: 4px; line-height: 1.2;">Checking...</span>
+                    <div style="padding: 16px; background: var(--md-surface); border: 1px solid var(--md-outline-variant); border-radius: 8px 8px 0 0; border-bottom: none;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <strong style="font-size: 15px; color: var(--md-on-surface); display: flex; align-items: center; gap: 8px;"><span class="material-symbols-outlined" style="font-size: 19px; color: var(--md-primary);">cloud</span> Google Drive Sync</strong>
+                            <span id="cloud-status-tab" style="display: inline-block; font-size: 11px; font-weight: 800; color: var(--md-primary); background: rgba(0, 97, 164, 0.12); padding: 4px 8px; border-radius: 999px; line-height: 1.2;">Checking...</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 11.5px; color: var(--md-text-muted); font-variant-numeric: tabular-nums;">
+                            <span id="settings-backup-age" style="font-weight: 700;">Last Backup: Checking...</span>
+                            <span id="settings-db-summary" style="font-weight: 600; text-align: right;"></span>
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <button class="btn-primary-small tap-target setting-btn" data-action="backup" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; font-size: 13px;">
@@ -1030,6 +1073,7 @@ Data & Security</strong>
                             <strong style="font-size:15px; color: var(--md-on-surface);">Recycle Bin</strong>
                             <small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Restore deleted documents</small>
                         </div>
+                        <span id="settings-trash-count" class="hidden" style="font-size: 11.5px; font-weight: 800; color: var(--md-error); padding: 2px 8px; border-radius: 999px; background: rgba(186, 26, 26, 0.12); font-variant-numeric: tabular-nums;">0</span>
                         <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                     </div>
 
@@ -1062,7 +1106,7 @@ Data & Security</strong>
         </div>
         <div>
             <strong style="font-size: 15px; color: var(--md-on-surface); display: block;">App Security PIN</strong>
-            <small id="pin-status-subtext" style="display: block; color: var(--md-text-muted); margin-top: 2px;">Require 4-digit PIN on launch</small>
+                        <small id="pin-status-subtext" style="display: block; color: var(--md-text-muted); margin-top: 2px;">Privacy shield active (30s) • Tap Enable for PIN</small>
         </div>
     </div>
     <button type="button" id="toggle-pin-btn" class="tap-target" onclick="window.openPinSetupModal()" style="background: var(--md-primary); color: #ffffff; border: none; padding: 8px 18px; border-radius: 20px; font-weight: 700; font-size: 13px; cursor: pointer; transition: 0.2s;">Enable</button>
@@ -1157,12 +1201,12 @@ Data & Security</strong>
                     btn.innerText = 'Disable';
                     btn.style.background = 'rgba(186, 26, 26, 0.1)';
                     btn.style.color = 'var(--md-error)';
-                    sub.innerText = 'PIN protection is active';
+                    sub.innerText = 'PIN active • Auto-locks after 5 min';
                 } else {
                     btn.innerText = 'Enable';
                     btn.style.background = 'var(--md-primary)';
                     btn.style.color = '#ffffff';
-                    sub.innerText = 'Require 4-digit PIN on launch';
+                    sub.innerText = 'Privacy shield active (30s) • Tap Enable for PIN';
                 }
             }
 
@@ -1327,6 +1371,7 @@ Data & Security</strong>
                 clearAnyStuckBlur();
                 setTimeout(() => {
                     lockScreen.style.display = 'none';
+                    if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
                     if (window.UI && window.UI.safeResizeChart) window.UI.safeResizeChart();
                 }, 300);
             } else {
@@ -1348,6 +1393,7 @@ Data & Security</strong>
                 clearAnyStuckBlur();
                 setTimeout(() => {
                     lockScreen.style.display = 'none';
+                    if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
                     if (window.UI && window.UI.safeResizeChart) window.UI.safeResizeChart();
                 }, 300);
             } else {
@@ -1455,12 +1501,13 @@ Data & Security</strong>
                 <div class="search-bar" style="margin-bottom: 0; padding-right: 8px;">
                     <span class="material-symbols-outlined" style="color: var(--md-outline);">search</span>
                     <input type="text" id="search-master-view" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
+                    <span id="clear-search-masters" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-master-view'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('masters');">close</span>
                     
                     <div id="sum-masters" style="background: var(--md-surface-variant); color: var(--md-on-surface-variant); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; white-space: nowrap; margin-right: 4px; display: none;">&#8377;0.00</div>
                     
                     <div style="width: 1px; height: 20px; background: var(--md-outline-variant); margin: 0 4px;"></div>
                     
-                    <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.app) window.app.openMasterSort(); else UI.openBottomSheet('sheet-dynamic-master-sort')">tune</span>
+                    <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.app) window.app.openMasterSort(); else UI.openBottomSheet('sheet-dynamic-master-sort')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-masters" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
                     
                     <span id="master-more-options" class="material-symbols-outlined tap-target hidden" style="color: var(--md-on-surface-variant); padding: 6px; border-radius: 50%; margin-left: 2px;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-master-actions')">more_vert</span>
                     
@@ -1598,13 +1645,14 @@ Data & Security</strong>
                 <strong id="smart-search-title" style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Search</strong>
                 <div style="display: flex; align-items: center; gap: 16px;">
                     <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 28px; font-weight: bold;" onpointerdown="event.preventDefault(); event.stopPropagation(); if(window.UI) window.UI.createNewFromSearch();">add</span>
-                    <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-smart-search')">close</span>
+                    <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-smart-search')">close</span>
                 </div>
             </div>
             
             <div class="search-container" style="position: relative; margin-bottom: 12px; flex-shrink: 0;">
                 <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
-                <input type="text" id="smart-search-input" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.UI) window.UI.executeSmartSearch()" style="width: 100%; padding: 12px; border: none; font-size: 16px; background: transparent; outline: none;">
+                <input type="text" id="smart-search-input" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window.UI) window.UI.executeSmartSearch()" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 16px; background: transparent; outline: none; box-sizing: border-box;">
+                <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window.UI) window.UI.executeSmartSearch();">close</span>
             </div>
             
             <div id="smart-search-tabs" style="display: none; background: var(--md-surface-variant); padding: 4px; border-radius: 8px; margin-bottom: 12px; flex-shrink: 0; border: 1px solid var(--md-outline-variant);">
@@ -1672,7 +1720,7 @@ Data & Security</strong>
             <form id="form-sales">
 
                 <!-- ✨ ENTERPRISE UX: CRM-STYLE CUSTOMER CARD -->
-                <div class="m3-card tap-target" style="margin-bottom: 12px; background: var(--md-surface); border: 1px solid var(--md-primary); border-left: 4px solid var(--md-primary); box-shadow: 0 4px 12px rgba(0, 97, 164, 0.06); display: flex; align-items: center; gap: 16px; padding: 14px 16px;" onclick="if(window.UI) UI.openSmartSearch('customer', 'sales')">
+                <div class="m3-card tap-target" style="margin-bottom: 12px; background: var(--md-surface); border: 1px solid var(--md-outline-variant); box-shadow: none; display: flex; align-items: center; gap: 16px; padding: 14px 16px;" onclick="if(window.UI) UI.openSmartSearch('customer', 'sales')">
                     <div class="icon-circle" style="background: rgba(0, 97, 164, 0.1); width: 44px; height: 44px; color: var(--md-primary); flex-shrink: 0; box-shadow: none;">
                         <span class="material-symbols-outlined" style="font-size: 22px;">person</span>
                     </div>
@@ -1867,10 +1915,13 @@ Data & Security</strong>
                             </label>
                             <textarea id="sales-internal-notes" rows="2" style="width: 100%; padding: 12px; border: 1px solid var(--md-outline-variant); border-radius: 8px; background: var(--md-surface-variant); color: var(--md-on-surface); outline: none; font-family: inherit; resize: none;"></textarea>
                             
-                            <label class="tap-target" style="display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--md-primary); cursor: pointer; padding: 12px; background: rgba(0, 97, 164, 0.05); border-radius: 8px; border: 1px solid rgba(0, 97, 164, 0.1); margin-top: 4px;">
-                                <input type="checkbox" id="sales-print-notes" style="width: 18px; height: 18px; cursor: pointer; accent-color: var(--md-primary);">
-                                Print these notes on the final PDF
-                            </label>
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--md-surface); border-radius: 8px; border: 1px solid var(--md-outline-variant); margin-top: 4px;">
+                                <span style="font-size: 13px; font-weight: 600; color: var(--md-on-surface);">Print these notes on the final PDF</span>
+                                <label class="ios-toggle-wrapper tap-target" style="flex-shrink: 0;">
+                                    <input type="checkbox" id="sales-print-notes">
+                                    <span class="ios-slider"></span>
+                                </label>
+                            </div>
                         </div>
                     </div>
                 </details>
@@ -1905,7 +1956,7 @@ Data & Security</strong>
             <form id="form-purchase">
 
                 <!-- ✨ ENTERPRISE UX: CRM-STYLE SUPPLIER CARD -->
-                <div class="m3-card tap-target" style="margin-bottom: 12px; background: var(--md-surface); border: 1px solid #d84315; border-left: 4px solid #d84315; box-shadow: 0 4px 12px rgba(216, 67, 21, 0.06); display: flex; align-items: center; gap: 16px; padding: 14px 16px;" onclick="if(window.UI) UI.openSmartSearch('supplier', 'purchase')">
+                <div class="m3-card tap-target" style="margin-bottom: 12px; background: var(--md-surface); border: 1px solid var(--md-outline-variant); box-shadow: none; display: flex; align-items: center; gap: 16px; padding: 14px 16px;" onclick="if(window.UI) UI.openSmartSearch('supplier', 'purchase')">
                     <div class="icon-circle" style="background: rgba(216, 67, 21, 0.1); width: 44px; height: 44px; color: #d84315; flex-shrink: 0; box-shadow: none;">
                         <span class="material-symbols-outlined" style="font-size: 22px;">local_shipping</span>
                     </div>
@@ -2081,10 +2132,13 @@ Data & Security</strong>
                             </label>
                             <textarea id="purchase-internal-notes" rows="2" style="width: 100%; padding: 12px; border: 1px solid var(--md-outline-variant); border-radius: 8px; background: var(--md-surface-variant); color: var(--md-on-surface); outline: none; font-family: inherit; resize: none;"></textarea>
                             
-                            <label class="tap-target" style="display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: #d84315; cursor: pointer; padding: 12px; background: rgba(216, 67, 21, 0.05); border-radius: 8px; border: 1px solid rgba(216, 67, 21, 0.1); margin-top: 4px;">
-                                <input type="checkbox" id="purchase-print-notes" style="width: 18px; height: 18px; cursor: pointer; accent-color: #d84315;">
-                                Print these notes on the final PDF
-                            </label>
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--md-surface); border-radius: 8px; border: 1px solid var(--md-outline-variant); margin-top: 4px;">
+                                <span style="font-size: 13px; font-weight: 600; color: var(--md-on-surface);">Print these notes on the final PDF</span>
+                                <label class="ios-toggle-wrapper tap-target" style="flex-shrink: 0;">
+                                    <input type="checkbox" id="purchase-print-notes">
+                                    <span class="ios-slider"></span>
+                                </label>
+                            </div>
                         </div>
                     </div>
                 </details>
@@ -2217,7 +2271,7 @@ Data & Security</strong>
         <div class="activity-content" style="padding: 0; background: var(--md-surface-variant);">
             <form id="form-product">
 
-                <div id="product-valuation-card" class="hidden" style="margin: 0 16px 16px 16px; background: rgba(0, 97, 164, 0.1);  border-left: 4px solid #0061a4; border-radius: 8px; padding: 12px; display: flex; justify-content: space-between; align-items: center;">
+                <div id="product-valuation-card" class="hidden" style="margin: 0 16px 16px 16px; background: var(--md-surface); border: 1px solid var(--md-outline-variant); border-radius: 8px; padding: 12px; display: flex; justify-content: space-between; align-items: center;">
                     <div>
                         <div style="color: #0061a4; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; font-size: 11px;">Current Valuation</div>
                         <div id="product-total-stock-display" style="font-size: 13px; color: var(--md-on-surface); margin-top: 4px;">0.00 Units in Stock</div>
@@ -2542,12 +2596,13 @@ Data & Security</strong>
                 <div class="search-bar" style="margin-bottom: 0; padding-right: 8px;">
                     <span class="material-symbols-outlined" style="color: var(--md-outline);">search</span>
                     <input type="text" id="search-expenses" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
+                    <span id="clear-search-expenses" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-expenses'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('expenses');">close</span>
                     <div id="sum-expenses" style="background: rgba(186, 26, 26, 0.12); color: var(--md-error); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; white-space: nowrap; margin-right: 4px;">&#8377;0.00</div>
                     
                     <div style="width: 1px; height: 20px; background: var(--md-outline-variant); margin: 0 4px;"></div>
                     
                     <!-- 🚀 SOLLO FIX: Unified Sort & Filter Icon -->
-                    <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-expenses-filter')">tune</span>
+                    <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-expenses-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-expenses" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
 
                     <span class="material-symbols-outlined tap-target" style="background: var(--md-primary); color: var(--md-on-primary); padding: 6px; border-radius: 50%; margin-left: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);" onclick="if(window.app) window.app.openForm('expense')">add</span>
                 </div>
@@ -2727,10 +2782,11 @@ Data & Security</strong>
             <div class="search-bar" style="margin-bottom: 0; padding-right: 8px;">
                 <span class="material-symbols-outlined" style="color: var(--md-outline);">search</span>
                 <input type="text" id="search-timeline" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
+                <span id="clear-search-timeline" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-timeline'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('timeline');">close</span>
                 
                 <div style="width: 1px; height: 20px; background: var(--md-outline-variant); margin: 0 4px;"></div>
                 
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="UI.openBottomSheet('sheet-timeline-filter')">tune</span>
+                <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="UI.openBottomSheet('sheet-timeline-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-timeline" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
             </div>
 
             <!-- Edge-to-Edge Full Width Totals Strip -->
@@ -2981,12 +3037,12 @@ Data & Security</strong>
                 <div id="btn-delete-contra" class="icon-circle tap-target hidden" style="width: 34px; height: 34px; background: rgba(186, 26, 26, 0.1); color: var(--md-error); display: none; align-items: center; justify-content: center;">
                     <span class="material-symbols-outlined" style="font-size: 19px;">delete</span>
                 </div>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-contra-transfer')">close</span>
+                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-contra-transfer')">close</span>
             </div>
         </div>
         <div style="padding: 24px; flex: 1; overflow-y: auto; overflow-x: hidden;">
             <form id="form-contra-transfer" onsubmit="event.preventDefault(); if(window.app) window.app.saveContraTransfer();">
-                <div class="m3-card" style="margin-bottom: 16px; padding: 16px; display: flex; flex-direction: column; gap: 16px; border-left: 4px solid var(--md-primary); box-shadow: none;">
+                <div class="m3-card" style="margin-bottom: 16px; padding: 16px; display: flex; flex-direction: column; gap: 16px; border: 1px solid var(--md-outline-variant); box-shadow: none;">
                     <div style="display: flex; gap: 12px; align-items: center;">
                         <span class="material-symbols-outlined" style="color: var(--md-error);">arrow_upward</span>
                         <div style="flex: 1;">
@@ -3028,12 +3084,12 @@ Data & Security</strong>
         
         <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-                <strong style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Document Formats</strong>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-document-formats')">close</span>
+                <strong style="font-size: 16px; font-weight: 600; color: var(--md-on-surface); flex: 1;">Document Formats</strong>
+                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-document-formats')">close</span>
             </div>
         </div>
 
-        <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface-variant); position: relative; padding: 16px;">
+        <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
             
             <!-- 1. Sales Invoice -->
             <div class="doc-format-card" style="border-left: 4px solid var(--md-primary); border-radius: 12px; box-shadow: none;">
@@ -3162,16 +3218,36 @@ Data & Security</strong>
                 <span class="tap-target" onclick="window.clearExpensesDates()" style="font-size: 11px; color: var(--md-error); font-weight: 800; cursor: pointer; padding: 2px 6px; background: rgba(186,26,26,0.1); border-radius: 4px;">Clear Dates</span>
             </div>
             <div class="erp-segmented-track">
-                <div class="erp-segment-btn active" data-group="expenses-quick-date" data-val="month" onclick="window.setQuickExpensesDate('month', this)">This Month</div>
+                <div class="erp-segment-btn" data-group="expenses-quick-date" data-val="today" onclick="window.setQuickExpensesDate('today', this)">Today</div>
+                <div class="erp-segment-btn" data-group="expenses-quick-date" data-val="month" onclick="window.setQuickExpensesDate('month', this)">This Month</div>
                 <div class="erp-segment-btn" data-group="expenses-quick-date" data-val="last_month" onclick="window.setQuickExpensesDate('last_month', this)">Last Month</div>
-                <div class="erp-segment-btn" data-group="expenses-quick-date" data-val="fy" onclick="window.setQuickExpensesDate('fy', this)">Fiscal Year</div>
-                <div class="erp-segment-btn" data-group="expenses-quick-date" data-val="all" onclick="window.setQuickExpensesDate('all', this)">All Time</div>
+                <div class="erp-segment-btn active" data-group="expenses-quick-date" data-val="fy" onclick="window.setQuickExpensesDate('fy', this)">FY</div>
+                <div class="erp-segment-btn" data-group="expenses-quick-date" data-val="all" onclick="window.setQuickExpensesDate('all', this)">All</div>
             </div>
             <div style="display: flex; gap: 16px; margin-bottom: 24px;">
                 <div style="flex: 1;"><label class="erp-section-label">Start Date</label><input type="date" id="expenses-start-date" class="erp-date-input" onchange="window.clearExpensesQuickBtn()"></div>
                 <div style="flex: 1;"><label class="erp-section-label">End Date</label><input type="date" id="expenses-end-date" class="erp-date-input" onchange="window.clearExpensesQuickBtn()"></div>
             </div>
 
+            <!-- CATEGORY TRIGGER -->
+            <div style="margin-bottom: 24px;">
+                <label class="erp-section-label">Expense Category</label>
+                <input type="hidden" id="temp-expenses-cat" value="All">
+                <button type="button" class="dropdown-btn" onclick="document.getElementById('popup-expenses-cat').style.display='flex'">
+                    <span id="display-expenses-cat">All Categories</span>
+                    <span class="material-symbols-outlined" style="color: var(--md-text-muted);">arrow_drop_down</span>
+                </button>
+            </div>
+            <!-- PAYMENT MODE TRIGGER -->
+            <div style="margin-bottom: 24px;">
+                <label class="erp-section-label">Payment Mode</label>
+                <input type="hidden" id="expenses-mode-filter" value="All">
+                <input type="hidden" id="temp-expenses-mode" value="All">
+                <button type="button" class="dropdown-btn" onclick="document.getElementById('popup-expenses-mode').style.display='flex'">
+                    <span id="display-expenses-mode">All Modes</span>
+                    <span class="material-symbols-outlined" style="color: var(--md-text-muted);">arrow_drop_down</span>
+                </button>
+            </div>
             <!-- SORT TRIGGER -->
             <div style="margin-bottom: 24px;">
                 <label class="erp-section-label">Sort Order</label>
@@ -3196,6 +3272,28 @@ Data & Security</strong>
         <!-- ============================================== -->
         <!-- 🚀 THE SEPARATE POPUP SCREEN: SORT MENU        -->
         <!-- ============================================== -->
+        <div id="popup-expenses-cat" class="sub-modal-overlay" onclick="this.style.display='none'">
+            <div class="sub-modal-card" onclick="event.stopPropagation()">
+                <div style="padding: 20px 24px; font-size: 18px; font-weight: 600; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant);">Expense Category</div>
+                <div id="dynamic-expenses-cat-list" style="flex: 1; overflow-y: auto; padding: 8px 0;"></div>
+                <div style="padding: 8px 16px 16px; text-align: right; border-top: 1px solid var(--md-outline-variant);">
+                    <button type="button" class="dialog-text-btn" onclick="document.getElementById('popup-expenses-cat').style.display='none'">CANCEL</button>
+                </div>
+            </div>
+        </div>
+        <div id="popup-expenses-mode" class="sub-modal-overlay" onclick="this.style.display='none'">
+            <div class="sub-modal-card" onclick="event.stopPropagation()">
+                <div style="padding: 20px 24px; font-size: 18px; font-weight: 600; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant);">Payment Mode</div>
+                <div style="flex: 1; overflow-y: auto; padding: 8px 0;">
+                    <div class="sub-radio-row selected" data-val="All" onclick="window.pickSubOption('expenses-mode', 'All', 'All Modes', 'popup-expenses-mode', this)"><span class="sub-radio-text">All Modes</span><div class="sub-radio-circle"></div></div>
+                    <div class="sub-radio-row" data-val="Cash" onclick="window.pickSubOption('expenses-mode', 'Cash', 'Cash Only', 'popup-expenses-mode', this)"><span class="sub-radio-text">Cash Only</span><div class="sub-radio-circle"></div></div>
+                    <div class="sub-radio-row" data-val="Bank" onclick="window.pickSubOption('expenses-mode', 'Bank', 'Bank / Online Only', 'popup-expenses-mode', this)"><span class="sub-radio-text">Bank / Online Only</span><div class="sub-radio-circle"></div></div>
+                </div>
+                <div style="padding: 8px 16px 16px; text-align: right; border-top: 1px solid var(--md-outline-variant);">
+                    <button type="button" class="dialog-text-btn" onclick="document.getElementById('popup-expenses-mode').style.display='none'">CANCEL</button>
+                </div>
+            </div>
+        </div>
         <div id="popup-expenses-sort" class="sub-modal-overlay" onclick="this.style.display='none'">
             <div class="sub-modal-card" onclick="event.stopPropagation()">
                 <div style="padding: 20px 24px; font-size: 18px; font-weight: 600; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant);">Sort Order</div>
@@ -3252,19 +3350,34 @@ Data & Security</strong>
                 const sortOpt = document.querySelector('#popup-expenses-sort .sub-radio-row[data-val="date-desc"]');
                 if (sortOpt) sortOpt.click();
                 
-                const dateOpt = document.querySelector('[data-group="expenses-quick-date"][data-val="month"]');
+                const dateOpt = document.querySelector('[data-group="expenses-quick-date"][data-val="fy"]');
                 if (dateOpt) dateOpt.click();
 
-                // Clear the category filter from the global UI state as well
+                // Clear the category & mode filters
+                const tCat = document.getElementById('temp-expenses-cat');
+                if (tCat) tCat.value = 'All';
+                const dCat = document.getElementById('display-expenses-cat');
+                if (dCat) dCat.innerText = 'All Categories';
+                const mOpt = document.querySelector('#popup-expenses-mode .sub-radio-row[data-val="All"]');
+                if (mOpt) mOpt.click();
+                const mReal = document.getElementById('expenses-mode-filter');
+                if (mReal) mReal.value = 'All';
                 if (window.UI && window.UI.state && window.UI.state.activeFilters) {
                     window.UI.state.activeFilters['expenses'] = 'All';
                 }
             };
 
-            window.applyExpensesFilters = function() { 
+            window.applyExpensesFilters = function() {
                 const sortEl = document.getElementById('sort-expenses');
                 const tempSortEl = document.getElementById('temp-expenses-sort');
-                if (sortEl && tempSortEl) sortEl.value = tempSortEl.value; 
+                if (sortEl && tempSortEl) sortEl.value = tempSortEl.value;
+                const tempCatEl = document.getElementById('temp-expenses-cat');
+                if (window.UI && window.UI.state && window.UI.state.activeFilters && tempCatEl) {
+                    window.UI.state.activeFilters['expenses'] = tempCatEl.value || 'All';
+                }
+                const modeEl = document.getElementById('expenses-mode-filter');
+                const tempModeEl = document.getElementById('temp-expenses-mode');
+                if (modeEl && tempModeEl) modeEl.value = tempModeEl.value || 'All';
                 
                 if (window.UI) { 
                     window.UI.applyFilters('expenses'); 
@@ -3277,6 +3390,38 @@ Data & Security</strong>
                 if (this.classList.contains('open')) { 
                     const popupSort = document.getElementById('popup-expenses-sort');
                     if (popupSort) popupSort.style.display = 'none';
+                    const popupCat = document.getElementById('popup-expenses-cat');
+                    if (popupCat) popupCat.style.display = 'none';
+                    const popupMode = document.getElementById('popup-expenses-mode');
+                    if (popupMode) popupMode.style.display = 'none';
+                    const catListEl = document.getElementById('dynamic-expenses-cat-list');
+                    if (catListEl && window.UI && window.UI.state) {
+                        const activeCat = (window.UI.state.activeFilters && window.UI.state.activeFilters['expenses']) || 'All';
+                        const cats = Array.from(new Set((window.UI.state.rawData.expenses || []).map(e => e.category).filter(Boolean))).sort();
+                        let html = `<div class="sub-radio-row ${activeCat === 'All' ? 'selected' : ''}" data-val="All" onclick="window.pickSubOption('expenses-cat', 'All', 'All Categories', 'popup-expenses-cat', this)"><span class="sub-radio-text">All Categories</span><div class="sub-radio-circle"></div></div>`;
+                        cats.forEach(c => {
+                            const safeC = String(c).replace(/'/g, "\\'");
+                            html += `<div class="sub-radio-row ${activeCat === c ? 'selected' : ''}" data-val="${safeC}" onclick="window.pickSubOption('expenses-cat', '${safeC}', '${safeC}', 'popup-expenses-cat', this)"><span class="sub-radio-text">${c}</span><div class="sub-radio-circle"></div></div>`;
+                        });
+                        catListEl.innerHTML = html;
+                        const tCat = document.getElementById('temp-expenses-cat');
+                        const dCat = document.getElementById('display-expenses-cat');
+                        if (tCat) tCat.value = activeCat;
+                        if (dCat) dCat.innerText = activeCat === 'All' ? 'All Categories' : activeCat;
+                    }
+                    const modeEl = document.getElementById('expenses-mode-filter');
+                    const tModeEl = document.getElementById('temp-expenses-mode');
+                    const dModeEl = document.getElementById('display-expenses-mode');
+                    if (modeEl && tModeEl && dModeEl) {
+                        const targetMode = modeEl.value || 'All';
+                        const mOpt = document.querySelector('#popup-expenses-mode .sub-radio-row[data-val="' + targetMode + '"]');
+                        if (mOpt) {
+                            document.querySelectorAll('#popup-expenses-mode .sub-radio-row').forEach(el => el.classList.remove('selected'));
+                            mOpt.classList.add('selected');
+                            tModeEl.value = targetMode;
+                            dModeEl.innerText = mOpt.querySelector('.sub-radio-text').innerText;
+                        }
+                    }
 
                     const sortEl = document.getElementById('sort-expenses');
                     const tempSortEl = document.getElementById('temp-expenses-sort');
@@ -3305,7 +3450,7 @@ Data & Security</strong>
                 <div id="btn-delete-adjustment" class="icon-circle tap-target hidden" style="width: 34px; height: 34px; background: rgba(186, 26, 26, 0.1); color: var(--md-error); display: none; align-items: center; justify-content: center;">
                     <span class="material-symbols-outlined" style="font-size: 19px;">delete</span>
                 </div>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-stock-adjustment')">close</span>
+                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-stock-adjustment')">close</span>
             </div>
         </div>
         <div style="padding: 24px; flex: 1; overflow-y: auto; overflow-x: hidden;">
@@ -3361,7 +3506,7 @@ Data & Security</strong>
         <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 12px 16px 16px 16px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                 <strong id="simple-master-title" style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Manage Options</strong>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-simple-master')">close</span>
+                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-simple-master')">close</span>
             </div>
             
             <div style="display: flex; gap: 12px; align-items: center; flex-shrink: 0;">
@@ -3386,11 +3531,12 @@ Data & Security</strong>
         <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                 <strong id="bs-breakdown-title" style="font-size: 16px; font-weight: 700; color: var(--md-on-surface);">Details</strong>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-breakdown')">close</span>
+                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-breakdown')">close</span>
             </div>
             <div class="search-container" style="position: relative; margin-bottom: 10px;">
                 <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
-                <input type="text" id="bs-breakdown-search" placeholder="Search party or item..." autocomplete="off" oninput="if(window._filterBsBreakdown) window._filterBsBreakdown(this.value)" style="width: 100%; padding: 12px; border: none; font-size: 15px; background: transparent; outline: none;">
+                <input type="text" id="bs-breakdown-search" placeholder="Search party or item..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsBreakdown) window._filterBsBreakdown(this.value)" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 15px; background: transparent; outline: none; box-sizing: border-box;">
+                <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window._filterBsBreakdown) window._filterBsBreakdown('');">close</span>
             </div>
         </div>
         <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface);">
@@ -3543,10 +3689,11 @@ Data & Security</strong>
                 <span class="tap-target" onclick="window.clearCashbookDates()" style="font-size: 11px; color: var(--md-error); font-weight: 800; cursor: pointer; padding: 2px 6px; background: rgba(186,26,26,0.1); border-radius: 4px;">Clear Dates</span>
             </div>
             <div class="erp-segmented-track">
-                <div class="erp-segment-btn active" data-group="cashbook-quick-date" onclick="window.setQuickCashbookDate('month', this)">This Month</div>
+                <div class="erp-segment-btn" data-group="cashbook-quick-date" onclick="window.setQuickCashbookDate('today', this)">Today</div>
+                <div class="erp-segment-btn" data-group="cashbook-quick-date" onclick="window.setQuickCashbookDate('month', this)">This Month</div>
                 <div class="erp-segment-btn" data-group="cashbook-quick-date" onclick="window.setQuickCashbookDate('last_month', this)">Last Month</div>
-                <div class="erp-segment-btn" data-group="cashbook-quick-date" onclick="window.setQuickCashbookDate('fy', this)">Fiscal Year</div>
-                <div class="erp-segment-btn" data-group="cashbook-quick-date" onclick="window.setQuickCashbookDate('all', this)">All Time</div>
+                <div class="erp-segment-btn active" data-group="cashbook-quick-date" onclick="window.setQuickCashbookDate('fy', this)">FY</div>
+                <div class="erp-segment-btn" data-group="cashbook-quick-date" onclick="window.setQuickCashbookDate('all', this)">All</div>
             </div>
             <div style="display: flex; gap: 16px; margin-bottom: 24px;">
                 <div style="flex: 1;"><label class="erp-section-label">Start Date</label><input type="date" id="cashbook-start-date" class="erp-date-input" onchange="window.clearCashbookQuickBtn()"></div>
@@ -3564,7 +3711,15 @@ Data & Security</strong>
                 </button>
             </div>
 
-            <!-- SORT TRIGGER -->
+            <div style="margin-bottom: 24px;">
+                <label class="erp-section-label">Payment Mode</label>
+                <input type="hidden" id="cashbook-mode-filter" value="All">
+                <div class="erp-segmented-track">
+                    <div class="erp-segment-btn active" data-group="cashbook-mode-type" onclick="window.setWsSegFilter('cashbook-mode-filter', 'cashbook-mode-type', 'All', this)">All</div>
+                    <div class="erp-segment-btn" data-group="cashbook-mode-type" onclick="window.setWsSegFilter('cashbook-mode-filter', 'cashbook-mode-type', 'Cash', this)">Cash</div>
+                    <div class="erp-segment-btn" data-group="cashbook-mode-type" onclick="window.setWsSegFilter('cashbook-mode-filter', 'cashbook-mode-type', 'Bank', this)">Bank / UPI</div>
+                </div>
+            </div>
             <div style="margin-bottom: 24px;">
                 <label class="erp-section-label">Sort Order</label>
                 <input type="hidden" id="temp-cashbook-sort" value="date-desc">
@@ -3657,10 +3812,19 @@ Data & Security</strong>
             window.clearCashbookQuickBtn = function() { document.querySelectorAll('[data-group="cashbook-quick-date"]').forEach(el => el.classList.remove('active')); }
             
             // Sync Engine for Cashbook
-            window.resetCashbookFilters = function() { 
+            window.setWsSegFilter = function(inputId, groupName, val, btn) {
+                const inp = document.getElementById(inputId);
+                if (inp) inp.value = val;
+                document.querySelectorAll(`[data-group="${groupName}"]`).forEach(b => b.classList.remove('active'));
+                if (btn) btn.classList.add('active');
+            };
+            window.resetCashbookFilters = function() {
                 document.querySelector('#popup-cashbook-status .sub-radio-row[onclick*="\'All\'"]').click();
                 document.querySelector('#popup-cashbook-sort .sub-radio-row[onclick*="\'date-desc\'"]').click();
-                document.querySelector('[data-group="cashbook-quick-date"][onclick*="month"]').click();
+                const cbFy = document.querySelector('[data-group="cashbook-quick-date"][onclick*="\'fy\'"]');
+                if (cbFy) cbFy.click();
+                const cbAllMode = document.querySelector('[data-group="cashbook-mode-type"]');
+                if (cbAllMode) cbAllMode.click();
             };
 
             window.applyCashbookFilters = function() { 
@@ -3707,9 +3871,8 @@ Data & Security</strong>
 
     <!-- 🚀 ENTERPRISE UPGRADE: EXACT MATCH NATIVE POPUP DIALOGS -->
     <div id="sheet-sales-filter" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
-        <!-- Header -->
         <div style="padding: 24px 24px 16px 24px; border-bottom: 1px solid var(--md-outline-variant); flex-shrink: 0;">
-            <span style="font-size: 18px; font-weight: 800; color: var(--md-on-surface);">Filter Ledgers By</span>
+            <span style="font-size: 18px; font-weight: 800; color: var(--md-on-surface);">Filter Sales By</span>
         </div>
 
         <div style="padding: 0 24px 24px 24px; flex: 1; overflow-y: auto; overflow-x: hidden;">
@@ -3720,10 +3883,11 @@ Data & Security</strong>
                 <span class="tap-target" onclick="window.clearSalesDates()" style="font-size: 11px; color: var(--md-error); font-weight: 800; cursor: pointer; padding: 2px 6px; background: rgba(186,26,26,0.1); border-radius: 4px;">Clear Dates</span>
             </div>
             <div class="erp-segmented-track">
-                <div class="erp-segment-btn active" data-group="sales-quick-date" onclick="window.setQuickSalesDate('month', this)">This Month</div>
+                <div class="erp-segment-btn" data-group="sales-quick-date" onclick="window.setQuickSalesDate('today', this)">Today</div>
+                <div class="erp-segment-btn" data-group="sales-quick-date" onclick="window.setQuickSalesDate('month', this)">This Month</div>
                 <div class="erp-segment-btn" data-group="sales-quick-date" onclick="window.setQuickSalesDate('last_month', this)">Last Month</div>
-                <div class="erp-segment-btn" data-group="sales-quick-date" onclick="window.setQuickSalesDate('fy', this)">Fiscal Year</div>
-                <div class="erp-segment-btn" data-group="sales-quick-date" onclick="window.setQuickSalesDate('all', this)">All Time</div>
+                <div class="erp-segment-btn active" data-group="sales-quick-date" onclick="window.setQuickSalesDate('fy', this)">FY</div>
+                <div class="erp-segment-btn" data-group="sales-quick-date" onclick="window.setQuickSalesDate('all', this)">All</div>
             </div>
             <div style="display: flex; gap: 16px; margin-bottom: 24px;">
                 <div style="flex: 1;"><label class="erp-section-label">Start Date</label><input type="date" id="sales-start-date" class="erp-date-input" onchange="window.clearSalesQuickBtn()"></div>
@@ -3742,10 +3906,18 @@ Data & Security</strong>
                 </button>
             </div>
 
-            <!-- SORT TRIGGER -->
+            <div style="margin-bottom: 24px;">
+                <label class="erp-section-label">Tax Type</label>
+                <input type="hidden" id="sales-tax-filter" value="All">
+                <div class="erp-segmented-track">
+                    <div class="erp-segment-btn active" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'All', this)">All</div>
+                    <div class="erp-segment-btn" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'GST', this)">GST</div>
+                    <div class="erp-segment-btn" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'Non-GST', this)">Non-GST</div>
+                </div>
+            </div>
             <div style="margin-bottom: 24px;">
                 <label class="erp-section-label">Sort Order</label>
-                <input type="hidden" id="temp-sales-sort" value="date-desc">
+                <input type="hidden" id="temp-sales-sort" value="doc-desc">
                 
                 <!-- Native Button Opens the Separate Popup -->
                 <button type="button" class="dropdown-btn" onclick="document.getElementById('popup-sales-sort').style.display='flex'">
@@ -3790,14 +3962,6 @@ Data & Security</strong>
                     </div>
                     <div class="sub-radio-row" onclick="window.pickSubOption('sales-filter', 'Open', 'Open / Not Shipped', 'popup-sales-status', this)">
                         <span class="sub-radio-text">Open / Not Shipped</span>
-                        <div class="sub-radio-circle"></div>
-                    </div>
-                    <div class="sub-radio-row" onclick="window.pickSubOption('sales-filter', 'GST', 'B2B (GST)', 'popup-sales-status', this)">
-                        <span class="sub-radio-text">B2B (GST)</span>
-                        <div class="sub-radio-circle"></div>
-                    </div>
-                    <div class="sub-radio-row" onclick="window.pickSubOption('sales-filter', 'Non-GST', 'Bill of Supply (Non-GST)', 'popup-sales-status', this)">
-                        <span class="sub-radio-text">Bill of Supply (Non-GST)</span>
                         <div class="sub-radio-circle"></div>
                     </div>
                     <div class="sub-radio-row" onclick="window.pickSubOption('sales-filter', 'Completed', 'Completed / Paid', 'popup-sales-status', this)">
@@ -3885,10 +4049,14 @@ Data & Security</strong>
             window.clearSalesQuickBtn = function() { document.querySelectorAll('[data-group="sales-quick-date"]').forEach(el => el.classList.remove('active')); }
             
             // Sync Engine
-            window.resetSalesFilters = function() { 
+            window.resetSalesFilters = function() {
                 document.querySelector('#popup-sales-status .sub-radio-row[onclick*="\'All\'"]').click();
-                document.querySelector('#popup-sales-sort .sub-radio-row[onclick*="\'date-desc\'"]').click();
-                document.querySelector('[data-group="sales-quick-date"][onclick*="month"]').click();
+                const sSort = document.querySelector('#popup-sales-sort .sub-radio-row[onclick*="\'doc-desc\'"]') || document.querySelector('#popup-sales-sort .sub-radio-row[onclick*="\'date-desc\'"]');
+                if (sSort) sSort.click();
+                const sFy = document.querySelector('[data-group="sales-quick-date"][onclick*="\'fy\'"]');
+                if (sFy) sFy.click();
+                const sAllTax = document.querySelector('[data-group="sales-tax-type"]');
+                if (sAllTax) sAllTax.click();
             };
 
             window.applySalesFilters = function() { 
@@ -3949,10 +4117,11 @@ Data & Security</strong>
                 <span class="tap-target" onclick="window.clearPurchaseDates()" style="font-size: 11px; color: var(--md-error); font-weight: 800; cursor: pointer; padding: 2px 6px; background: rgba(186,26,26,0.1); border-radius: 4px;">Clear Dates</span>
             </div>
             <div class="erp-segmented-track">
-                <div class="erp-segment-btn active" data-group="purchase-quick-date" onclick="window.setQuickPurchaseDate('month', this)">This Month</div>
+                <div class="erp-segment-btn" data-group="purchase-quick-date" onclick="window.setQuickPurchaseDate('today', this)">Today</div>
+                <div class="erp-segment-btn" data-group="purchase-quick-date" onclick="window.setQuickPurchaseDate('month', this)">This Month</div>
                 <div class="erp-segment-btn" data-group="purchase-quick-date" onclick="window.setQuickPurchaseDate('last_month', this)">Last Month</div>
-                <div class="erp-segment-btn" data-group="purchase-quick-date" onclick="window.setQuickPurchaseDate('fy', this)">Fiscal Year</div>
-                <div class="erp-segment-btn" data-group="purchase-quick-date" onclick="window.setQuickPurchaseDate('all', this)">All Time</div>
+                <div class="erp-segment-btn active" data-group="purchase-quick-date" onclick="window.setQuickPurchaseDate('fy', this)">FY</div>
+                <div class="erp-segment-btn" data-group="purchase-quick-date" onclick="window.setQuickPurchaseDate('all', this)">All</div>
             </div>
             <div style="display: flex; gap: 16px; margin-bottom: 24px;">
                 <div style="flex: 1;"><label class="erp-section-label">Start Date</label><input type="date" id="purchases-start-date" class="erp-date-input" onchange="window.clearPurchaseQuickBtn()"></div>
@@ -3970,10 +4139,18 @@ Data & Security</strong>
                 </button>
             </div>
 
-            <!-- SORT TRIGGER -->
+            <div style="margin-bottom: 24px;">
+                <label class="erp-section-label">Tax Type</label>
+                <input type="hidden" id="purchases-tax-filter" value="All">
+                <div class="erp-segmented-track">
+                    <div class="erp-segment-btn active" data-group="purchases-tax-type" onclick="window.setWsSegFilter('purchases-tax-filter', 'purchases-tax-type', 'All', this)">All</div>
+                    <div class="erp-segment-btn" data-group="purchases-tax-type" onclick="window.setWsSegFilter('purchases-tax-filter', 'purchases-tax-type', 'GST', this)">GST</div>
+                    <div class="erp-segment-btn" data-group="purchases-tax-type" onclick="window.setWsSegFilter('purchases-tax-filter', 'purchases-tax-type', 'Non-GST', this)">Non-GST</div>
+                </div>
+            </div>
             <div style="margin-bottom: 24px;">
                 <label class="erp-section-label">Sort Order</label>
-                <input type="hidden" id="temp-purchases-sort" value="date-desc">
+                <input type="hidden" id="temp-purchases-sort" value="doc-desc">
                 
                 <button type="button" class="dropdown-btn" onclick="document.getElementById('popup-purchases-sort').style.display='flex'">
                     <span id="display-purchases-sort">Bill No (Z - A)</span>
@@ -4011,16 +4188,12 @@ Data & Security</strong>
                         <span class="sub-radio-text">Can Settle with Advance</span>
                         <div class="sub-radio-circle"></div>
                     </div>
+                    <div class="sub-radio-row" onclick="window.pickSubOption('purchases-filter', 'Overdue', 'Overdue (>15 Days)', 'popup-purchases-status', this)">
+                        <span class="sub-radio-text">Overdue (>15 Days)</span>
+                        <div class="sub-radio-circle"></div>
+                    </div>
                     <div class="sub-radio-row" onclick="window.pickSubOption('purchases-filter', 'Open', 'Open / Not Received', 'popup-purchases-status', this)">
                         <span class="sub-radio-text">Open / Not Received</span>
-                        <div class="sub-radio-circle"></div>
-                    </div>
-                    <div class="sub-radio-row" onclick="window.pickSubOption('purchases-filter', 'GST', 'B2B (GST)', 'popup-purchases-status', this)">
-                        <span class="sub-radio-text">B2B (GST)</span>
-                        <div class="sub-radio-circle"></div>
-                    </div>
-                    <div class="sub-radio-row" onclick="window.pickSubOption('purchases-filter', 'Non-GST', 'Bill of Supply (Non-GST)', 'popup-purchases-status', this)">
-                        <span class="sub-radio-text">Bill of Supply (Non-GST)</span>
                         <div class="sub-radio-circle"></div>
                     </div>
                     <div class="sub-radio-row" onclick="window.pickSubOption('purchases-filter', 'Completed', 'Completed / Paid', 'popup-purchases-status', this)">
@@ -4091,10 +4264,14 @@ Data & Security</strong>
             window.clearPurchaseQuickBtn = function() { document.querySelectorAll('[data-group="purchase-quick-date"]').forEach(el => el.classList.remove('active')); }
             
             // Sync Engine for Purchases
-            window.resetPurchaseFilters = function() { 
+            window.resetPurchaseFilters = function() {
                 document.querySelector('#popup-purchases-status .sub-radio-row[onclick*="\'All\'"]').click();
-                document.querySelector('#popup-purchases-sort .sub-radio-row[onclick*="\'date-desc\'"]').click();
-                document.querySelector('[data-group="purchase-quick-date"][onclick*="month"]').click();
+                const pSort = document.querySelector('#popup-purchases-sort .sub-radio-row[onclick*="\'doc-desc\'"]') || document.querySelector('#popup-purchases-sort .sub-radio-row[onclick*="\'date-desc\'"]');
+                if (pSort) pSort.click();
+                const pFy = document.querySelector('[data-group="purchase-quick-date"][onclick*="\'fy\'"]');
+                if (pFy) pFy.click();
+                const pAllTax = document.querySelector('[data-group="purchases-tax-type"]');
+                if (pAllTax) pAllTax.click();
             };
 
             window.applyPurchaseFilters = function() { 
@@ -4434,12 +4611,13 @@ Data & Security</strong>
         <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 12px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                 <strong style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Add Products</strong>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-products')">close</span>
+                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-products')">close</span>
             </div>
             
             <div class="search-container" style="position: relative; margin-bottom: 12px; flex-shrink: 0;">
                 <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
-                <input type="text" id="search-products" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="width: 100%; padding: 12px; border: none; font-size: 16px; background: transparent; outline: none;">
+                <input type="text" id="search-products" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 16px; background: transparent; outline: none; box-sizing: border-box;">
+                <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));}this.classList.add('hidden');">close</span>
             </div>
         </div>
 
@@ -4463,10 +4641,10 @@ Data & Security</strong>
             <strong style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Link to Document(s)</strong>
             <div style="display: flex; align-items: center; gap: 16px;">
                 <span class="tap-target" style="color: var(--md-primary, #0061a4); font-weight: 800; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-linked-docs')">DONE</span>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline, #94a3b8); font-size: 24px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-linked-docs')">close</span>
+                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-linked-docs')">close</span>
             </div>
         </div>
-        <input type="text" id="search-linked-docs" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.filterLinkedDocs(this.value)" style="width: 100%; border: 1px solid var(--md-outline-variant, #e2e8f0); background: transparent; padding: 12px; border-radius: 8px; font-size: 16px; color: var(--md-on-surface, #1e293b); outline: none; margin-bottom: 12px; box-sizing: border-box;">
+        <input type="search" id="search-linked-docs" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.filterLinkedDocs(this.value)" style="width: 100%; border: 1px solid var(--md-outline-variant, #e2e8f0); background: transparent; padding: 12px; border-radius: 8px; font-size: 16px; color: var(--md-on-surface, #1e293b); outline: none; margin-bottom: 12px; box-sizing: border-box;">
 
         <!-- 🚀 ENTERPRISE UX: SMART TAB SWITCHER -->
         <div style="display: flex; background: var(--md-surface-variant); padding: 4px; border-radius: 8px; margin-bottom: 12px;">
@@ -4528,13 +4706,14 @@ Data & Security</strong>
             <input type="hidden" id="expense-report-from">
             <input type="hidden" id="expense-report-to">
 
-            <div class="m3-card" style="background: rgba(186, 26, 26, 0.05); border: 1px solid rgba(186, 26, 26, 0.3); padding: 16px; text-align: center; margin-bottom: 16px;">
-                <span style="color: var(--md-error); font-weight: bold;">Total Expenses (Selected Dates)</span>
-                <div id="expense-report-total" style="font-size: 24px; font-weight: 900; color: var(--md-error); margin-top: 4px;">&#8377;0.00</div>
+            <div class="ded-kpi-strip">
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Total Expenses (Selected Period)</div>
+                    <div id="expense-report-total" class="ded-kpi-val" style="color: var(--md-error);">&#8377;0.00</div>
+                </div>
             </div>
-
-            <h3 style="margin-top:0; color: var(--md-primary); font-size: 14px; text-transform: uppercase;">Category Breakdown</h3>
-            <div id="expense-report-list" style="display: flex; flex-direction: column; gap: 8px; padding-bottom: 40px;"></div>
+            <div class="ded-section-title">Category Breakdown</div>
+            <div id="expense-report-list" class="ded-ledger-host"></div>
         </div>
     </div>
 
@@ -4549,14 +4728,14 @@ Data & Security</strong>
                 <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                 <input type="search" id="search-reorder-report" enterkeyhint="search" placeholder="Search item to reorder..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('reorder-report-list', this.value)">
             </div>
-            <div class="m3-card" style="background: rgba(245, 127, 23, 0.05); border: 1px solid rgba(245, 127, 23, 0.3); padding: 16px; text-align: center; margin-top: 12px; margin-bottom: 16px;">
-                <span style="color: #f57f17; font-weight: bold;">Estimated Restock Cost</span>
-                <div id="reorder-report-total" style="font-size: 24px; font-weight: 900; color: #f57f17; margin-top: 4px;">&#8377;0.00</div>
-                <small style="color: #f57f17;">Cost to bring all items back to minimum stock</small>
+            <div class="ded-kpi-strip">
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Estimated Restock Cost (To Reach Min Stock)</div>
+                    <div id="reorder-report-total" class="ded-kpi-val" style="color: #f57f17;">&#8377;0.00</div>
+                </div>
             </div>
-
-            <h3 style="margin-top:0; color: var(--md-primary); font-size: 14px; text-transform: uppercase;">Items to Order</h3>
-            <div id="reorder-report-list" style="display: flex; flex-direction: column; gap: 8px; padding-bottom: 40px;"></div>
+            <div class="ded-section-title">Items to Order</div>
+            <div id="reorder-report-list" class="ded-ledger-host"></div>
         </div>
     </div>
 
@@ -4571,14 +4750,14 @@ Data & Security</strong>
                 <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                 <input type="search" id="search-dead-stock" enterkeyhint="search" placeholder="Search unsold item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('dead-stock-list', this.value)">
             </div>
-            <div class="m3-card" style="background: rgba(186, 26, 26, 0.05); border: 1px solid rgba(186, 26, 26, 0.3); padding: 16px; text-align: center; margin-top: 12px; margin-bottom: 16px;">
-                <span style="color: var(--md-error); font-weight: bold;">Total Trapped Capital (90+ Days)</span>
-                <div id="dead-stock-total" style="font-size: 24px; font-weight: 900; color: var(--md-error); margin-top: 4px;">&#8377;0.00</div>
-                <small style="color: var(--md-text-muted);">Money locked in unsold inventory</small>
+            <div class="ded-kpi-strip">
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Total Trapped Capital (Unsold 90+ Days)</div>
+                    <div id="dead-stock-total" class="ded-kpi-val" style="color: var(--md-error);">&#8377;0.00</div>
+                </div>
             </div>
-
-            <h3 style="margin-top:0; color: var(--md-primary); font-size: 14px; text-transform: uppercase;">Unsold Items</h3>
-            <div id="dead-stock-list" style="display: flex; flex-direction: column; gap: 8px; padding-bottom: 40px;"></div>
+            <div class="ded-section-title">Unsold Items</div>
+            <div id="dead-stock-list" class="ded-ledger-host"></div>
             
         </div>
     </div>
@@ -4594,15 +4773,140 @@ Data & Security</strong>
                 <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                 <input type="search" id="search-profit-leakage" enterkeyhint="search" placeholder="Search item, customer or bill..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('profit-leakage-list', this.value)">
             </div>
-            <div class="m3-card" style="background: rgba(186, 26, 26, 0.05); border: 1px solid rgba(186, 26, 26, 0.3); padding: 16px; text-align: center; margin-top: 12px; margin-bottom: 16px;">
-                <span style="color: var(--md-error); font-weight: bold;">Total Lost Revenue</span>
-                <div id="profit-leakage-total" style="font-size: 24px; font-weight: 900; color: var(--md-error); margin-top: 4px;">&#8377;0.00</div>
-                <small style="color: var(--md-text-muted);">Money lost by selling items below cost</small>
+            <div class="ded-kpi-strip">
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Total Lost Revenue (Sold Below Cost)</div>
+                    <div id="profit-leakage-total" class="ded-kpi-val" style="color: var(--md-error);">&#8377;0.00</div>
+                </div>
             </div>
-
-            <h3 style="margin-top:0; color: var(--md-primary); font-size: 14px; text-transform: uppercase;">Loss-Making Sales</h3>
-            <div id="profit-leakage-list" style="display: flex; flex-direction: column; gap: 8px; padding-bottom: 40px;"></div>
-            
+            <div class="ded-section-title">Loss-Making Sales</div>
+            <div id="profit-leakage-list" class="ded-ledger-host"></div>
+        </div>
+    </div>
+    <div id="activity-rate-card-report" class="activity-screen hidden">
+        <div class="activity-header" style="justify-content: center; position: relative;">
+            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Party Rate Card</span>
+            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportRateCardPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+        </div>
+        <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
+            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline); margin-right: 4px;" onclick="if(window.UI) UI.openSmartSearch('party', 'rate-card-party')">search</span>
+                <div id="rc-party-display" class="tap-target ded-party-search-trigger" onclick="if(window.UI) UI.openSmartSearch('party', 'rate-card-party')">Select Party...</div>
+                <input type="hidden" id="rc-party-id">
+                <div id="rc-party-type-badge" class="ws-trans-sum-badge" style="display: none;">Customer</div>
+            </div>
+            <div id="rc-kpi-strip" class="ded-kpi-strip" style="display: none;">
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Products</div>
+                    <div id="rc-kpi-count" class="ded-kpi-val">0</div>
+                </div>
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Bills</div>
+                    <div id="rc-kpi-bills" class="ded-kpi-val">0</div>
+                </div>
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Total Value</div>
+                    <div id="rc-kpi-value" class="ded-kpi-val" style="color: var(--md-primary); font-size: 14px;">&#8377;0.00</div>
+                </div>
+            </div>
+            <div id="rc-product-search-wrap" style="display: none; align-items: center; gap: 8px; height: 40px; padding: 0 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--md-outline-variant); background: var(--md-surface); box-sizing: border-box;">
+                <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 18px; flex-shrink: 0;">filter_list</span>
+                <input type="search" id="search-rc-products" enterkeyhint="search" placeholder="Filter products in this rate card..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.filterRateCardProducts(this.value)" style="flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 13.5px; color: var(--md-on-surface); padding: 0; margin: 0;">
+            </div>
+            <div class="ded-section-title">Product Rate Summary (Tap Row for Full History)</div>
+            <div id="rate-card-report-list" class="ded-ledger-host">
+                <div class="ded-empty-msg">Select a customer or supplier above to view their Rate Card.</div>
+            </div>
+        </div>
+    </div>
+    <div id="activity-rate-card-history" class="activity-screen hidden">
+        <div class="activity-header" style="justify-content: center; position: relative;">
+            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+            <span id="rc-hist-title" style="font-size: 17px; font-weight: 700; letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 66%; text-align: center;">Rate History</span>
+            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportRateCardHistoryPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+        </div>
+        <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
+            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                <input type="search" id="search-rc-history" enterkeyhint="search" placeholder="Search bill no, date, or rate..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.renderRateCardHistory()">
+                <div id="rc-hist-changes-btn" class="ws-trans-sum-badge tap-target" onclick="if(window.app) window.app.toggleRateCardChangesOnly()" style="cursor: pointer;">Changes Only</div>
+            </div>
+            <div id="rc-hist-subtitle" style="font-size: 12px; font-weight: 700; color: var(--md-primary); margin: 10px 0 6px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+            <div class="ded-kpi-strip">
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Bills</div>
+                    <div id="rc-hist-kpi-bills" class="ded-kpi-val">0</div>
+                </div>
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Total Qty</div>
+                    <div id="rc-hist-kpi-qty" class="ded-kpi-val" style="font-size: 14px;">0</div>
+                </div>
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Rate Range</div>
+                    <div id="rc-hist-kpi-range" class="ded-kpi-val" style="color: var(--md-primary); font-size: 13.5px;">&#8377;0.00</div>
+                </div>
+            </div>
+            <div class="ded-section-title">Bill-Wise Rate Timeline (Tap Row to Open Bill)</div>
+            <div id="rc-history-list" class="ded-ledger-host"></div>
+        </div>
+    </div>
+    <div id="activity-silent-customers-report" class="activity-screen hidden">
+        <div class="activity-header" style="justify-content: center; position: relative;">
+            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Silent Customer Radar</span>
+            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportSilentCustomersPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+        </div>
+        <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
+            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                <input type="search" id="search-silent-customers" enterkeyhint="search" placeholder="Search customer or missed item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.renderSilentCustomersReport()">
+            </div>
+            <div class="ded-kpi-strip">
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Customers At Risk</div>
+                    <div id="silent-kpi-count" class="ded-kpi-val" style="color: #f57f17;">0</div>
+                </div>
+                <div class="ded-kpi-cell">
+                    <div class="ded-kpi-label">Est. Monthly Value at Risk</div>
+                    <div id="silent-kpi-risk" class="ded-kpi-val" style="color: var(--md-error); font-size: 15px;">&#8377;0.00</div>
+                </div>
+            </div>
+            <div id="silent-radar-tabs" class="erp-segmented-track" style="margin: 10px 0 4px 0;">
+                <div class="erp-segment-btn active" data-mode="all" onclick="if(window.app) window.app.setSilentRadarMode('all', this)">All</div>
+                <div class="erp-segment-btn" data-mode="silent" onclick="if(window.app) window.app.setSilentRadarMode('silent', this)">Silent</div>
+                <div class="erp-segment-btn" data-mode="item_drop" onclick="if(window.app) window.app.setSilentRadarMode('item_drop', this)">Missed Item</div>
+                <div class="erp-segment-btn" data-mode="vol_drop" onclick="if(window.app) window.app.setSilentRadarMode('vol_drop', this)">Vol Drop</div>
+            </div>
+            <div class="ded-section-title">Item & Reorder Radar (Tap Row for Ledger)</div>
+            <div id="silent-customers-list" class="ded-ledger-host" style="margin: 0 -16px; border-top: 1px solid var(--md-outline-variant);"></div>
+        </div>
+    </div>
+    <div id="activity-working-capital-report" class="activity-screen hidden">
+        <div class="activity-header" style="justify-content: center; position: relative;">
+            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Working Capital</span>
+            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportWorkingCapitalPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+        </div>
+        <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 24px 16px; overflow-y: auto;">
+            <div style="margin: 0 -16px; background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant);">
+                <div style="padding: 14px 16px 12px 16px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px;">
+                    <span style="font-size: 11px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Net Working Capital</span>
+                    <strong id="wc-kpi-net" style="font-size: 20px; font-weight: 900; color: var(--md-success); font-variant-numeric: tabular-nums;">&#8377;0.00</strong>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--md-outline-variant);">
+                    <div style="padding: 10px 16px; border-right: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 10.5px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Current Ratio</span>
+                        <strong id="wc-kpi-ratio" style="font-size: 14px; font-weight: 800; color: var(--md-primary); font-variant-numeric: tabular-nums;">--</strong>
+                    </div>
+                    <div style="padding: 10px 16px; display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 10.5px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Quick Ratio</span>
+                        <strong id="wc-kpi-quick" style="font-size: 14px; font-weight: 800; color: var(--md-primary); font-variant-numeric: tabular-nums;">--</strong>
+                    </div>
+                </div>
+            </div>
+            <div id="wc-allocation-bar" style="margin: 0 -16px; padding: 14px 16px; background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant);"></div>
+            <div id="wc-breakdown-list" class="ded-ledger-host" style="margin: 0 -16px;"></div>
         </div>
     </div>
 
@@ -4820,7 +5124,7 @@ Data & Security</strong>
     <div id="sheet-adv-report-filter" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
         <div style="padding: 20px 24px 14px 24px; border-bottom: 1px solid var(--md-outline-variant); flex-shrink: 0; display: flex; justify-content: space-between; align-items: center;">
             <span id="adv-filter-title" style="font-size: 17px; font-weight: 800; color: var(--md-on-surface);">Filter Period</span>
-            <span class="material-symbols-outlined tap-target" style="color: var(--md-text-muted); cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-adv-report-filter')">close</span>
+            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-adv-report-filter')">close</span>
         </div>
         <div style="padding: 18px 24px 24px 24px; flex: 1; overflow-y: auto;">
             <div id="adv-filter-daybook-wrap">
@@ -4835,10 +5139,11 @@ Data & Security</strong>
             <div id="adv-filter-range-wrap" class="hidden">
                 <span class="erp-section-label">Timeframe</span>
                 <div class="erp-segmented-track" style="margin-bottom: 16px;">
+                    <div class="erp-segment-btn tap-target" onclick="window.setAdvQuickDate('today')">Today</div>
                     <div class="erp-segment-btn tap-target" onclick="window.setAdvQuickDate('month')">This Month</div>
                     <div class="erp-segment-btn tap-target" onclick="window.setAdvQuickDate('last_month')">Last Month</div>
-                    <div class="erp-segment-btn tap-target" onclick="window.setAdvQuickDate('fy')">Fiscal Year</div>
-                    <div class="erp-segment-btn tap-target" onclick="window.setAdvQuickDate('all')">All Time</div>
+                    <div class="erp-segment-btn tap-target" onclick="window.setAdvQuickDate('fy')">FY</div>
+                    <div class="erp-segment-btn tap-target" onclick="window.setAdvQuickDate('all')">All</div>
                 </div>
                 <div id="adv-filter-pnl-dates" style="display: flex; gap: 14px;">
                     <div style="flex: 1;"><label class="erp-section-label">From Date</label><input type="date" id="report-pnl-start" class="erp-date-input"></div>
@@ -4849,7 +5154,11 @@ Data & Security</strong>
                     <div style="flex: 1;"><label class="erp-section-label">To Date</label><input type="date" id="report-bs-end" class="erp-date-input"></div>
                 </div>
             </div>
-            <button type="button" class="btn-primary tap-target" onclick="if(window.applyAdvReportFilter) window.applyAdvReportFilter(true)" style="width: 100%; height: 44px; margin-top: 20px; border-radius: 10px; font-weight: 700;">Apply Filter</button>
+        </div>
+        <div style="padding: 12px 24px 16px 24px; display: flex; justify-content: flex-end; gap: 8px; flex-shrink: 0; border-top: 1px solid var(--md-outline-variant); background: var(--md-surface); border-radius: 0 0 12px 12px;">
+            <button type="button" class="dialog-text-btn tap-target" style="margin-right: auto; color: var(--md-error);" onclick="if(window.setAdvQuickDate) window.setAdvQuickDate('fy'); if(window.applyAdvReportFilter) window.applyAdvReportFilter(true);">RESET</button>
+            <button type="button" class="dialog-text-btn tap-target" onclick="if(window.UI) UI.closeBottomSheet('sheet-adv-report-filter')">CLOSE</button>
+            <button type="button" class="dialog-text-btn tap-target" onclick="if(window.applyAdvReportFilter) window.applyAdvReportFilter(true)">DONE</button>
         </div>
     </div>
 
@@ -4868,10 +5177,11 @@ Data & Security</strong>
                 <span class="tap-target" onclick="window.clearTimelineDates()" style="font-size: 11px; color: var(--md-error); font-weight: 800; cursor: pointer; padding: 2px 6px; background: rgba(186,26,26,0.1); border-radius: 4px;">Clear Dates</span>
             </div>
             <div class="erp-segmented-track">
-                <div class="erp-segment-btn active" data-group="timeline-quick-date" data-val="month" onclick="window.setQuickTimelineDate('month', this)">This Month</div>
+                <div class="erp-segment-btn" data-group="timeline-quick-date" data-val="today" onclick="window.setQuickTimelineDate('today', this)">Today</div>
+                <div class="erp-segment-btn" data-group="timeline-quick-date" data-val="month" onclick="window.setQuickTimelineDate('month', this)">This Month</div>
                 <div class="erp-segment-btn" data-group="timeline-quick-date" data-val="last_month" onclick="window.setQuickTimelineDate('last_month', this)">Last Month</div>
-                <div class="erp-segment-btn" data-group="timeline-quick-date" data-val="fy" onclick="window.setQuickTimelineDate('fy', this)">Fiscal Year</div>
-                <div class="erp-segment-btn" data-group="timeline-quick-date" data-val="all" onclick="window.setQuickTimelineDate('all', this)">All Time</div>
+                <div class="erp-segment-btn active" data-group="timeline-quick-date" data-val="fy" onclick="window.setQuickTimelineDate('fy', this)">FY</div>
+                <div class="erp-segment-btn" data-group="timeline-quick-date" data-val="all" onclick="window.setQuickTimelineDate('all', this)">All</div>
             </div>
             <div style="display: flex; gap: 16px; margin-bottom: 24px;">
                 <div style="flex: 1;"><label class="erp-section-label">Start Date</label><input type="date" id="timeline-start-date" class="erp-date-input" onchange="window.clearTimelineQuickBtn()"></div>
@@ -4885,6 +5195,14 @@ Data & Security</strong>
                 
                 <button type="button" class="dropdown-btn" onclick="document.getElementById('popup-timeline-type').style.display='flex'">
                     <span id="display-timeline-filter">All Transactions</span>
+                    <span class="material-symbols-outlined" style="color: var(--md-text-muted);">arrow_drop_down</span>
+                </button>
+            </div>
+            <div style="margin-bottom: 24px;">
+                <label class="erp-section-label">Sort Order</label>
+                <input type="hidden" id="temp-timeline-sort" value="date-desc">
+                <button type="button" class="dropdown-btn" onclick="document.getElementById('popup-timeline-sort').style.display='flex'">
+                    <span id="display-timeline-sort">Newest First</span>
                     <span class="material-symbols-outlined" style="color: var(--md-text-muted);">arrow_drop_down</span>
                 </button>
             </div>
@@ -4930,6 +5248,20 @@ Data & Security</strong>
                 </div>
             </div>
         </div>
+        <div id="popup-timeline-sort" class="sub-modal-overlay" onclick="this.style.display='none'">
+            <div class="sub-modal-card" onclick="event.stopPropagation()">
+                <div style="padding: 20px 24px; font-size: 18px; font-weight: 600; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant);">Sort Order</div>
+                <div style="flex: 1; overflow-y: auto; padding: 8px 0;">
+                    <div class="sub-radio-row selected" data-val="date-desc" onclick="window.pickSubOption('timeline-sort', 'date-desc', 'Newest First', 'popup-timeline-sort', this)"><span class="sub-radio-text">Newest First</span><div class="sub-radio-circle"></div></div>
+                    <div class="sub-radio-row" data-val="date-asc" onclick="window.pickSubOption('timeline-sort', 'date-asc', 'Oldest First', 'popup-timeline-sort', this)"><span class="sub-radio-text">Oldest First</span><div class="sub-radio-circle"></div></div>
+                    <div class="sub-radio-row" data-val="amt-desc" onclick="window.pickSubOption('timeline-sort', 'amt-desc', 'Highest Amount', 'popup-timeline-sort', this)"><span class="sub-radio-text">Highest Amount</span><div class="sub-radio-circle"></div></div>
+                    <div class="sub-radio-row" data-val="amt-asc" onclick="window.pickSubOption('timeline-sort', 'amt-asc', 'Lowest Amount', 'popup-timeline-sort', this)"><span class="sub-radio-text">Lowest Amount</span><div class="sub-radio-circle"></div></div>
+                </div>
+                <div style="padding: 8px 16px 16px; text-align: right; border-top: 1px solid var(--md-outline-variant);">
+                    <button type="button" class="dialog-text-btn" onclick="document.getElementById('popup-timeline-sort').style.display='none'">CANCEL</button>
+                </div>
+            </div>
+        </div>
 
         <!-- 🚨 FIXED, ERROR-FREE JAVASCRIPT ENGINE -->
         <script>
@@ -4957,20 +5289,26 @@ Data & Security</strong>
                 const typeOpt = document.querySelector('#popup-timeline-type .sub-radio-row[data-val="All"]');
                 if (typeOpt) typeOpt.click();
                 
-                const dateOpt = document.querySelector('[data-group="timeline-quick-date"][data-val="all"]');
+                const dateOpt = document.querySelector('[data-group="timeline-quick-date"][data-val="fy"]');
                 if (dateOpt) dateOpt.click();
 
-                if (window.UI && window.UI.state && window.UI.state.activeFilters) {
-                    window.UI.state.activeFilters['timeline'] = 'All';
+                const sortOpt = document.querySelector('#popup-timeline-sort .sub-radio-row[data-val="date-desc"]');
+                if (sortOpt) sortOpt.click();
+                if (window.UI && window.UI.state) {
+                    if (window.UI.state.activeFilters) window.UI.state.activeFilters['timeline'] = 'All';
+                    if (window.UI.state.activeSorts) window.UI.state.activeSorts['timeline'] = 'date-desc';
                 }
             };
 
-            window.applyTimelineFilters = function() { 
-                if (window.UI) { 
+            window.applyTimelineFilters = function() {
+                if (window.UI) {
                     window.UI.state.activeFilters['timeline'] = document.getElementById('temp-timeline-filter').value;
-                    window.UI.applyFilters('timeline'); 
-                    window.UI.closeBottomSheet('sheet-timeline-filter'); 
-                } 
+                    if (!window.UI.state.activeSorts) window.UI.state.activeSorts = {};
+                    const tSortEl = document.getElementById('temp-timeline-sort');
+                    window.UI.state.activeSorts['timeline'] = tSortEl ? tSortEl.value : 'date-desc';
+                    window.UI.applyFilters('timeline');
+                    window.UI.closeBottomSheet('sheet-timeline-filter');
+                }
             };
 
             document.getElementById('sheet-timeline-filter').addEventListener('transitionend', function(e) { 
@@ -4978,6 +5316,18 @@ Data & Security</strong>
                 if (this.classList.contains('open')) { 
                     const popupType = document.getElementById('popup-timeline-type');
                     if (popupType) popupType.style.display = 'none';
+                    const popupSort = document.getElementById('popup-timeline-sort');
+                    if (popupSort) popupSort.style.display = 'none';
+                    const activeTlSort = (window.UI && window.UI.state && window.UI.state.activeSorts && window.UI.state.activeSorts['timeline']) || 'date-desc';
+                    const sortOpt = document.querySelector('#popup-timeline-sort .sub-radio-row[data-val="' + activeTlSort + '"]');
+                    if (sortOpt) {
+                        document.querySelectorAll('#popup-timeline-sort .sub-radio-row').forEach(el => el.classList.remove('selected'));
+                        sortOpt.classList.add('selected');
+                        const tSortEl = document.getElementById('temp-timeline-sort');
+                        const dSortEl = document.getElementById('display-timeline-sort');
+                        if (tSortEl) tSortEl.value = activeTlSort;
+                        if (dSortEl) dSortEl.innerText = sortOpt.querySelector('.sub-radio-text').innerText;
+                    }
 
                     // Sync Type visually
                     if (window.UI && window.UI.state && window.UI.state.activeFilters) { 
@@ -5003,7 +5353,11 @@ Data & Security</strong>
             const y = today.getFullYear();
             const m = today.getMonth(); // 0-11
             
-            if (type === 'month') {
+            if (type === 'today') {
+                const dStr = y + '-' + String(m+1).padStart(2,'0') + '-' + String(today.getDate()).padStart(2,'0');
+                s = dStr;
+                e = dStr;
+            } else if (type === 'month') {
                 s = y + '-' + String(m+1).padStart(2,'0') + '-01';
                 e = y + '-' + String(m+1).padStart(2,'0') + '-' + String(new Date(y, m+1, 0).getDate()).padStart(2,'0');
             } else if (type === 'last_month') {
@@ -5120,7 +5474,7 @@ Data & Security</strong>
                 <div id="action-edit-item-ledger" class="icon-circle tap-target" style="width: 34px; height: 34px; background: rgba(0, 97, 164, 0.08); color: var(--md-primary); box-shadow: none;" onclick="const id = document.getElementById('item-ledger-hidden-id').value; if (id && window.app) window.app.openForm('product', id);">
                     <span class="material-symbols-outlined" style="font-size: 17px;">edit</span>
                 </div>
-                <div id="action-pdf-item-ledger" class="icon-circle tap-target" style="width: 34px; height: 34px; background: rgba(186, 26, 26, 0.08); color: var(--md-error); box-shadow: none;" onclick="const id = document.getElementById('item-ledger-hidden-id').value; const name = document.getElementById('item-ledger-hidden-name').value; const partyId = document.getElementById('item-ledger-party-id').value; const partyName = document.getElementById('item-ledger-party-display').innerText; const search = document.getElementById('adv-item-search').value; const type = document.getElementById('adv-item-type').value; const date = document.getElementById('adv-item-date').value; if (id && window.executeItemLedgerReport) { window.executeItemLedgerReport(id, name, partyId, partyName, search, type, date, 'preview'); }">
+                <div id="action-pdf-item-ledger" class="icon-circle tap-target" style="width: 34px; height: 34px; background: rgba(186, 26, 26, 0.08); color: var(--md-error); box-shadow: none;" onclick="const id = document.getElementById('item-ledger-hidden-id').value; const name = document.getElementById('item-ledger-hidden-name').value; const partyId = document.getElementById('item-ledger-party-id').value; const partyName = document.getElementById('item-ledger-party-display').innerText; const search = document.getElementById('adv-item-search').value; const type = document.getElementById('adv-item-type').value; const fD = document.getElementById('adv-item-from-date').value; const tD = document.getElementById('adv-item-to-date').value; const date = (fD || tD) ? (fD + '|' + tD) : ''; if (id && window.executeItemLedgerReport) { window.executeItemLedgerReport(id, name, partyId, partyName, search, type, date, 'preview'); }">
                     <span class="material-symbols-outlined" style="font-size: 17px;">picture_as_pdf</span>
                 </div>
             </div>
@@ -5152,15 +5506,20 @@ Data & Security</strong>
                 </div>
             </div>
 
-            <div style="display: flex; gap: 6px; margin-bottom: 16px; align-items: center; background: var(--md-surface-variant); padding: 8px; border-radius: 8px; border: 1px solid var(--md-outline-variant); overflow-x: auto;">
-                <input type="text" id="adv-item-search" placeholder="Search Ref..." enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="window.applyAdvancedItemFilters()" style="min-width: 100px; flex: 1; padding: 8px; border: 1px solid var(--md-outline-variant); border-radius: 6px; font-size: 12px; outline: none; background: var(--md-surface); color: var(--md-on-surface);">
-                <select id="adv-item-type" onchange="window.applyAdvancedItemFilters()" style="min-width: 100px; padding: 8px; border: 1px solid var(--md-outline-variant); border-radius: 6px; font-size: 12px; outline: none; background: var(--md-surface); color: var(--md-on-surface);">
+            <div style="display: flex; gap: 6px; margin-bottom: 16px; align-items: center; background: var(--md-surface-variant); padding: 8px; border-radius: 8px; border: 1px solid var(--md-outline-variant);">
+                <input type="search" id="adv-item-search" placeholder="Search Ref..." enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="window.applyAdvancedItemFilters()" style="min-width: 0; flex: 1; padding: 8px; border: 1px solid var(--md-outline-variant); border-radius: 6px; font-size: 12px; outline: none; background: var(--md-surface); color: var(--md-on-surface);">
+                <select id="adv-item-type" onchange="window.applyAdvancedItemFilters()" style="min-width: 96px; padding: 8px; border: 1px solid var(--md-outline-variant); border-radius: 6px; font-size: 12px; outline: none; background: var(--md-surface); color: var(--md-on-surface);">
                     <option value="ALL">All Types</option>
                     <option value="IN">Stock IN Only</option>
                     <option value="OUT">Stock OUT Only</option>
                     <option value="Expense">Expense Only</option>
                 </select>
-                <input type="date" id="adv-item-date" placeholder="Filter Date..." onchange="window.applyAdvancedItemFilters()" style="min-width: 120px; padding: 8px; border: 1px solid var(--md-outline-variant); border-radius: 6px; font-size: 12px; outline: none;">
+                <input type="hidden" id="adv-item-from-date" value="">
+                <input type="hidden" id="adv-item-to-date" value="">
+                <div id="btn-adv-item-date" role="button" class="tap-target" onclick="if(window.openItemDateRangeModal) window.openItemDateRangeModal()" style="display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 4px; font-size: 13px; font-weight: 700; color: var(--md-text-muted); cursor: pointer; flex-shrink: 0; white-space: nowrap;">
+                    <span id="label-adv-item-date">Filter Date</span>
+                    <span class="material-symbols-outlined" style="font-size: 16px;">calendar_month</span>
+                </div>
             </div>
 
             <div id="item-ledger-list">
@@ -5418,7 +5777,7 @@ Data & Security</strong>
             
             document.querySelectorAll('input[type="date"]').forEach(el => {
                 // 🚨 THE FIX: Do NOT auto-fill Future/Lifecycle or Item Ledger filter dates on boot!
-                const isFutureDate = el.id.includes('completed') || el.id.includes('shipped') || el.id === 'adv-item-date';
+                const isFutureDate = el.id.includes('completed') || el.id.includes('shipped') || el.id === 'adv-item-from-date' || el.id === 'adv-item-to-date';
                 
                 if (!el.value && !isFutureDate) {
                     el.value = today;
@@ -5450,7 +5809,7 @@ Data & Security</strong>
                         header.innerHTML = '<div class="sollo-fp-sub">Select date</div><div class="sollo-fp-title">' + fmtHeader() + '</div>';
                         fp.calendarContainer.insertBefore(header, fp.calendarContainer.firstChild);
                         const titleEl = header.querySelector('.sollo-fp-title');
-                        const isClearable = fp.input && (fp.input.id.includes('completed') || fp.input.id.includes('shipped') || fp.input.id === 'adv-item-date');
+                        const isClearable = fp.input && (fp.input.id.includes('completed') || fp.input.id.includes('shipped') || fp.input.id === 'adv-item-from-date' || fp.input.id === 'adv-item-to-date');
                         const footer = document.createElement('div');
                         footer.className = 'sollo-fp-footer';
                         footer.innerHTML = (isClearable ? '<button type="button" class="sollo-fp-btn sollo-fp-clear" style="margin-right:auto; color:var(--md-error, #ba1a1a) !important;">Clear</button>' : '') + '<button type="button" class="sollo-fp-btn sollo-fp-cancel">Cancel</button><button type="button" class="sollo-fp-btn sollo-fp-ok">OK</button>';
@@ -6537,6 +6896,23 @@ Data & Security</strong>
                         window.app.openPartyLedger(id, party.type, name);
                     }
                 } 
+                else if (typeId === 'rate-card-party') {
+                    window.UI.closeBottomSheet('sheet-smart-search');
+                    const idEl = document.getElementById('rc-party-id');
+                    const dispEl = document.getElementById('rc-party-display');
+                    const clrEl = document.getElementById('btn-clear-rc-party');
+                    if (idEl) idEl.value = id;
+                    if (dispEl) {
+                        dispEl.innerText = name;
+                        dispEl.style.color = 'var(--md-on-surface)';
+                    }
+                    if (clrEl) clrEl.style.display = 'inline-block';
+                    if (window._rateCardState) {
+                        window._rateCardState.partyId = id;
+                        window._rateCardState.partyName = name;
+                    }
+                    if (window.app && window.app.renderRateCardReport) window.app.renderRateCardReport();
+                }
                 else {
                     originalSelect.apply(this, [typeId, id, name]);
                 }
@@ -6670,7 +7046,8 @@ Data & Security</strong>
             // Reset Sub-Filters on load
             document.getElementById('adv-item-search').value = '';
             document.getElementById('adv-item-type').value = 'ALL';
-            document.getElementById('adv-item-date').value = '';
+            document.getElementById('adv-item-from-date').value = '';
+            document.getElementById('adv-item-to-date').value = '';
 
             // Trigger the engine!
             window.applyAdvancedItemFilters();
@@ -6705,7 +7082,139 @@ Data & Security</strong>
         
         const searchText = (document.getElementById('adv-item-search').value || '').toLowerCase();
         const typeFilter = document.getElementById('adv-item-type').value;
-        const dateFilter = document.getElementById('adv-item-date').value;
+        const fromDate = document.getElementById('adv-item-from-date').value;
+        const toDate = document.getElementById('adv-item-to-date').value;
+        const dateFilter = (fromDate || toDate) ? `${fromDate}|${toDate}` : '';
+        const lblEl = document.getElementById('label-adv-item-date');
+        const btnEl = document.getElementById('btn-adv-item-date');
+        if (lblEl && btnEl) {
+            const fmtShort = (s) => { if (!s) return ''; const p = s.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}` : s; };
+            if (fromDate && toDate) { lblEl.innerText = `${fmtShort(fromDate)}–${fmtShort(toDate)}`; btnEl.style.color = 'var(--md-primary)'; }
+            else if (fromDate) { lblEl.innerText = `From ${fmtShort(fromDate)}`; btnEl.style.color = 'var(--md-primary)'; }
+            else if (toDate) { lblEl.innerText = `To ${fmtShort(toDate)}`; btnEl.style.color = 'var(--md-primary)'; }
+            else { lblEl.innerText = 'Filter Date'; btnEl.style.color = 'var(--md-text-muted)'; }
+        }
+        if (!window.openItemDateRangeModal) {
+            window.openItemDateRangeModal = () => {
+                const old = document.getElementById('sollo-item-date-modal');
+                if (old) old.remove();
+                const isDark = document.body.classList.contains('dark-mode');
+                const bgSurf = isDark ? '#121212' : '#ffffff';
+                const bgVar = isDark ? '#1e1e1e' : '#f1f5f9';
+                const fgMain = isDark ? '#f8fafc' : '#0f172a';
+                const fgMuted = isDark ? '#94a3b8' : '#64748b';
+                const borderCol = isDark ? '#262626' : '#e2e8f0';
+                const primaryCol = isDark ? '#38bdf8' : 'var(--md-primary, #0061a4)';
+                const primaryTxt = isDark ? '#000000' : '#ffffff';
+                const now = new Date();
+                const pad = (n) => String(n).padStart(2, '0');
+                const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+                const fyStart = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+                const presets = {
+                    all: { from: '', to: '' },
+                    fy: { from: `${fyStart}-04-01`, to: `${fyStart + 1}-03-31` },
+                    month: { from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`, to: iso(now) },
+                    lastMonth: { from: iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: iso(new Date(now.getFullYear(), now.getMonth(), 0)) }
+                };
+                const curFrom = document.getElementById('adv-item-from-date').value || '';
+                const curTo = document.getElementById('adv-item-to-date').value || '';
+                const overlay = document.createElement('div');
+                overlay.id = 'sollo-item-date-modal';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,0.58);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+                overlay.innerHTML = `<div style="width:100%;max-width:420px;background:${bgSurf};color:${fgMain};border:1px solid ${borderCol};border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,0.35);overflow:hidden;box-sizing:border-box;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid ${borderCol};">
+                        <strong style="font-size:15px;font-weight:700;color:${fgMain};">Filter Movement Period</strong>
+                        <span id="item-dr-close" class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;padding:2px;">close</span>
+                    </div>
+                    <div style="padding:14px 16px;">
+                        <div id="item-dr-chips" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:${bgVar};padding:4px;border-radius:8px;border:1px solid ${borderCol};margin-bottom:14px;">
+                            <button type="button" data-p="all" style="padding:8px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:700;cursor:pointer;">All Time</button>
+                            <button type="button" data-p="fy" style="padding:8px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:700;cursor:pointer;">This FY</button>
+                            <button type="button" data-p="month" style="padding:8px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:700;cursor:pointer;">This Month</button>
+                            <button type="button" data-p="lastMonth" style="padding:8px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:700;cursor:pointer;">Last Month</button>
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                            <div>
+                                <label style="display:block;font-size:11px;font-weight:700;color:${fgMuted};margin-bottom:4px;text-transform:uppercase;">From Date</label>
+                                <input type="text" id="item-dr-from" placeholder="DD/MM/YYYY" readonly style="width:100%;box-sizing:border-box;padding:10px 4px;border:none;border-bottom:1px solid ${borderCol};border-radius:0;background:transparent;color:${fgMain};font-size:13.5px;font-weight:700;outline:none;cursor:pointer;">
+                            </div>
+                            <div>
+                                <label style="display:block;font-size:11px;font-weight:700;color:${fgMuted};margin-bottom:4px;text-transform:uppercase;">To Date</label>
+                                <input type="text" id="item-dr-to" placeholder="DD/MM/YYYY" readonly style="width:100%;box-sizing:border-box;padding:10px 4px;border:none;border-bottom:1px solid ${borderCol};border-radius:0;background:transparent;color:${fgMain};font-size:13.5px;font-weight:700;outline:none;cursor:pointer;">
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid ${borderCol};">
+                        <button type="button" id="item-dr-reset" style="background:none;border:none;color:var(--md-error);font-size:13px;font-weight:700;padding:8px 4px;cursor:pointer;">RESET</button>
+                        <div style="display:flex;align-items:center;gap:16px;">
+                            <button type="button" id="item-dr-cancel" style="background:none;border:none;color:${fgMuted};font-size:13px;font-weight:700;padding:8px 4px;cursor:pointer;">CLOSE</button>
+                            <button type="button" id="item-dr-apply" style="background:none;border:none;color:${primaryCol};font-size:13px;font-weight:800;padding:8px 4px;cursor:pointer;">DONE</button>
+                        </div>
+                    </div>
+                </div>`;
+                document.body.appendChild(overlay);
+                let fpFrom = null, fpTo = null;
+                const fromInp = document.getElementById('item-dr-from');
+                const toInp = document.getElementById('item-dr-to');
+                const setActiveChip = (key) => {
+                    overlay.querySelectorAll('#item-dr-chips button').forEach(b => {
+                        const active = b.dataset.p === key;
+                        b.style.background = active ? primaryCol : 'transparent';
+                        b.style.color = active ? primaryTxt : fgMuted;
+                    });
+                };
+                if (window.flatpickr) {
+                    const fpOpts = { dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y', disableMobile: true, allowInput: false };
+                    fpFrom = window.flatpickr(fromInp, Object.assign({}, fpOpts, { defaultDate: curFrom || null }));
+                    fpTo = window.flatpickr(toInp, Object.assign({}, fpOpts, { defaultDate: curTo || null }));
+                    [fpFrom, fpTo].forEach(fp => {
+                        if (fp && fp.altInput) {
+                            fp.altInput.placeholder = 'DD/MM/YYYY';
+                            fp.altInput.style.cssText = `width:100%;box-sizing:border-box;padding:10px 4px;border:none;border-bottom:1px solid ${borderCol};border-radius:0;background:transparent;color:${fgMain};font-size:13.5px;font-weight:700;outline:none;cursor:pointer;`;
+                        }
+                        if (window.enhanceSolloFlatpickr && fp) window.enhanceSolloFlatpickr(fp);
+                    });
+                } else {
+                    fromInp.value = curFrom;
+                    toInp.value = curTo;
+                }
+                const matchedKey = Object.keys(presets).find(k => presets[k].from === curFrom && presets[k].to === curTo) || '';
+                if (matchedKey) setActiveChip(matchedKey);
+                fromInp.onchange = () => setActiveChip('');
+                toInp.onchange = () => setActiveChip('');
+                overlay.querySelectorAll('#item-dr-chips button').forEach(b => {
+                    b.onclick = () => {
+                        const p = presets[b.dataset.p];
+                        setActiveChip(b.dataset.p);
+                        if (fpFrom) { p.from ? fpFrom.setDate(p.from, false) : fpFrom.clear(false); } else { fromInp.value = p.from; }
+                        if (fpTo) { p.to ? fpTo.setDate(p.to, false) : fpTo.clear(false); } else { toInp.value = p.to; }
+                    };
+                });
+                const cleanup = () => {
+                    if (fpFrom) fpFrom.destroy();
+                    if (fpTo) fpTo.destroy();
+                    overlay.remove();
+                };
+                overlay.onclick = (e) => { if (e.target === overlay) cleanup(); };
+                document.getElementById('item-dr-close').onclick = cleanup;
+                document.getElementById('item-dr-cancel').onclick = cleanup;
+                document.getElementById('item-dr-reset').onclick = () => {
+                    document.getElementById('adv-item-from-date').value = '';
+                    document.getElementById('adv-item-to-date').value = '';
+                    cleanup();
+                    window.applyAdvancedItemFilters();
+                };
+                document.getElementById('item-dr-apply').onclick = () => {
+                    let fVal = fromInp.value || '';
+                    let tVal = toInp.value || '';
+                    if (fVal && tVal && fVal > tVal) { const tmp = fVal; fVal = tVal; tVal = tmp; }
+                    document.getElementById('adv-item-from-date').value = fVal;
+                    document.getElementById('adv-item-to-date').value = tVal;
+                    cleanup();
+                    window.applyAdvancedItemFilters();
+                };
+            };
+        }
 
         // 🚨 CRITICAL FIX: Calculate the TRUE Running Balance on the ENTIRE timeline BEFORE filtering!
         // Otherwise, the math starts from 0 on the filtered view and destroys the audit trail!
@@ -6728,8 +7237,10 @@ Data & Security</strong>
             if (typeFilter === 'OUT' && t.impact >= 0) return false;
             if (typeFilter === 'Expense' && t.type !== 'Expense') return false;
 
-            // 3. Check Date
-            if (dateFilter && t.date !== dateFilter) return false;
+            // 3. Check Date Range
+            const tDate = String(t.date || '').slice(0, 10);
+            if (fromDate && tDate && tDate < fromDate) return false;
+            if (toDate && tDate && tDate > toDate) return false;
 
             return true;
         });
@@ -6745,7 +7256,7 @@ Data & Security</strong>
         document.getElementById('item-ledger-total-out').innerText = totalOut.toFixed(2);
 
         // Update Print Button to pass filters to PDF
-        const printBtn = document.getElementById('btn-print-item-ledger');
+        const printBtn = document.getElementById('action-pdf-item-ledger');
         if (printBtn) {
             printBtn.onclick = () => {
                 const id = document.getElementById('item-ledger-hidden-id').value;
@@ -6882,10 +7393,11 @@ Data & Security</strong>
             <div class="numpad-btn action-done tap-target" style="grid-column: span 3; background: var(--md-primary); color: white; padding: 16px 0; font-size: 16px; font-weight: bold; border-top: none; display: flex; align-items: center; justify-content: center; letter-spacing: 1px; text-transform: uppercase;" onclick="if(window.UI){ UI.triggerHaptic('heavy'); UI.numpadPress('DONE'); }">Done</div>
         </div>
     </div>
-        <div id="activity-deep-analytics" class="activity-screen hidden" style="z-index: 5000;">
+        <div id="activity-deep-analytics" class="activity-screen hidden">
         <div class="activity-header" style="justify-content: center; position: relative;">
             <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
             <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Deep Analytics</span>
+            <div id="deep-analytics-period-badge" style="position: relative; z-index: 5; font-size: 11px; font-weight: 700; color: var(--md-primary); background: rgba(0, 97, 164, 0.12); padding: 4px 10px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;">All Time</div>
         </div>
         <div class="activity-content" style="background-color: var(--md-surface-variant); padding: 16px; overflow-y: auto;">
             <div class="m3-card" style="margin-bottom: 16px; padding: 16px;">
@@ -6906,7 +7418,7 @@ Data & Security</strong>
     <div id="sheet-smart-share" class="bottom-sheet">
         <div class="sheet-header">
             <span style="font-size: 18px; font-weight: 500;">Share Document</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-smart-share')">close</span>
+            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-smart-share')">close</span>
         </div>
         <div style="padding: 16px;">
             <div class="m3-card" style="margin-bottom: 16px; padding: 12px; background: var(--md-surface-variant);">
