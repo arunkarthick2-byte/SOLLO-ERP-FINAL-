@@ -12434,3 +12434,6 @@ html body.dark-mode .ded-ledger-table tbody tr.ded-clickable-row:active:not(#_):
 html body.dark-mode .ded-party-search-trigger:not(#_):not(#__):not(#___) {
     color: var(--md-on-surface) !important;
 }
+html body #app-shell .screen-section:not(#_):not(#__):not(#___) {
+    padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+}
