@@ -1087,7 +1087,7 @@ header,
    ========================================== */
 .activity-content, .screen-section {
     padding: 16px !important;
-    padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
 }
 .list-view li {
     background: var(--md-surface) !important;
@@ -5268,7 +5268,7 @@ input[type="search"]::-webkit-search-cancel-button {
     padding-top: calc(12px + env(safe-area-inset-top, 0px)) !important;
 }
 .main-content {
-    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: 0 !important;
 }
 /* ==========================================
    🚀 ENTERPRISE UX: SEARCH BARS & DRAG HANDLES
@@ -12433,4 +12433,186 @@ html body.dark-mode .ded-ledger-table tbody tr.ded-clickable-row:active:not(#_):
 }
 html body.dark-mode .ded-party-search-trigger:not(#_):not(#__):not(#___) {
     color: var(--md-on-surface) !important;
+}
+@keyframes solloTabIn {
+    from { opacity: 0; transform: translate3d(0, 8px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes solloNavPop {
+    0% { transform: scale(0.86); }
+    60% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+}
+@keyframes solloCardSettle {
+    from { opacity: 0; transform: translate3d(0, 10px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes solloDialogIn {
+    from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.95); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+html body .main-content:not(#_):not(#__) {
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease !important;
+    transform-origin: center top !important;
+}
+html body:has(.activity-screen.open) .main-content:not(#_):not(#__) {
+    transform: scale(0.975) !important;
+    opacity: 0.92 !important;
+}
+html body .screen-section.active-screen:not(#_):not(#__) {
+    animation: solloTabIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+html body .nav-item.active .material-symbols-outlined:not(#_):not(#__) {
+    animation: solloNavPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+html body .activity-screen:not(#_):not(#__) {
+    transform: translate3d(100%, 0, 0) !important;
+    transition: transform 0.2s cubic-bezier(0.4, 0, 1, 1), opacity 0.16s ease !important;
+    will-change: transform, opacity;
+}
+html body .activity-screen.open:not(#_):not(#__) {
+    transform: translate3d(0, 0, 0) !important;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease !important;
+    box-shadow: -12px 0 32px rgba(15, 23, 42, 0.14) !important;
+}
+html body.dark-mode .activity-screen.open:not(#_):not(#__) {
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.55) !important;
+}
+html body .activity-screen.open .activity-content > :nth-child(1):not(#_):not(#__) {
+    animation: solloCardSettle 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.03s both !important;
+}
+html body .activity-screen.open .activity-content > :nth-child(2):not(#_):not(#__) {
+    animation: solloCardSettle 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both !important;
+}
+html body .activity-screen.open .activity-content > :nth-child(3):not(#_):not(#__) {
+    animation: solloCardSettle 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.09s both !important;
+}
+html body .activity-screen.open .activity-content > :nth-child(4):not(#_):not(#__) {
+    animation: solloCardSettle 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both !important;
+}
+html body .bottom-sheet:not(#_):not(#__) {
+    transition: transform 0.19s cubic-bezier(0.4, 0, 1, 1), visibility 0.19s linear !important;
+    will-change: transform;
+}
+html body .bottom-sheet.open:not(#_):not(#__) {
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.28s linear !important;
+}
+html body .sheet-overlay:not(#_):not(#__) {
+    transition: opacity 0.22s ease !important;
+}
+html body #toast-container .toast:not(#_):not(#__) {
+    transform: translate3d(0, -14px, 0) scale(0.96) !important;
+    opacity: 0 !important;
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease !important;
+}
+html body #toast-container .toast.show:not(#_):not(#__) {
+    transform: translate3d(0, 0, 0) scale(1) !important;
+    opacity: 1 !important;
+}
+html body #enterprise-dialog-card:not(#_):not(#__),
+html body #enterprise-confirm-card:not(#_):not(#__) {
+    transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease !important;
+}
+html body #sollo-pdf-date-modal > div:not(#_):not(#__) {
+    animation: solloDialogIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+html body .btn-primary:not(#_):not(#__),
+html body .btn-secondary:not(#_):not(#__),
+html body .btn-primary-small:not(#_):not(#__),
+html body .fab:not(#_):not(#__),
+html body .nav-item:not(#_):not(#__),
+html body .activity-header .tap-target:not(#_):not(#__) {
+    transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease !important;
+}
+html body .btn-primary:active:not(#_):not(#__),
+html body .btn-secondary:active:not(#_):not(#__),
+html body .btn-primary-small:active:not(#_):not(#__),
+html body .fab:active:not(#_):not(#__),
+html body .nav-item:active:not(#_):not(#__),
+html body .activity-header .tap-target:active:not(#_):not(#__) {
+    transform: scale(0.94) !important;
+    opacity: 0.9 !important;
+}
+html body .m3-card.tap-target:active:not(#_):not(#__) {
+    transform: scale(0.985) !important;
+    transition: transform 0.08s ease-out !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    html body .main-content:not(#_):not(#__),
+    html body .screen-section.active-screen:not(#_):not(#__),
+    html body .nav-item.active .material-symbols-outlined:not(#_):not(#__),
+    html body .activity-screen:not(#_):not(#__),
+    html body .activity-screen.open .activity-content > *:not(#_):not(#__),
+    html body .bottom-sheet:not(#_):not(#__),
+    html body .sheet-overlay:not(#_):not(#__),
+    html body #toast-container .toast:not(#_):not(#__),
+    html body #sollo-pdf-date-modal > div:not(#_):not(#__) {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+    }
+}
+@keyframes solloPopIn {
+    from { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.95); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes solloViewerIn {
+    from { opacity: 0; transform: translate3d(0, 24px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+html body .activity-screen.open.sollo-under-stack:not(#_):not(#__) {
+    transform: translate3d(-10%, 0, 0) scale(0.97) !important;
+    opacity: 0.9 !important;
+    pointer-events: none !important;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease !important;
+}
+html body .bottom-sheet.centered-modal:not(#_):not(#__) {
+    transition: transform 0.19s cubic-bezier(0.4, 0, 1, 1), opacity 0.16s ease, visibility 0.19s linear !important;
+}
+html body .bottom-sheet.centered-modal.open:not(#_):not(#__) {
+    transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0.26s linear !important;
+}
+html body .sub-modal-overlay:not(#_):not(#__),
+html body #enterprise-dialog:not(#_):not(#__),
+html body #enterprise-confirm:not(#_):not(#__),
+html body #enterprise-swipe:not(#_):not(#__) {
+    transition: opacity 0.2s ease !important;
+}
+html body .sub-modal-overlay:not(.hidden) .sub-modal-card:not(#_):not(#__) {
+    animation: solloDialogIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+html body [id^="popup-"]:not(.hidden):not(#_):not(#__) {
+    animation: solloPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+    transform-origin: top right !important;
+}
+html body #in-app-pdf-viewer:not(#_):not(#__) {
+    animation: solloViewerIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+html body .pos-numpad-overlay:not(#_):not(#__) {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease !important;
+}
+html body button:not(:disabled):not(#_):not(#__),
+html body .dialog-text-btn:not(#_):not(#__),
+html body .tap-target:not(#_):not(#__) {
+    transition: transform 0.11s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.11s ease !important;
+}
+html body button:not(:disabled):active:not(#_):not(#__),
+html body .dialog-text-btn:active:not(#_):not(#__) {
+    transform: scale(0.95) !important;
+}
+html body .list-view li:not(:has(.tap-target:active)):active:not(#_):not(#__) {
+    transform: scale(0.99) !important;
+    transition: transform 0.08s ease-out !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    html body .activity-screen.open.sollo-under-stack:not(#_):not(#__),
+    html body .bottom-sheet.centered-modal:not(#_):not(#__),
+    html body .sub-modal-overlay:not(.hidden) .sub-modal-card:not(#_):not(#__),
+    html body [id^="popup-"]:not(.hidden):not(#_):not(#__),
+    html body #in-app-pdf-viewer:not(#_):not(#__),
+    html body .pos-numpad-overlay:not(#_):not(#__) {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+    }
 }

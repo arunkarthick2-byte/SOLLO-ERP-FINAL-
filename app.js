@@ -458,13 +458,7 @@ const app = {
             // --- ENTERPRISE UPGRADE: SMART PWA UPDATER ---
             // (Handled cleanly by #update-banner and window.applyAppUpdate in index.html)
 
-            // --- NEW CODE: Request Persistent Storage ---
-            if (navigator.storage && navigator.storage.persist) {
-                navigator.storage.persist().then(isPersisted => console.log(`Persistent storage granted: ${isPersisted}`)).catch(() => {});
-            } else {
-                console.warn("Persistent storage API is not supported in this browser.");
-            }
-            // --- END OF NEW CODE ---
+            // Persistent storage request is handled centrally inside initDB()
 
             // 2. Initialize the Database and load data
             await initDB();
@@ -613,6 +607,7 @@ const app = {
             window.AppState.profileEmail = firmData.email || '';
             window.AppState.profileGst = firmData.gst || '';
             window.AppState.profileAddress = firmData.address || '';
+            window.AppState.profileState = firmData.state || '';
             // 🚨 ENTERPRISE FIX: Load the missing City field so the form doesn't stay blank!
             if (document.getElementById('profile-city')) document.getElementById('profile-city').value = firmData.city || '';
             if (document.getElementById('profile-pincode')) document.getElementById('profile-pincode').value = firmData.pincode || ''; // 🚨 ADDED PINCODE LOAD
@@ -777,8 +772,8 @@ const app = {
                         let trueCost = parseFloat(i.buyPrice) || 0;
                         if (pData.qty > 0) trueCost = pData.val / pData.qty;
                         const valuation = totalStock * trueCost;
-                        totalValuation += valuation;
                         if (totalStock > 0) {
+                            totalValuation += valuation;
                             window._warehouseCapitalList.push({
                                 id: i.id,
                                 name: i.name || 'Unnamed Item',
@@ -1626,6 +1621,21 @@ const app = {
         document.querySelectorAll('#silent-radar-tabs .erp-segment-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === app.state.silentRadarMode));
         app.renderSilentCustomersReport();
     },
+    toggleSilentRadarSort: () => {
+        app.state.silentRadarSort = app.state.silentRadarSort === 'days' ? 'value' : 'days';
+        const lbl = document.getElementById('label-silent-radar-sort');
+        if (lbl) lbl.innerText = app.state.silentRadarSort === 'days' ? 'Sort: Days Silent' : 'Sort: Value';
+        app.renderSilentCustomersReport();
+    },
+    markSilentContacted: (custId) => {
+        if (!custId) return;
+        try {
+            const map = JSON.parse(localStorage.getItem('sollo_silent_contacted_v1') || '{}');
+            map[custId] = Date.now();
+            localStorage.setItem('sollo_silent_contacted_v1', JSON.stringify(map));
+        } catch (e) {}
+        setTimeout(() => { if (app.renderSilentCustomersReport) app.renderSilentCustomersReport(); }, 250);
+    },
     updateHomeSilentAlert: () => {
         const box = document.getElementById('home-silent-customer-banner');
         const txt = document.getElementById('home-silent-customer-sub');
@@ -1662,11 +1672,16 @@ const app = {
         const modeFiltered = mode === 'all' ? all : all.filter(x => x.reason === mode);
         const searchEl = document.getElementById('search-silent-customers');
         const term = String(searchEl ? searchEl.value : '').trim().toLowerCase();
-        const filtered = !term ? modeFiltered : modeFiltered.filter(x => {
+        let contactedMap = {};
+        try { contactedMap = JSON.parse(localStorage.getItem('sollo_silent_contacted_v1') || '{}'); } catch (e) {}
+        const sortMode = app.state.silentRadarSort || 'value';
+        const sortLbl = document.getElementById('label-silent-radar-sort');
+        if (sortLbl) sortLbl.innerText = sortMode === 'days' ? 'Sort: Days Silent' : 'Sort: Value';
+        const filtered = (!term ? modeFiltered : modeFiltered.filter(x => {
             const itemTxt = x.focusItem ? x.focusItem.name : '';
             const hay = `${x.name} ${x.phone} ${itemTxt} ${x.daysSince} ${x.avgCycle}`;
             return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
-        });
+        })).slice().sort((a, b) => sortMode === 'days' ? (b.daysSince - a.daysSince || b.estMonthly - a.estMonthly) : (b.estMonthly - a.estMonthly || b.daysSince - a.daysSince));
         const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
         const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
         const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1702,9 +1717,12 @@ const app = {
             const cycleLine = c.reason === 'vol_drop'
                 ? `Recent 3 bills dropped <strong>${c.volDropPct}%</strong> • Last bill: <strong>${c.daysSince}d ago</strong> (${esc(fmtDate(c.lastDate))})`
                 : `Orders every ~<strong>${c.avgCycle}d</strong> • Last: <strong>${c.daysSince}d ago</strong> (${esc(fmtDate(c.lastDate))})`;
-            const callBtn = c.phone ? `<a href="tel:${esc(c.phone)}" onclick="event.stopPropagation();" class="tap-target" title="Call" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 20px;">call</span></a>` : '';
-            const dueTag = c.pendingDue > 0 ? ` • <strong style="color: var(--md-error);">Due: ${fmt(c.pendingDue)}</strong>` : '';
-            const waBtn = c.phone ? `<div role="button" onclick="event.stopPropagation(); if(window.app) window.app.sendSilentCheckInWA('${safePhone}', '${safeName}', ${c.pendingDue || 0}, '${safeItem}');" class="tap-target" title="WhatsApp Check-In" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div>` : '';
+            const cTs = contactedMap[c.id] || 0;
+            const cDays = cTs ? Math.floor((Date.now() - cTs) / 86400000) : -1;
+            const followTag = (cDays >= 0 && cDays <= 14) ? ` • <strong style="color: #16a34a;">${cDays === 0 ? 'Followed up today' : `Followed up ${cDays}d ago`}</strong>` : '';
+            const callBtn = c.phone ? `<a href="tel:${esc(c.phone)}" onclick="event.stopPropagation(); if(window.app) window.app.markSilentContacted('${safeId}');" class="tap-target" title="Call" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 20px;">call</span></a>` : '';
+            const dueTag = (c.pendingDue > 0 ? ` • <strong style="color: var(--md-error);">Due: ${fmt(c.pendingDue)}</strong>` : '') + followTag;
+            const waBtn = c.phone ? `<div role="button" onclick="event.stopPropagation(); if(window.app){ window.app.markSilentContacted('${safeId}'); window.app.sendSilentCheckInWA('${safePhone}', '${safeName}', ${c.pendingDue || 0}, '${safeItem}'); }" class="tap-target" title="WhatsApp Check-In" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div>` : '';
             return `<div class="tap-target" onclick="if(window.app) window.app.openPartyLedger('${safeId}', 'Customer', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 10px;">
                 <div style="flex: 1; min-width: 0;">
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -1739,7 +1757,8 @@ const app = {
         try {
             const allList = app.computeSilentCustomers();
             const mode = app.state.silentRadarMode || 'all';
-            const list = mode === 'all' ? allList : allList.filter(x => x.reason === mode);
+            const sortMode = app.state.silentRadarSort || 'value';
+            const list = (mode === 'all' ? allList : allList.filter(x => x.reason === mode)).slice().sort((a, b) => sortMode === 'days' ? (b.daysSince - a.daysSince || b.estMonthly - a.estMonthly) : (b.estMonthly - a.estMonthly || b.daysSince - a.daysSince));
             if (!list || list.length === 0) {
                 return window.Utils ? window.Utils.showToast('No customers to export in this view.') : null;
             }
@@ -1751,46 +1770,76 @@ const app = {
             const todayStr = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
             const bizLoc = [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
             const totalRisk = list.reduce((s, x) => s + (x.estMonthly || 0), 0);
+            const totalDue = list.reduce((s, x) => s + (x.pendingDue > 0 ? x.pendingDue : 0), 0);
             const highCount = list.filter(x => x.isHighRisk).length;
+            const silentCnt = list.filter(x => x.reason === 'silent').length;
+            const itemCnt = list.filter(x => x.reason === 'item_drop').length;
+            const volCnt = list.filter(x => x.reason === 'vol_drop').length;
+            let contactedMap = {};
+            try { contactedMap = JSON.parse(localStorage.getItem('sollo_silent_contacted_v1') || '{}'); } catch (e) {}
+            const modeLabels = { all: 'All Risk Accounts', silent: 'Silent Customers Only', item_drop: 'Missed Core Items Only', vol_drop: 'Volume Drop Accounts Only' };
+            const viewSubtitle = `${modeLabels[mode] || 'All Risk Accounts'} • Sorted by ${sortMode === 'days' ? 'Days Silent' : 'Monthly Value at Risk'}`;
             const tableBody = [
                 [
                     { text: '#', style: 'th', alignment: 'center' },
-                    { text: 'CUSTOMER', style: 'th' },
-                    { text: 'AVG CYCLE', style: 'th', alignment: 'center' },
-                    { text: 'LAST BILL', style: 'th' },
-                    { text: 'AVG BILL', style: 'th', alignment: 'right' },
+                    { text: 'CUSTOMER & CORE ITEM', style: 'th' },
+                    { text: 'CYCLE', style: 'th', alignment: 'center' },
+                    { text: 'LAST ORDER', style: 'th', alignment: 'center' },
+                    { text: 'EST. / MO', style: 'th', alignment: 'right' },
                     { text: 'STATUS', style: 'th', alignment: 'center' }
                 ]
             ];
             list.forEach((c, idx) => {
                 const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+                const cTs = contactedMap[c.id] || 0;
+                const cDays = cTs ? Math.floor((Date.now() - cTs) / 86400000) : -1;
+                const followNote = (cDays >= 0 && cDays <= 14) ? (cDays === 0 ? 'Followed up today' : `Followed up ${cDays}d ago`) : '';
+                const statusTxt = c.reason === 'item_drop' ? (c.missedCount > 1 ? `MISSED ${c.missedCount}` : 'MISSED ITEM') : (c.reason === 'vol_drop' ? `VOL -${c.volDropPct}%` : (c.isHighRisk ? 'HIGH RISK' : 'DUE REORDER'));
+                const statusCol = c.reason === 'item_drop' ? brandColor : (c.isHighRisk || c.reason === 'vol_drop' ? '#dc2626' : '#d97706');
                 tableBody.push([
-                    { text: String(idx + 1), alignment: 'center', color: '#64748b', margin: [0, 5, 0, 5], fillColor: bg },
-                    { stack: [{ text: c.name, bold: true, color: '#0f172a' }, c.focusItem ? { text: `${c.reason === 'item_drop' ? 'Stopped:' : 'Core:'} ${c.focusItem.name}${c.focusItem.avgQty ? ` (~${c.focusItem.avgQty} ${c.focusItem.uom || ''})` : ''}`, fontSize: 7.5, bold: true, color: brandColor } : null, c.phone ? { text: c.phone, fontSize: 7.5, color: '#64748b' } : null, c.pendingDue > 0 ? { text: 'Due: ' + fmt(c.pendingDue), fontSize: 7.5, bold: true, color: '#dc2626' } : null].filter(Boolean), margin: [0, 4, 0, 4], fillColor: bg },
-                    { text: `Every ~${c.avgCycle}d\n(${c.bills} bills)`, alignment: 'center', fontSize: 8, color: '#334155', margin: [0, 4, 0, 4], fillColor: bg },
-                    { stack: [{ text: `${c.daysSince}d ago`, bold: true, color: c.isHighRisk ? '#dc2626' : '#d97706' }, { text: fmtDate(c.lastDate), fontSize: 7.5, color: '#64748b' }], margin: [0, 4, 0, 4], fillColor: bg },
-                    { text: fmt(c.avgBill), alignment: 'right', bold: true, color: brandColor, margin: [0, 5, 0, 5], fillColor: bg },
-                    { text: c.reason === 'item_drop' ? 'MISSED ITEM' : (c.reason === 'vol_drop' ? `VOL -${c.volDropPct}%` : (c.isHighRisk ? 'HIGH RISK' : 'DUE REORDER')), alignment: 'center', bold: true, fontSize: 7.5, color: c.reason === 'item_drop' ? brandColor : (c.isHighRisk || c.reason === 'vol_drop' ? '#dc2626' : '#d97706'), margin: [0, 5, 0, 5], fillColor: bg }
+                    { text: String(idx + 1), alignment: 'center', color: '#64748b', fontSize: 8, margin: [0, 6, 0, 6], fillColor: bg },
+                    { stack: [
+                        { text: c.name, bold: true, fontSize: 9, color: '#0f172a' },
+                        c.focusItem ? { text: `${c.reason === 'item_drop' ? 'Stopped:' : 'Core:'} ${c.focusItem.name}${c.focusItem.avgQty ? ` (~${c.focusItem.avgQty} ${c.focusItem.uom || ''})` : ''}`, fontSize: 7.5, bold: true, color: brandColor, margin: [0, 1.5, 0, 0] } : null,
+                        (c.phone || c.pendingDue > 0 || followNote) ? { text: [c.phone ? { text: c.phone, color: '#64748b' } : null, c.pendingDue > 0 ? { text: (c.phone ? '  •  ' : '') + 'Due: ' + fmt(c.pendingDue), bold: true, color: '#dc2626' } : null, followNote ? { text: ((c.phone || c.pendingDue > 0) ? '  •  ' : '') + followNote, bold: true, color: '#16a34a' } : null].filter(Boolean), fontSize: 7.2, margin: [0, 1.5, 0, 0] } : null
+                    ].filter(Boolean), margin: [0, 5, 0, 5], fillColor: bg },
+                    { stack: [{ text: `~${c.avgCycle}d`, bold: true, fontSize: 8.5, color: '#1e293b', alignment: 'center' }, { text: `${c.bills} bills`, fontSize: 7.2, color: '#64748b', alignment: 'center', margin: [0, 1, 0, 0] }], margin: [0, 5, 0, 5], fillColor: bg },
+                    { stack: [{ text: `${c.daysSince}d ago`, bold: true, fontSize: 8.5, color: c.isHighRisk ? '#dc2626' : '#d97706', alignment: 'center' }, { text: fmtDate(c.lastDate), fontSize: 7.2, color: '#64748b', alignment: 'center', margin: [0, 1, 0, 0] }], margin: [0, 5, 0, 5], fillColor: bg },
+                    { stack: [{ text: fmt(c.estMonthly || c.avgBill), bold: true, fontSize: 8.5, color: '#0f172a', alignment: 'right' }, { text: `Avg: ${fmt(c.avgBill)}`, fontSize: 7, color: '#64748b', alignment: 'right', margin: [0, 1, 0, 0] }], margin: [0, 5, 0, 5], fillColor: bg },
+                    { text: statusTxt, alignment: 'center', bold: true, fontSize: 7.5, color: statusCol, margin: [0, 7, 0, 7], fillColor: bg }
                 ]);
             });
+            tableBody.push([
+                { text: '', fillColor: '#f1f5f9', margin: [0, 6, 0, 6] },
+                { text: `TOTAL (${list.length} ${list.length === 1 ? 'Account' : 'Accounts'})`, bold: true, fontSize: 8.5, color: '#0f172a', fillColor: '#f1f5f9', margin: [0, 6, 0, 6] },
+                { text: '', fillColor: '#f1f5f9', margin: [0, 6, 0, 6] },
+                { text: totalDue > 0 ? `Due: ${fmt(totalDue)}` : '-', alignment: 'center', bold: true, fontSize: 8, color: totalDue > 0 ? '#dc2626' : '#64748b', fillColor: '#f1f5f9', margin: [0, 6, 0, 6] },
+                { text: fmt(totalRisk), alignment: 'right', bold: true, fontSize: 9, color: brandColor, fillColor: '#f1f5f9', margin: [0, 6, 0, 6] },
+                { text: `${highCount} High Risk`, alignment: 'center', bold: true, fontSize: 7.5, color: '#dc2626', fillColor: '#f1f5f9', margin: [0, 6, 0, 6] }
+            ]);
             const docDefinition = {
                 pageSize: 'A4',
                 pageOrientation: 'portrait',
-                pageMargins: [28, 36, 28, 36],
+                pageMargins: [28, 34, 28, 38],
                 defaultStyle: { font: 'Roboto', fontSize: 8.5, color: '#1e293b' },
                 styles: {
-                    header: { fontSize: 16, bold: true, color: '#0f172a' },
-                    subHeader: { fontSize: 13.5, bold: true, color: brandColor, alignment: 'right' },
-                    th: { bold: true, fillColor: brandColor, color: '#ffffff', margin: [0, 5, 0, 5], fontSize: 8 }
+                    header: { fontSize: 15.5, bold: true, color: '#0f172a' },
+                    subHeader: { fontSize: 13, bold: true, color: brandColor, alignment: 'right' },
+                    th: { bold: true, fillColor: brandColor, color: '#ffffff', margin: [0, 6, 0, 6], fontSize: 7.5 }
                 },
-                background: function () { return { canvas: [{ type: 'rect', x: 0, y: 0, w: 595.28, h: 6, color: brandColor }] }; },
+                background: function () { return { canvas: [{ type: 'rect', x: 0, y: 0, w: 595.28, h: 5, color: brandColor }] }; },
                 footer: function (currentPage, pageCount) {
                     return {
-                        columns: [
-                            { text: `Generated on ${fmtDate(todayStr)} • SOLLO ERP`, fontSize: 7.5, color: '#94a3b8' },
-                            { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, bold: true, color: '#64748b' }
-                        ],
-                        margin: [28, 10, 28, 0]
+                        margin: [28, 6, 28, 0],
+                        stack: [
+                            { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 539, y2: 0, lineWidth: 0.5, lineColor: '#e2e8f0' }], margin: [0, 0, 0, 5] },
+                            {
+                                columns: [
+                                    { text: `${biz.name || 'SOLLO ERP'} • Generated ${fmtDate(todayStr)}`, fontSize: 7.5, color: '#64748b' },
+                                    { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, bold: true, color: '#475569' }
+                                ]
+                            }
+                        ]
                     };
                 },
                 content: [
@@ -1799,42 +1848,42 @@ const app = {
                             {
                                 width: '*',
                                 stack: [
-                                    (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [110, 40], margin: [0, 0, 0, 6] } : null,
+                                    (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [100, 36], margin: [0, 0, 0, 5] } : null,
                                     { text: biz.name || 'Company Name', style: 'header' },
-                                    bizLoc ? { text: bizLoc, fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] } : null,
-                                    biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null
+                                    bizLoc ? { text: bizLoc, fontSize: 7.8, color: '#64748b', margin: [0, 2, 0, 0] } : null,
+                                    biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 7.8, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null
                                 ].filter(Boolean)
                             },
                             {
-                                width: 210,
+                                width: 225,
                                 stack: [
                                     { text: 'SILENT CUSTOMER RADAR', style: 'subHeader' },
-                                    { text: 'Regular Buyers Overdue for Reorder', alignment: 'right', fontSize: 9, bold: true, color: '#475569', margin: [0, 3, 0, 0] },
-                                    { text: `As of ${fmtDate(todayStr)}`, alignment: 'right', fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] }
+                                    { text: viewSubtitle, alignment: 'right', fontSize: 8.2, bold: true, color: '#475569', margin: [0, 3, 0, 0] },
+                                    { text: `As of ${fmtDate(todayStr)}`, alignment: 'right', fontSize: 7.8, color: '#64748b', margin: [0, 2, 0, 0] }
                                 ]
                             }
                         ],
-                        margin: [0, 0, 0, 14]
+                        margin: [0, 0, 0, 12]
                     },
                     {
                         table: {
-                            widths: ['*', 'auto', 'auto'],
+                            widths: ['*', '*', '*', '*'],
                             body: [[
-                                { stack: [{ text: 'SILENT CUSTOMERS', fontSize: 7, bold: true, color: '#64748b' }, { text: String(list.length), fontSize: 12, bold: true, color: '#d97706', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
-                                { stack: [{ text: 'HIGH RISK (60D+)', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: String(highCount), fontSize: 12, bold: true, color: '#dc2626', alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
-                                { stack: [{ text: 'EST. MONTHLY VALUE AT RISK', fontSize: 7, bold: true, color: brandColor, alignment: 'right' }, { text: fmt(totalRisk), fontSize: 12, bold: true, color: brandColor, alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#eef4fa', margin: [8, 6, 8, 6] }
+                                { stack: [{ text: 'ACCOUNTS AT RISK', fontSize: 6.8, bold: true, color: '#64748b' }, { text: String(list.length), fontSize: 12.5, bold: true, color: '#0f172a', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'BREAKDOWN', fontSize: 6.8, bold: true, color: '#64748b' }, { text: `${silentCnt} Silent • ${itemCnt} Item • ${volCnt} Vol`, fontSize: 8.2, bold: true, color: '#334155', margin: [0, 4, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'PENDING DUES', fontSize: 6.8, bold: true, color: '#64748b', alignment: 'right' }, { text: fmt(totalDue), fontSize: 11, bold: true, color: totalDue > 0 ? '#dc2626' : '#16a34a', alignment: 'right', margin: [0, 3, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
+                                { stack: [{ text: 'EST. MONTHLY RISK', fontSize: 6.8, bold: true, color: brandColor, alignment: 'right' }, { text: fmt(totalRisk), fontSize: 11.5, bold: true, color: brandColor, alignment: 'right', margin: [0, 2.5, 0, 0] }], fillColor: '#eef4fa', margin: [8, 6, 8, 6] }
                             ]]
                         },
                         layout: { hLineWidth: () => 0.75, vLineWidth: () => 0.5, hLineColor: () => '#cbd5e1', vLineColor: () => '#e2e8f0' },
-                        margin: [0, 0, 0, 14]
+                        margin: [0, 0, 0, 12]
                     },
                     {
-                        table: { headerRows: 1, widths: [20, '*', 64, 68, 'auto', 64], body: tableBody },
+                        table: { headerRows: 1, dontBreakRows: true, keepWithHeaderRows: 1, widths: [20, '*', 48, 58, 76, 58], body: tableBody },
                         layout: {
-                            hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? 1.2 : 0.5; },
-                            vLineWidth: () => 0.5,
-                            hLineColor: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? brandColor : '#cbd5e1'; },
-                            vLineColor: () => '#e2e8f0',
+                            hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length - 1 || i === node.table.body.length) ? 1 : 0.4; },
+                            vLineWidth: () => 0,
+                            hLineColor: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length) ? brandColor : '#e2e8f0'; },
                             paddingLeft: () => 5,
                             paddingRight: () => 5
                         }
@@ -2733,7 +2782,7 @@ const app = {
             for (const store of stores) {
                 const records = await window.getAllRecords(store).catch(() => []);
                 pendingCount += records.filter(r => {
-                    if (!r._lastModified) return true;
+                    if (!r._lastModified) return lastBackup === 0;
                     return new Date(r._lastModified).getTime() > lastBackup;
                 }).length;
             }
@@ -3335,7 +3384,6 @@ const app = {
 
         if (csvContent && window.Utils) {
             window.Utils.downloadFile(csvContent, filename, "text/csv");
-            window.Utils.showToast("Template Downloaded!");
         }
     },
 
@@ -3687,7 +3735,7 @@ const app = {
             
             statement.timeline.forEach(t => {
                 if (t.isInvoice && t.id !== 'open-bal') {
-                    const doc = partyType === 'Customer' ? 
+                    const doc = String(partyType).toLowerCase() === 'customer' ?
                         UI.state.rawData.sales.find(s => s.id === t.id) : 
                         UI.state.rawData.purchases.find(p => p.id === t.id);
                     if (doc && (doc.status === 'Open' || doc.status === 'Cancelled')) return; // Skip Drafts & Cancelled!
@@ -3708,7 +3756,7 @@ const app = {
             // 🚨 ENTERPRISE FIX: Restored the beautiful Pill Badges and multiline layout!
             const formatAmt = (amt) => '\u20B9' + Math.abs(amt).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
             
-            if (partyType === 'Customer') {
+            if (String(partyType).toLowerCase() === 'customer') {
                 if (bal > 0.01) { balText = `Closing Balance:<br><span style="font-size: 16px;">${formatAmt(bal)}</span> <br><span style="display:inline-block; margin-top:6px; margin-bottom:2px; background:#dc2626; color:#ffffff !important; padding:4px 10px; border-radius:6px; font-weight:900; font-size:11px; letter-spacing:0.5px; box-shadow:0 2px 4px rgba(220,38,38,0.3);">TO RECEIVE</span>`; balColor = 'var(--md-on-surface)'; }
                 else if (bal < -0.01) { balText = `Closing Balance:<br><span style="font-size: 16px;">${formatAmt(bal)}</span> <br><span style="display:inline-block; margin-top:6px; margin-bottom:2px; background:#16a34a; color:#ffffff !important; padding:4px 10px; border-radius:6px; font-weight:900; font-size:11px; letter-spacing:0.5px; box-shadow:0 2px 4px rgba(22,163,74,0.3);">ADVANCE</span>`; balColor = 'var(--md-on-surface)'; }
                 else { balText = `Closing Balance:<br><span style="font-size: 16px;">${formatAmt(0)}</span> <br><span style="display:inline-block; margin-top:6px; margin-bottom:2px; background:#475569; color:#ffffff !important; padding:4px 10px; border-radius:6px; font-weight:900; font-size:11px; letter-spacing:0.5px; box-shadow:0 2px 4px rgba(71,85,105,0.3);">SETTLED</span>`; balColor = 'var(--md-text-muted)'; }
@@ -3720,7 +3768,7 @@ const app = {
             
             // 🚀 ENTERPRISE UPGRADE: EXPLICIT TAX-SPLIT ENGINE FOR LEDGER
             // Respects exact invoice mapping instead of guessing via FIFO!
-            if (Math.abs(bal) > 0.01 || true) {
+            if (partyId) {
                 const party = await getRecordById('ledgers', partyId) || { openingBalance: 0, balanceType: '' };
                 let ob = parseFloat(party.openingBalance) || 0;
                 let isAdv = String(partyType).toLowerCase() === 'customer' ? (String(party.balanceType || '').toLowerCase().includes('pay') || String(party.balanceType || '').toLowerCase().includes('credit')) : (String(party.balanceType || '').toLowerCase().includes('receive') || String(party.balanceType || '').toLowerCase().includes('debit'));
@@ -3730,7 +3778,7 @@ const app = {
                 let trueBalNonGST = !isAdv ? ob : -ob; // Legacy Opening Balance falls to Non-GST
 
                 const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : 'firm1';
-                const isCustomer = partyType === 'Customer';
+                const isCustomer = String(partyType).toLowerCase() === 'customer';
                 const partyDocs = window.UI.state.rawData[isCustomer ? 'sales' : 'purchases'] || [];
                 const partyReceipts = window.UI.state.rawData.cashbook || [];
 
@@ -5597,7 +5645,7 @@ if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId)
     data.paymentMethod = 'Split';
     
     // We assign 'Unpaid' so the central FIFO waterfall engine tracks the remaining debt, but we PRESERVE the user's manual completed date!
-    data.status = 'Unpaid'; 
+    data.status = (splitConfirmed && splitConfirmed.credit <= 0.01) ? 'Completed' : 'Unpaid'; 
     data.notes = (data.notes || '') + `\n[Split Tender: ₹${splitConfirmed.cash} Cash, ₹${splitConfirmed.bank} Bank. Pending: ₹${splitConfirmed.credit}]`;
 }
 
@@ -6390,7 +6438,8 @@ if (data.id && splitConfirmed) {
                     // 🚨 SAVE THE SECONDARY SPLIT PAYMENT TO THE CASHBOOK
                     if (isSplitActive && splitAmount > 0 && !app.state.currentReceiptId) {
                         const mode2 = document.getElementById(`pay-${type}-mode-2`).value;
-                        const account2 = mode2.toLowerCase().includes('cash') ? 'cash' : (accountId === 'cash' ? '' : accountId); 
+                        const defaultBankAcc = ((window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.accounts) || []).find(a => a.id !== 'cash' && a.firmId === app.state.firmId);
+                        const account2 = mode2.toLowerCase().includes('cash') ? 'cash' : (accountId === 'cash' ? (defaultBankAcc ? defaultBankAcc.id : '') : accountId); 
                         
                         const data2 = {
                             id: Utils.generateId(),
@@ -6403,7 +6452,7 @@ if (data.id && splitConfirmed) {
                             type: type,
                             amount: splitAmount,
                             mode: mode2,
-                            accountId: account2 || accountId, // Smart fallback to keep banking aligned
+                            accountId: account2 || (mode2.toLowerCase().includes('cash') ? 'cash' : ''), // Smart fallback without misrouting Bank/UPI to Cash
                             ref: manualRef,
                             invoiceRef: selectedInvoiceRef, 
                             desc: (document.getElementById(`pay-${type}-notes`).value || (type === 'in' ? 'Payment Received' : 'Payment Made')) + ' (Part 2/2)',
@@ -6936,11 +6985,9 @@ if (data.id && splitConfirmed) {
             const isNonGST = item.doc.invoiceType === 'Non-GST';
             
             // 🚨 STRICT BILL LINKING: Only complete bills that have explicitly linked payments/returns
-            advNonGST = 0;
-            advGST = 0;
             
             if (finalBal <= 0.01) {
-                if (item.doc.status === 'Shipped') {
+                if (item.doc.status === 'Shipped' || item.doc.status === 'Unpaid') {
                     item.doc._preCompleteStatus = item.doc._preCompleteStatus || item.doc.status; 
                     item.doc.status = 'Completed';
                     const fallbackDate = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
@@ -8173,7 +8220,7 @@ if (data.id && splitConfirmed) {
             currColor = (party.type === 'Customer' ? bal > 0.01 : bal < -0.01) ? '#dc2626' : '#16a34a';
 
             // GST Split Math (Supports both Dues and Advances for Customer & Supplier)
-            if (Math.abs(bal) > 0.01 || true) {
+            if (party && party.id) {
                 let trueBalGST = 0;
                 let trueBalNonGST = 0;
                 const isCustomer = party.type === 'Customer';
@@ -9434,9 +9481,9 @@ if (data.id && splitConfirmed) {
                 content: [
                     {
                         columns: [
-                            { width: '*', stack: [ (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [140, 60], margin: [0, 0, 0, 12] } : null, { text: biz.name || 'Company Name', style: 'header' } ].filter(Boolean) },
-                            { width: 220, stack: [ { text: 'AUTO REORDER LIST', style: 'subHeader' }, { text: 'Date Generated: ' + window.Utils.getLocalDate(), alignment: 'right', fontSize: 10, bold: true, color: '#64748b', margin: [0, 2, 0, 16] } ] }
-                        ], margin: [0, 0, 0, 32]
+                            { width: '*', stack: [ (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [120, 44], margin: [0, 0, 0, 8] } : null, { text: biz.name || 'Company Name', style: 'header' }, ([biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '')) ? { text: [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : ''), fontSize: 8.5, color: '#64748b', margin: [0, 3, 0, 0] } : null, biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8.5, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null ].filter(Boolean) },
+                            { width: 220, stack: [ { text: 'AUTO REORDER LIST', style: 'subHeader' }, { text: 'As of ' + window.Utils.formatDateDisplay(window.Utils.getLocalDate()), alignment: 'right', fontSize: 9.5, bold: true, color: '#64748b', margin: [0, 4, 0, 0] }, { text: `${reorderRows.length} ${reorderRows.length === 1 ? 'Item' : 'Items'} Below Min Stock`, alignment: 'right', fontSize: 8.5, color: '#d97706', bold: true, margin: [0, 3, 0, 0] } ] }
+                        ], margin: [0, 0, 0, 22]
                     },
                     {
                         table: { headerRows: 1, widths: ['*', 'auto', 'auto', 'auto', 'auto'], body: tableBody },
@@ -9549,8 +9596,8 @@ if (data.id && splitConfirmed) {
                 content: [
                     {
                         columns: [
-                            { width: '*', stack: [ (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [140, 60], margin: [0, 0, 0, 10] } : null, { text: biz.name || 'Company Name', style: 'header' } ].filter(Boolean) },
-                            { width: 220, stack: [ { text: 'ITEM PROFITABILITY', style: 'subHeader' }, { text: `Period: ${window.Utils.formatDateDisplay(fromVal)} to ${window.Utils.formatDateDisplay(toVal)}`, alignment: 'right', fontSize: 10, bold: true, color: '#64748b', margin: [0, 2, 0, 12] } ] }
+                            { width: '*', stack: [ (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [120, 44], margin: [0, 0, 0, 8] } : null, { text: biz.name || 'Company Name', style: 'header' }, ([biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '')) ? { text: [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : ''), fontSize: 8.5, color: '#64748b', margin: [0, 3, 0, 0] } : null, biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8.5, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null ].filter(Boolean) },
+                            { width: 220, stack: [ { text: 'ITEM PROFITABILITY', style: 'subHeader' }, { text: `Period: ${window.Utils.formatDateDisplay(fromVal)} to ${window.Utils.formatDateDisplay(toVal)}`, alignment: 'right', fontSize: 9.5, bold: true, color: '#64748b', margin: [0, 4, 0, 0] } ] }
                         ], margin: [0, 0, 0, 22]
                     },
                     {
@@ -9790,9 +9837,9 @@ if (data.id && splitConfirmed) {
                 content: [
                     {
                         columns: [
-                            { width: '*', stack: [ (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [140, 60], margin: [0, 0, 0, 12] } : null, { text: biz.name || 'Company Name', style: 'header' } ].filter(Boolean) },
-                            { width: 220, stack: [ { text: 'DEAD STOCK AUDIT', style: 'subHeader' }, { text: 'Date Generated: ' + window.Utils.getLocalDate(), alignment: 'right', fontSize: 10, bold: true, color: '#64748b', margin: [0, 2, 0, 16] } ] }
-                        ], margin: [0, 0, 0, 32]
+                            { width: '*', stack: [ (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [120, 44], margin: [0, 0, 0, 8] } : null, { text: biz.name || 'Company Name', style: 'header' }, ([biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '')) ? { text: [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : ''), fontSize: 8.5, color: '#64748b', margin: [0, 3, 0, 0] } : null, biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8.5, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null ].filter(Boolean) },
+                            { width: 220, stack: [ { text: 'DEAD STOCK AUDIT', style: 'subHeader' }, { text: 'As of ' + window.Utils.formatDateDisplay(window.Utils.getLocalDate()), alignment: 'right', fontSize: 9.5, bold: true, color: '#64748b', margin: [0, 4, 0, 0] } ] }
+                        ], margin: [0, 0, 0, 22]
                     },
                     {
                         table: { headerRows: 1, widths: ['*', 'auto', 'auto', 'auto', 'auto'], body: tableBody },
@@ -11687,9 +11734,9 @@ if (data.id && splitConfirmed) {
                     const safeCsId = String(c.id || '').replace(/'/g, "\\'");
                     const safeCsName = String(c.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                     tableRowsHTML += `
-                    <tr class="tap-target" style="cursor:pointer;" onclick="if(window.app) window.app.openPartyLedger('${safeCsId}', 'customer', '${safeCsName}')">
+                    <tr class="tap-target" style="cursor:pointer;" onclick="if(window.app) window.app.openPartyLedger('${safeCsId}', 'Customer', '${safeCsName}')">
                         <td style="text-align:center;"><strong>#${idx + 1}</strong></td>
-                        <td><strong>${c.name}</strong></td>
+                        <td><strong>${window.escHtml ? window.escHtml(c.name) : c.name}</strong></td>
                         <td style="text-align:center;">${c.count}</td>
                         <td class="number-col"><strong>${formatMoney(c.total)}</strong></td>
                         <td class="number-col"><span style="background: var(--md-surface-variant); padding: 2px 6px; border-radius: 4px; font-weight: 800; font-size: 10px;">${pct}%</span></td>
@@ -12522,8 +12569,8 @@ if (data.id && splitConfirmed) {
                     tb30+=p.b30; tb60+=p.b60; tb90+=p.b90; tAll+=p.total;
                     const safePaId = String(p.id || '').replace(/'/g, "\\'");
                     const safePaName = String(p.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                    tableRowsHTML += `<tr class="tap-target" style="cursor:pointer;" onclick="if(window.app) window.app.openPartyLedger('${safePaId}', '${isRec ? 'customer' : 'supplier'}', '${safePaName}')">
-                        <td><strong>${p.name}</strong></td>
+                    tableRowsHTML += `<tr class="tap-target" style="cursor:pointer;" onclick="if(window.app) window.app.openPartyLedger('${safePaId}', '${isRec ? 'Customer' : 'Supplier'}', '${safePaName}')">
+                        <td><strong>${window.escHtml ? window.escHtml(p.name) : p.name}</strong></td>
                         <td class="number-col" style="color:var(--md-success);">${p.b30 > 0 ? formatMoney(p.b30) : '-'}</td>
                         <td class="number-col" style="color:#d97706;">${p.b60 > 0 ? formatMoney(p.b60) : '-'}</td>
                         <td class="number-col" style="color:var(--md-error);">${p.b90 > 0 ? formatMoney(p.b90) : '-'}</td>
@@ -12656,11 +12703,12 @@ if (data.id && splitConfirmed) {
                 const docs = (await window.getAllRecords('purchases', 'firmId', firmId) || []).filter(p => p.status !== 'Open' && p.status !== 'Cancelled' && p.date >= fromDate && p.date <= toDate && p.invoiceType !== 'Non-GST');
                 docs.sort((a,b) => window.Utils.safeDate(a.date) - window.Utils.safeDate(b.date));
                 
-                let tTaxable = 0, tCgst = 0, tSgst = 0, tItc = 0;
+                let tTaxable = 0, tCgst = 0, tSgst = 0, tItc = 0, b2bCount = 0;
                 docs.forEach(p => {
                     const supplierObj = (UI.state.rawData.ledgers || []).find(l => String(l.id) === String(p.supplierId));
                     const snapshotGst = (p.supplierGst || p.gstin || (supplierObj && supplierObj.gst) || '').trim();
                     if (snapshotGst.length !== 15) return;
+                    b2bCount++;
                     p.supplierGst = snapshotGst;
                     const mult = p.documentType === 'return' ? -1 : 1;
                     const rawSub = Math.abs(parseFloat(p.subtotal) || 0);
@@ -12682,7 +12730,7 @@ if (data.id && splitConfirmed) {
                     <tr class="tap-target" style="cursor:pointer;" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('purchase', '${safeGstrId}', '${gstrDocType}')">
                         <td class="uni-date-col">${window.Utils.formatDateDisplay(p.date)}</td>
                         <td class="uni-doc-col"><strong>${docLabel}</strong> ${mult < 0 ? `<span class="uni-pill uni-pill-ret" style="color:var(--md-error); font-size:9px; font-weight:800;">DR NOTE</span>` : ''}${refSub}</td>
-                        <td>${p.supplierName} <br><span style="font-size:10px; color:var(--md-text-muted); font-family: monospace;">${p.supplierGst || 'UNREGISTERED'}</span></td>
+                        <td>${window.escHtml ? window.escHtml(p.supplierName) : p.supplierName} <br><span style="font-size:10px; color:var(--md-text-muted); font-family: monospace;">${window.escHtml ? window.escHtml(p.supplierGst || 'UNREGISTERED') : (p.supplierGst || 'UNREGISTERED')}</span></td>
                         <td class="number-col">${formatMoney(taxable)}</td>
                         <td class="number-col" style="color:var(--md-primary);">${formatMoney(halfGst)}</td>
                         <td class="number-col" style="color:var(--md-primary);">${formatMoney(halfGst)}</td>
@@ -12691,12 +12739,12 @@ if (data.id && splitConfirmed) {
                 });
 
                 kpiCardsHTML = `
-                    <div class="kpi-box"><div class="kpi-label">Total B2B Bills</div><div class="kpi-value">${docs.length}</div></div>
+                    <div class="kpi-box"><div class="kpi-label">Total B2B Bills</div><div class="kpi-value">${b2bCount}</div></div>
                     <div class="kpi-box"><div class="kpi-label">Taxable Purchase Val</div><div class="kpi-value">${formatMoney(tTaxable)}</div></div>
                     <div class="kpi-box"><div class="kpi-label" style="color: var(--md-success);">Total ITC Claimable</div><div class="kpi-value" style="color: var(--md-success);">${formatMoney(tItc)}</div></div>
                 `;
                 
-                if(docs.length > 0) {
+                if(b2bCount > 0) {
                     tableRowsHTML += `<tr class="total-row">
                         <td colspan="3" style="text-align:right;">TOTAL ITC:</td>
                         <td class="number-col">${formatMoney(tTaxable)}</td>

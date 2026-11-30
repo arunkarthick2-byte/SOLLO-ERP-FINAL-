@@ -59,7 +59,7 @@
             return true; // Prevents the raw ugly red error from bubbling up to the user's browser
         };
     </script> <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
     <link rel="stylesheet" href="style.css">
@@ -1460,7 +1460,6 @@ Data & Security</strong>
                 </script>
             </div>
 
-            <div style="height: 80px;"></div>
         </main>
         
 
@@ -4878,7 +4877,13 @@ Data & Security</strong>
                 <div class="erp-segment-btn" data-mode="item_drop" onclick="if(window.app) window.app.setSilentRadarMode('item_drop', this)">Missed Item</div>
                 <div class="erp-segment-btn" data-mode="vol_drop" onclick="if(window.app) window.app.setSilentRadarMode('vol_drop', this)">Vol Drop</div>
             </div>
-            <div class="ded-section-title">Item & Reorder Radar (Tap Row for Ledger)</div>
+            <div class="ded-section-title" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span>Item & Reorder Radar</span>
+                <span id="btn-silent-radar-sort" class="tap-target" onclick="if(window.app && window.app.toggleSilentRadarSort) window.app.toggleSilentRadarSort()" style="display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: var(--md-primary); text-transform: none; cursor: pointer;">
+                    <span class="material-symbols-outlined" style="font-size: 14px;">swap_vert</span>
+                    <span id="label-silent-radar-sort">Sort: Value</span>
+                </span>
+            </div>
             <div id="silent-customers-list" class="ded-ledger-host" style="margin: 0 -16px; border-top: 1px solid var(--md-outline-variant);"></div>
         </div>
     </div>
@@ -5518,7 +5523,8 @@ Data & Security</strong>
                 <input type="hidden" id="adv-item-to-date" value="">
                 <div id="btn-adv-item-date" role="button" class="tap-target" onclick="if(window.openItemDateRangeModal) window.openItemDateRangeModal()" style="display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 4px; font-size: 13px; font-weight: 700; color: var(--md-text-muted); cursor: pointer; flex-shrink: 0; white-space: nowrap;">
                     <span id="label-adv-item-date">Filter Date</span>
-                    <span class="material-symbols-outlined" style="font-size: 16px;">calendar_month</span>
+                    <span id="icon-adv-item-date" class="material-symbols-outlined" style="font-size: 16px;">calendar_month</span>
+                    <span id="clear-adv-item-date" class="material-symbols-outlined" title="Clear Date Filter" onclick="event.stopPropagation(); document.getElementById('adv-item-from-date').value=''; document.getElementById('adv-item-to-date').value=''; if(window.applyAdvancedItemFilters) window.applyAdvancedItemFilters();" style="display: none; font-size: 16px; color: var(--md-error); padding: 2px;">close</span>
                 </div>
             </div>
 
@@ -5553,8 +5559,8 @@ Data & Security</strong>
     <script src="utils.js"></script>
     <script src="ui.js"></script>
     <script src="cloud.js"></script>
-    <script src="app.js"></script>
     <script src="state.js"></script>
+    <script src="app.js"></script>
     <script>
         setTimeout(function() {
             var sp = document.getElementById('splash-screen');
@@ -5576,7 +5582,7 @@ Data & Security</strong>
             loadSeq([
                 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js',
                 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js',
-                'https://cdn.jsdelivr.net/npm/html-to-pdfmake/browser.js',
+                'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js',
                 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
                 'https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js'
             ], 0);
@@ -7089,6 +7095,11 @@ Data & Security</strong>
         const btnEl = document.getElementById('btn-adv-item-date');
         if (lblEl && btnEl) {
             const fmtShort = (s) => { if (!s) return ''; const p = s.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}` : s; };
+            const hasRange = Boolean(fromDate || toDate);
+            const calIcon = document.getElementById('icon-adv-item-date');
+            const clrIcon = document.getElementById('clear-adv-item-date');
+            if (calIcon) calIcon.style.display = hasRange ? 'none' : 'inline-block';
+            if (clrIcon) clrIcon.style.display = hasRange ? 'inline-block' : 'none';
             if (fromDate && toDate) { lblEl.innerText = `${fmtShort(fromDate)}–${fmtShort(toDate)}`; btnEl.style.color = 'var(--md-primary)'; }
             else if (fromDate) { lblEl.innerText = `From ${fmtShort(fromDate)}`; btnEl.style.color = 'var(--md-primary)'; }
             else if (toDate) { lblEl.innerText = `To ${fmtShort(toDate)}`; btnEl.style.color = 'var(--md-primary)'; }

@@ -3,12 +3,13 @@ class SolloNavCard extends HTMLElement {
     // This runs the moment the tag appears on screen
     connectedCallback() {
         // We read the custom attributes you type into the HTML tag
-        const title = this.getAttribute('title') || 'Menu Item';
-        const subtitle = this.getAttribute('subtitle') || 'Tap to view';
-        const icon = this.getAttribute('icon') || 'chevron_right';
-        const iconColor = this.getAttribute('icon-color') || 'var(--md-primary)';
-        const iconBg = this.getAttribute('icon-bg') || 'rgba(0, 97, 164, 0.1)';
-        const action = this.getAttribute('onclick-action') || '';
+        const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const title = esc(this.getAttribute('title') || 'Menu Item');
+        const subtitle = esc(this.getAttribute('subtitle') || 'Tap to view');
+        const icon = esc(this.getAttribute('icon') || 'chevron_right');
+        const iconColor = esc(this.getAttribute('icon-color') || 'var(--md-primary)');
+        const iconBg = esc(this.getAttribute('icon-bg') || 'rgba(0, 97, 164, 0.1)');
+        const action = esc(this.getAttribute('onclick-action') || '');
         // We inject your exact existing HTML structure, dynamically inserting the variables!
         this.innerHTML = `
             <div class="m3-card tap-target" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border-bottom: 1px solid var(--md-outline-variant);" onclick="${action}">

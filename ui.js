@@ -715,6 +715,13 @@ const UI = {
     },
 
 
+    syncActivityStack: () => {
+        const openScreens = Array.from(document.querySelectorAll('.activity-screen.open'))
+            .sort((x, y) => (parseInt(x.style.zIndex, 10) || 4000) - (parseInt(y.style.zIndex, 10) || 4000));
+        openScreens.forEach((el, idx) => {
+            el.classList.toggle('sollo-under-stack', idx < openScreens.length - 1);
+        });
+    },
     openActivity: (activityId) => {
         const a = document.getElementById(activityId);
         if(!a) return;
@@ -738,7 +745,8 @@ const UI = {
             void a.offsetWidth; 
             
             requestAnimationFrame(() => { 
-                a.classList.add('open'); 
+                a.classList.add('open');
+                if (typeof UI.syncActivityStack === 'function') UI.syncActivityStack(); 
                 if (window.evaluateSmartZoom) setTimeout(window.evaluateSmartZoom, 100); 
             });
             
@@ -778,7 +786,8 @@ const UI = {
                 a.style.zIndex = highestZ + 10;
                 a.classList.remove('hidden'); 
                 a.style.display = 'flex'; 
-                a.classList.add('open'); // Force open instantly for the camera snapshot
+                a.classList.add('open');
+                if (typeof UI.syncActivityStack === 'function') UI.syncActivityStack(); // Force open instantly for the camera snapshot
                 
                 if (activityId === 'activity-sales-form') UI.state.activeActivity = 'sales';
                 else if (activityId === 'activity-purchase-form') UI.state.activeActivity = 'purchase';
@@ -889,6 +898,8 @@ const UI = {
                 
                 // Instantly hide the screen for the "After" snapshot
                 a.classList.remove('open');
+            a.classList.remove('sollo-under-stack');
+            if (typeof UI.syncActivityStack === 'function') UI.syncActivityStack();
                 a.classList.add('hidden');
                 a.style.display = '';
                 a.style.zIndex = ''; 
@@ -4457,9 +4468,6 @@ const UI = {
                                 <span style="display: inline-block; font-size: 10px; color: var(--md-text-muted); background: transparent; padding: 2px 4px; border-radius: 0; font-weight: 800; white-space: nowrap; line-height: 1.2; margin-top: 2px;">${item.gst || 0}% GST</span>
                                 <input type="hidden" class="row-gst" value="${item.gst || 0}">
                                 <input type="hidden" class="row-hsn" value="${item.hsn || ''}">
-                                <input type="hidden" class="row-item-id" value="${item.id}">
-                                <input type="hidden" class="row-item-name" value="${String(item.name || '').replace(/"/g, '&quot;')}">
-                                <input type="hidden" class="row-uom" value="${item.uom || ''}">
                             </div>
                         </div>
                         <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex-shrink: 0;">
@@ -5521,7 +5529,6 @@ const UI = {
             a.click();
             document.body.removeChild(a);
             setTimeout(() => { URL.revokeObjectURL(url); }, 1000); 
-            if (window.Utils) window.Utils.showToast("✅ Daybook Exported!");
         } catch (e) {
             if (window.Utils) window.Utils.alertModal(e.message, "CSV Error");
         }
@@ -5599,7 +5606,6 @@ const UI = {
             a.click();
             document.body.removeChild(a);
             setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
-            if (window.Utils) window.Utils.showToast("✅ P&L Exported!");
         } catch (e) {
             if (window.Utils) window.Utils.alertModal(e.message, "CSV Error");
         }
@@ -7829,6 +7835,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!window.Utils) window.Utils = {};
     
     window.Utils.showToast = function(message, type = 'success') {
+        message = String(message ?? '');
         // 1. Destroy any existing toast so they don't stack up and look messy
         const existing = document.getElementById('sollo-premium-toast');
         if (existing) existing.remove();

@@ -406,22 +406,40 @@ const Utils = {
     },
 
     // --- NEW CODE: TOAST ENGINE ---
-    showToast: (message) => {
+    showToast: (message, type = 'auto') => {
         const container = document.getElementById('toast-container');
-        if (!container) return;
-        
+        if (!container || !message) return;
+        const msg = String(message).trim();
+        const existing = Array.from(container.querySelectorAll('.toast'));
+        existing.forEach(el => {
+            if (el.dataset.msg === msg) el.remove();
+        });
+        while (container.children.length >= 2) {
+            container.firstElementChild.remove();
+        }
+        const resolvedType = type !== 'auto' ? type
+            : (/[⚠️❌]|failed|error|denied|cannot|blocked/i.test(msg) ? 'error'
+            : (/[✅]|saved|success|completed|updated|fixed/i.test(msg) ? 'success' : 'info'));
         const toast = document.createElement('div');
         toast.className = 'toast';
-        toast.innerText = message;
-        container.appendChild(toast);
-        
-        setTimeout(() => toast.classList.add('show'), 10); // Trigger animation
-        
-        // ENTERPRISE FIX: Increased the timeout to 3000ms so users can actually read AI and Error messages!
-        setTimeout(() => {
+        toast.dataset.msg = msg;
+        toast.style.pointerEvents = 'auto';
+        toast.style.cursor = 'pointer';
+        if (resolvedType === 'success') toast.style.background = 'var(--md-success)';
+        else if (resolvedType === 'error') toast.style.background = 'var(--md-error)';
+        toast.innerText = msg;
+        const dismiss = () => {
+            if (toast.dataset.closing) return;
+            toast.dataset.closing = '1';
+            clearTimeout(hideTimer);
             toast.classList.remove('show');
-            setTimeout(() => toast.remove(), 300);
-        }, 3000);
+            setTimeout(() => toast.remove(), 250);
+        };
+        toast.addEventListener('click', dismiss, { once: true });
+        container.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.add('show'));
+        const duration = resolvedType === 'error' ? 4000 : 2800;
+        const hideTimer = setTimeout(dismiss, duration);
     },
     // --- END OF NEW CODE ---
 
@@ -741,6 +759,21 @@ Please process this accordingly. Thank you!`;
             const file = new File([blob], fileName, { type: "application/json" });
 
             // ENTERPRISE FIX: Force direct download to the "Downloads" folder to prevent Share Menu crashes
+            if (typeof window.showSaveFilePicker === 'function') {
+                try {
+                    const handle = await window.showSaveFilePicker({
+                        suggestedName: fileName,
+                        types: [{ description: 'SOLLO Backup JSON', accept: { 'application/json': ['.json'] } }]
+                    });
+                    const writable = await handle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                    if (window.Utils) window.Utils.showToast("✅ Backup successfully saved!");
+                    return;
+                } catch (pickerErr) {
+                    if (pickerErr && pickerErr.name === 'AbortError') return;
+                }
+            }
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.style.display = "none";
@@ -755,7 +788,6 @@ Please process this accordingly. Thank you!`;
                 if (a.parentNode) document.body.removeChild(a);
             }, 60000);
             
-            if (window.Utils) window.Utils.showToast("✅ Backup successfully saved to Downloads!");
         } catch (e) {
             console.error("Database Export Error:", e);
             if (window.Utils) window.Utils.alertModal("Database Error: Could not generate export file.", "Export Failed");
@@ -776,7 +808,7 @@ Please process this accordingly. Thank you!`;
                         window.location.reload(true);
                     }
                 } catch (err) {
-                    alert("Invalid backup file. Make sure it is a valid SOLLO JSON backup.");
+                    window.Utils.showToast("Invalid backup file. Make sure it is a valid SOLLO JSON backup.");
                 }
             };
             reader.readAsText(file);
@@ -786,7 +818,7 @@ Please process this accordingly. Thank you!`;
             return;
         }
 
-        alert("Please select a valid JSON backup file to restore your database.");
+        window.Utils.showToast("Please select a valid JSON backup file to restore your database.");
     },
 
     // ==========================================
@@ -870,7 +902,7 @@ Please process this accordingly. Thank you!`;
             }
         } catch (err) {
             console.error("PDF Share Error:", err);
-            alert("Could not share PDF. Please download it instead.");
+            window.Utils.showToast("Could not share PDF. Please download it instead.");
         }
     },
 
@@ -1085,7 +1117,7 @@ Please process this accordingly. Thank you!`;
 
         } catch (err) {
             console.error("Preview Generation Failed", err);
-            alert("Failed to generate preview.");
+            window.Utils.showToast("Failed to generate preview.");
         } finally {
             element.style.width = origWidth;
             element.style.minWidth = origMinWidth;
@@ -2203,7 +2235,7 @@ const pdf = window.currentActivePDF;
                             <span class="material-symbols-outlined" style="font-size:20px;color:${primaryCol};flex-shrink:0;">calendar_month</span>
                             <strong style="font-size:15px;font-weight:600;color:${fgMain};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(title).replace(/</g,'&lt;')}</strong>
                         </div>
-                        <span id="pdf-dr-close" class="material-symbols-outlined tap-target" style="color:${fgMuted};font-size:22px;cursor:pointer;padding:2px;flex-shrink:0;">close</span>
+                        <span id="pdf-dr-close" class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;padding:2px;flex-shrink:0;">close</span>
                     </div>
                     <div style="padding:14px 16px 16px;">
                         <div id="pdf-dr-chips" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:${bgVariant};padding:4px;border-radius:8px;border:1px solid ${borderCol};margin-bottom:14px;">
@@ -2336,7 +2368,7 @@ const pdf = window.currentActivePDF;
             return;
         }
         const nameEl = document.getElementById('report-party-name');
-        if (!nameEl) return alert("Report data not found.");
+        if (!nameEl) return window.Utils.showToast("Report data not found.");
         const partyName = nameEl.innerText.trim();
         let isAccount = false;
         
@@ -2360,7 +2392,7 @@ const pdf = window.currentActivePDF;
             }
         }
         
-        if (!party) return alert("Could not identify details for: " + partyName);
+        if (!party) return window.Utils.showToast("Could not identify details for: " + partyName);
 
         const dateRange = await window.Utils.pickPdfDateRange(`Statement Period — ${party.name}`);
         if (!dateRange) return;
@@ -3257,7 +3289,7 @@ const pdf = window.currentActivePDF;
     // --- ENTERPRISE UPGRADE: TRUE EXCEL (.XLSX) EXPORTER ---
     exportGSTExcel: async (reportData) => {
         try {
-            if (typeof XLSX === 'undefined') return alert("Excel Engine loading... Please try again in 2 seconds.");
+            if (typeof XLSX === 'undefined') return window.Utils.showToast("Excel Engine loading... Please try again in 2 seconds.");
 
             const wb = XLSX.utils.book_new();
 
@@ -3357,13 +3389,13 @@ const pdf = window.currentActivePDF;
             if (window.Utils) window.Utils.showToast("✅ Excel Report Generated!");
         } catch (e) {
             console.error(e);
-            alert("Excel Export failed.");
+            window.Utils.showToast("Excel Export failed.");
         }
     },
 
     exportArrayToExcel: async (dataArray, filename) => {
         if (!dataArray || !dataArray.length) return Utils.showToast("No data to export!");
-        if (typeof XLSX === 'undefined') return alert("Excel Engine loading... Please try again.");
+        if (typeof XLSX === 'undefined') return window.Utils.showToast("Excel Engine loading... Please try again.");
 
         // Convert JSON to Excel Sheet
         const ws = XLSX.utils.json_to_sheet(dataArray);
@@ -3510,7 +3542,7 @@ const pdf = window.currentActivePDF;
                 console.error("PDF Engine RAM Exhaustion Error:", genErr);
                 if (document.getElementById('pdf-share-blocker')) document.getElementById('pdf-share-blocker').remove();
                 // 🚨 ENTERPRISE FIX: Ultimate Fallback to Native Browser Print if RAM is completely exhausted!
-                alert("The document is too large to share directly on this device. Falling back to Native Print.");
+                window.Utils.showToast("The document is too large to share directly on this device. Falling back to Native Print.");
                 
                 const style = document.createElement('style');
                 style.innerHTML = `@media print { body * { visibility: hidden !important; } #${elementId}, #${elementId} * { visibility: visible !important; } #${elementId} { position: absolute; left: 0; top: 0; width: 100%; margin:0; padding:0; } }`;
@@ -3972,6 +4004,39 @@ const pdf = window.currentActivePDF;
             document.body.style.overflow = 'hidden'; 
             document.body.appendChild(viewer);
             
+            const polishPdfTables = (node) => {
+                if (!node || typeof node !== 'object') return;
+                if (Array.isArray(node)) { node.forEach(polishPdfTables); return; }
+                if (node.table) {
+                    if (node.table.dontBreakRows === undefined) node.table.dontBreakRows = true;
+                    if (node.table.headerRows && node.table.keepWithHeaderRows === undefined) node.table.keepWithHeaderRows = 1;
+                }
+                if (node.columns) polishPdfTables(node.columns);
+                if (node.stack) polishPdfTables(node.stack);
+            };
+            if (docDefinition && docDefinition.content) polishPdfTables(docDefinition.content);
+            if (docDefinition && !docDefinition.footer) {
+                const todayIso = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+                const genDate = (window.Utils && window.Utils.formatDateDisplay) ? window.Utils.formatDateDisplay(todayIso) : todayIso;
+                const lineW = docDefinition.pageOrientation === 'landscape' ? 785 : 539;
+                if (Array.isArray(docDefinition.pageMargins) && docDefinition.pageMargins.length === 4 && docDefinition.pageMargins[3] < 34) {
+                    docDefinition.pageMargins[3] = 34;
+                } else if (!docDefinition.pageMargins) {
+                    docDefinition.pageMargins = [28, 28, 28, 36];
+                }
+                docDefinition.footer = (currentPage, pageCount) => ({
+                    margin: [28, 6, 28, 0],
+                    stack: [
+                        { canvas: [{ type: 'line', x1: 0, y1: 0, x2: lineW, y2: 0, lineWidth: 0.5, lineColor: '#e2e8f0' }], margin: [0, 0, 0, 5] },
+                        {
+                            columns: [
+                                { text: `Generated ${genDate}`, fontSize: 7.5, color: '#64748b' },
+                                { text: `Page ${currentPage} of ${pageCount}`, fontSize: 7.5, color: '#64748b', alignment: 'right' }
+                            ]
+                        }
+                    ]
+                });
+            }
             const pdfGenerator = pdfMake.createPdf(docDefinition);
             pdfGenerator.getBlob(async (pdfBlob) => {
                 const readyPdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
@@ -4035,7 +4100,7 @@ const pdf = window.currentActivePDF;
 
         } catch (err) {
             console.error("Vector Generation Failed", err);
-            alert("Failed to generate PDF.");
+            window.Utils.showToast("Failed to generate PDF.");
         }
     }
 
@@ -4056,7 +4121,7 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
     }
 
     const party = await window.getRecordById('ledgers', partyId);
-    if (!party) return alert("Party not found in database.");
+    if (!party) return window.Utils.showToast("Party not found in database.");
     const dateRange = window.Utils && window.Utils.pickPdfDateRange ? await window.Utils.pickPdfDateRange(`Statement Period — ${party.name || partyName || 'Party'}`) : { from: '', to: '' };
     if (!dateRange) return;
     if (window.Utils) window.Utils.showToast("⚡ Generating Master Statement PDF...");

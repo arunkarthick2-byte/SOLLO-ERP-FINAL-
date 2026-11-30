@@ -52,8 +52,9 @@ const initDB = () => {
         if (navigator.storage && navigator.storage.persist) {
             try {
                 const isPersisted = await navigator.storage.persist();
+                const isStandalonePwa = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
                 if (isPersisted) console.log("🔒 ERP Vault Locked: Data Persistence Granted.");
-                else console.warn("⚠️ Persistence denied by browser. Data may be at risk if storage gets full.");
+                else if (isStandalonePwa) console.warn("⚠️ Persistence denied by browser. Data may be at risk if storage gets full.");
 
                 // 🚨 ENTERPRISE UPGRADE: STORAGE QUOTA SHIELD
                 // Continuously monitors the phone's hard drive. If the phone hits 100% capacity, IndexedDB will silently drop data!
@@ -196,6 +197,7 @@ const getRecordById = (storeName, id) => {
             return resolve(undefined); // Safely return nothing instead of violently crashing
         }
         
+        if (!db) return resolve(undefined);
         const transaction = db.transaction(storeName, 'readonly');
         const store = transaction.objectStore(storeName);
         const request = store.get(id);
@@ -279,12 +281,16 @@ const deleteRecordById = async (storeName, id) => {
             request.onsuccess = (e) => {
                 const cursor = e.target.result;
                 if (!cursor) return resolve(false);
-                if ((cursor.value.items || []).some(row => String(row.itemId) === String(id) || String(row.id) === String(id))) return resolve(true);
+                if (store === 'adjustments') {
+                    if (String(cursor.value.itemId) === String(id)) return resolve(true);
+                } else if ((cursor.value.items || []).some(row => String(row.itemId) === String(id) || String(row.id) === String(id))) {
+                    return resolve(true);
+                }
                 cursor.continue();
             };
             request.onerror = () => resolve(false);
         });
-        if (await checkItemUsage('sales') || await checkItemUsage('purchases')) {
+        if (await checkItemUsage('sales') || await checkItemUsage('purchases') || await checkItemUsage('adjustments') || await checkItemUsage('expenses')) {
             if (window.Utils) await window.Utils.alertModal(`Cannot delete ${oldRecord.name}. This product is used in historical invoices.`, "⚠️ INTEGRITY LOCK");
             return false;
         }
@@ -1191,7 +1197,8 @@ const executeColdStorageArchive = async () => {
                                     qty: parseFloat(i.qty) || 0,
                                     rate: parseFloat(i.rate) || 0,
                                     buyPrice: parseFloat(i.buyPrice) || 0,
-                                    gst: parseFloat(i.gst !== undefined ? i.gst : i.gstPercent) || 0
+                                    gst: parseFloat(i.gst !== undefined ? i.gst : i.gstPercent) || 0,
+                                    gstPercent: parseFloat(i.gstPercent !== undefined ? i.gstPercent : i.gst) || 0
                                 }));
                                 
                                 doc.notes = (doc.notes || '') + '\n[SYSTEM: Items archived to Cold Storage to save space.]';

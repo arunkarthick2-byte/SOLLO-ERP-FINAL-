@@ -9,7 +9,8 @@ window.AppState = new Proxy({
     profilePhone: '',
     profileEmail: '',
     profileGst: '',
-    profileAddress: ''
+    profileAddress: '',
+    profileState: ''
 }, {
     // 2. This runs automatically ANY time a value is changed!
     set(target, property, value) {

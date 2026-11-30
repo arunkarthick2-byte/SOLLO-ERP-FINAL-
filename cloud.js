@@ -181,7 +181,7 @@ const Cloud = {
                         const metaRes = await fetchWithTimeout('https://www.googleapis.com/drive/v3/files', {
                             method: 'POST',
                             headers: new Headers({
-                                'Authorization': 'Bearer ' + gapi.client.getToken().access_token,
+                                'Authorization': 'Bearer ' + (gapi.client.getToken()?.access_token || ''),
                                 'Content-Type': 'application/json'
                             }),
                             body: JSON.stringify(metadata)
@@ -195,7 +195,7 @@ const Cloud = {
                 let uploadRes = await fetchWithTimeout(`https://www.googleapis.com/upload/drive/v3/files/${finalFileId}?uploadType=media`, {
                     method: 'PATCH',
                     headers: new Headers({
-                        'Authorization': 'Bearer ' + gapi.client.getToken().access_token,
+                        'Authorization': 'Bearer ' + (gapi.client.getToken()?.access_token || ''),
                         'Content-Type': 'application/json'
                     }),
                     body: file
@@ -205,10 +205,17 @@ const Cloud = {
                     Cloud._autoBackup401Retried = false;
                     localStorage.setItem('sollo_last_backup', now.toString());
                     localStorage.removeItem('sollo_data_dirty');
+                    if (window.app && typeof window.app.checkPendingSyncs === 'function') window.app.checkPendingSyncs();
+                    if (window.UI && typeof window.UI.updateSettingsHealth === 'function') window.UI.updateSettingsHealth();
                     if (window.Utils) window.Utils.showToast("☁️ Auto-Backup Completed in Background!");
                     return true;
                 } else if (uploadRes.status === 404) {
                     localStorage.removeItem(`sollo_drive_file_id_${activeFirmId}`);
+                    if (!Cloud._autoBackup404Retried) {
+                        Cloud._autoBackup404Retried = true;
+                        return window.Cloud.autoBackup();
+                    }
+                    Cloud._autoBackup404Retried = false;
                 } else if (uploadRes.status === 401) {
                     console.warn("⚠️ Token expired. Attempting silent background renewal...");
                     
@@ -323,7 +330,7 @@ const Cloud = {
                         const metaRes = await fetchWithTimeout('https://www.googleapis.com/drive/v3/files', {
                             method: 'POST',
                             headers: new Headers({
-                                'Authorization': 'Bearer ' + gapi.client.getToken().access_token,
+                                'Authorization': 'Bearer ' + (gapi.client.getToken()?.access_token || ''),
                                 'Content-Type': 'application/json'
                             }),
                             body: JSON.stringify(metadata)
@@ -337,7 +344,7 @@ const Cloud = {
                 let uploadRes = await fetchWithTimeout(`https://www.googleapis.com/upload/drive/v3/files/${finalFileId}?uploadType=media`, {
                     method: 'PATCH',
                     headers: new Headers({
-                        'Authorization': 'Bearer ' + gapi.client.getToken().access_token,
+                        'Authorization': 'Bearer ' + (gapi.client.getToken()?.access_token || ''),
                         'Content-Type': 'application/json'
                     }),
                     body: file
@@ -348,6 +355,8 @@ const Cloud = {
                     // NEW: Save the timestamp of this successful backup
                     localStorage.setItem('sollo_last_backup', Date.now().toString());
                     localStorage.removeItem('sollo_data_dirty');
+                    if (window.app && typeof window.app.checkPendingSyncs === 'function') window.app.checkPendingSyncs();
+                    if (window.UI && typeof window.UI.updateSettingsHealth === 'function') window.UI.updateSettingsHealth();
                     // 🚨 SOLLO FIX: Upgraded the fading Toast to an unmissable Alert Modal!
                     if (window.Utils) window.Utils.alertModal("Your data has been securely backed up to Google Drive.", "✅ Backup Successful");
                 } else {
@@ -492,7 +501,7 @@ const Cloud = {
                 window.Utils.showToast("Downloading Backup...");
 
                 let fileRes = await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-                    headers: new Headers({ 'Authorization': 'Bearer ' + gapi.client.getToken().access_token }),
+                    headers: new Headers({ 'Authorization': 'Bearer ' + (gapi.client.getToken()?.access_token || '') }),
                 }, 35000);
 
                 if (fileRes.ok) {
