@@ -731,6 +731,7 @@ const UI = {
                 if (!isNaN(z) && z > highestZ) highestZ = z;
             });
             a.style.zIndex = highestZ + 10;
+            try { if (window.history && window.history.pushState) window.history.pushState({ internalRoute: true }, ''); } catch (e) {}
 
             a.classList.remove('hidden'); 
             a.style.display = 'flex'; 
@@ -6415,6 +6416,13 @@ const closeTopmostView = () => {
         else openFp.classList.remove('open');
         return true;
     }
+    const itemDateModal = document.getElementById('sollo-item-date-modal');
+    if (itemDateModal) {
+        const closeBtn = itemDateModal.querySelector('#item-dr-cancel, #item-dr-close');
+        if (closeBtn) closeBtn.click();
+        else itemDateModal.remove();
+        return true;
+    }
     const pdfDateModal = document.getElementById('sollo-pdf-date-modal');
     if (pdfDateModal) {
         const closeBtn = pdfDateModal.querySelector('#pdf-dr-cancel, #pdf-dr-close');
@@ -6654,16 +6662,26 @@ window.filterAdvReportView = (q) => {
     });
 };
 // 2. INTERCEPT HARDWARE BACK BUTTON
+const rearmBackGuard = () => {
+    setTimeout(() => {
+        try { if (window.history && window.history.pushState) window.history.pushState({ internalRoute: true }, ''); } catch (e) {}
+    }, 50);
+};
+document.addEventListener('pointerdown', () => {
+    try { if (!window.history.state || !window.history.state.internalRoute) window.history.pushState({ internalRoute: true }, ''); } catch (e) {}
+}, { once: true, passive: true });
 if (window.navigation) {
     window.navigation.addEventListener('navigate', (event) => {
         if (event.navigationType === 'traverse' || event.navigationType === 'back') {
+            if (!event.canIntercept) return;
             const dashBanner = document.getElementById('return-to-dash-banner');
             const isDashBannerActive = dashBanner && dashBanner.style.display !== 'none' && document.getElementById('tab-workspace') && !document.getElementById('tab-workspace').classList.contains('hidden');
-            const isAnythingOpen = isDashBannerActive || Array.from(document.querySelectorAll('.sub-modal-overlay[id^="popup-"]')).some(el => el.style.display === 'flex') || document.querySelectorAll('.bottom-sheet.open, .bottom-sheet.active, .activity-screen.open, .activity-screen.active, #activity-khata-viewer.open, #activity-account-viewer.open, #custom-numpad.active, #custom-numpad.open, #in-app-pdf-viewer, #manual-restore-overlay, [id^="ai-analytics-modal-"], #sollo-month-picker-overlay, #sollo-pdf-date-modal, #sheet-party-due-aging, #sheet-pin-setup.pin-modal-open, #split-tender-modal.open, .flatpickr-calendar.open, #enterprise-dialog:not(.hidden), #enterprise-confirm:not(.hidden), #enterprise-swipe:not(.hidden)').length > 0;
+            const isAnythingOpen = isDashBannerActive || Array.from(document.querySelectorAll('.sub-modal-overlay[id^="popup-"]')).some(el => el.style.display === 'flex') || document.querySelectorAll('.bottom-sheet.open, .bottom-sheet.active, .activity-screen.open, .activity-screen.active, #activity-khata-viewer.open, #activity-account-viewer.open, #custom-numpad.active, #custom-numpad.open, #in-app-pdf-viewer, #manual-restore-overlay, [id^="ai-analytics-modal-"], #sollo-month-picker-overlay, #sollo-item-date-modal, #sollo-pdf-date-modal, #sheet-party-due-aging, #sheet-pin-setup.pin-modal-open, #split-tender-modal.open, .flatpickr-calendar.open, #enterprise-dialog:not(.hidden), #enterprise-confirm:not(.hidden), #enterprise-swipe:not(.hidden)').length > 0;
             if (isAnythingOpen) {
                 event.intercept({
                     async handler() {
                         closeTopmostView();
+                        rearmBackGuard();
                     }
                 });
             } else {
@@ -6672,7 +6690,7 @@ if (window.navigation) {
                     if (window.Utils) window.Utils.showToast("Press back again to exit");
                     event.intercept({
                         handler() {
-                            window.history.pushState({ internalRoute: true }, '');
+                            rearmBackGuard();
                             setTimeout(() => { window.exitAppPrompted = false; }, 2000);
                         }
                     });
