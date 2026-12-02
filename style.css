@@ -12962,7 +12962,8 @@ html body.dark-mode .sticky-glass-top .search-bar:focus-within:not(#_):not(#__):
 html body #activity-report-viewer .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
 html body #activity-report-viewer .sticky-glass-top .search-bar:focus-within:not(#_):not(#__):not(#___):not(#____),
 html body #activity-master-view .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
-html body #activity-expense-ledger .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____) {
+html body #activity-expense-ledger .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
+html body #activity-silent-customers-report .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____) {
     background: transparent !important;
     border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
     border-bottom: none !important;
@@ -12970,7 +12971,8 @@ html body #activity-expense-ledger .sticky-glass-top .search-bar:not(#_):not(#__
 html body.dark-mode #activity-report-viewer .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
 html body.dark-mode #activity-report-viewer .sticky-glass-top .search-bar:focus-within:not(#_):not(#__):not(#___):not(#____),
 html body.dark-mode #activity-master-view .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
-html body.dark-mode #activity-expense-ledger .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____) {
+html body.dark-mode #activity-expense-ledger .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
+html body.dark-mode #activity-silent-customers-report .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____) {
     background: transparent !important;
     border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
     border-bottom: none !important;

@@ -4880,15 +4880,17 @@ Data & Security</strong>
         </div>
     </div>
     <div id="activity-silent-customers-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Silent Customer Radar</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportSilentCustomersPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                <input type="search" id="search-silent-customers" enterkeyhint="search" placeholder="Search customer or missed item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.renderSilentCustomersReport()">
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Silent Customer Radar</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportSilentCustomersPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar" style="margin-bottom: 0; padding-right: 8px;">
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                    <input type="search" id="search-silent-customers" enterkeyhint="search" placeholder="Search customer or missed item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.renderSilentCustomersReport()">
+                </div>
             </div>
             <div class="ded-kpi-strip">
                 <div class="ded-kpi-cell">
