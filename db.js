@@ -431,6 +431,19 @@ const saveInvoiceTransaction = async (storeName, data) => {
                 let targetPoolIsNonGST = storeName === 'adjustments' ? existingRecord.pool !== 'gst' : isNonGST;
                 let impactInPaise = Math.round(impact * 100);
 
+                if (storeName === 'purchases' && !isReturn && parseFloat(row.rate) > 0 && qty > 0) {
+                    let oldDiscountRatio = 0;
+                    const oldSubtotal = (existingRecord.items || []).reduce((sum, item) => sum + (Math.abs(parseFloat(item.qty) || 0) * (parseFloat(item.rate) || 0)), 0);
+                    if (existingRecord.discount > 0 && oldSubtotal > 0) oldDiscountRatio = existingRecord.discountType === '%' ? (existingRecord.discount / 100) : (existingRecord.discount / oldSubtotal);
+                    const oldUnitPrice = Math.max(0, parseFloat(row.rate) * (1 - oldDiscountRatio));
+                    const currStock = Math.max(0, parseFloat(dbItem.stock) || 0);
+                    const currPrice = parseFloat(dbItem.buyPrice) || 0;
+                    const remStock = currStock - qty;
+                    if (remStock > 0) {
+                        const revPrice = ((currStock * currPrice) - (qty * oldUnitPrice)) / remStock;
+                        if (revPrice > 0) dbItem.buyPrice = Math.round(revPrice * 100) / 100;
+                    }
+                }
                 if (targetPoolIsNonGST) {
                     dbItem.stockNonGst = (Math.round((parseFloat(dbItem.stockNonGst)||0) * 100) + impactInPaise) / 100;
                 } else {
@@ -513,7 +526,6 @@ const saveInvoiceTransaction = async (storeName, data) => {
 
                 let targetPoolIsNonGST = storeName === 'adjustments' ? data.pool !== 'gst' : isNonGST;
                 let impactInPaise = Math.round(impact * 100);
-
                 if (targetPoolIsNonGST) {
                     dbItem.stockNonGst = (Math.round((parseFloat(dbItem.stockNonGst)||0) * 100) + impactInPaise) / 100;
                 } else {
@@ -849,6 +861,10 @@ const triggerAutoBackup = async () => {
             const blob = new Blob([workerCode], { type: 'application/javascript' });
             const blobUrl = URL.createObjectURL(blob);
             const worker = new Worker(blobUrl);
+            worker.onerror = function() {
+                worker.terminate();
+                URL.revokeObjectURL(blobUrl);
+            };
 
             worker.onmessage = function(e) {
                 if (e.data.success) {
@@ -902,7 +918,9 @@ const exportDatabase = () => {
                 if (cursor) {
                     const record = cursor.value;
                     if (storeName === 'counters' || storeName === 'units' || storeName === 'expenseCategories') {
-                        backupData[storeName].push(record);
+                        if (!record.firmId || record.firmId === activeFirmId || String(record.id || '').startsWith(activeFirmId + '_')) {
+                            backupData[storeName].push(record);
+                        }
                     } else if (record.firmId === activeFirmId || record.id === activeFirmId) {
                         backupData[storeName].push(record);
                     }

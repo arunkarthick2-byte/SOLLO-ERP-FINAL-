@@ -411,7 +411,14 @@ const Cloud = {
         if (cloudData.trash && Array.isArray(cloudData.trash)) {
             for (let t = 0; t < cloudData.trash.length; t++) {
                 const trashedRecord = cloudData.trash[t];
-                if (trashedRecord._module) {
+                if (trashedRecord._module && trashedRecord.id) {
+                    let localActive = null;
+                    try {
+                        if (window.getRecordById) localActive = await window.getRecordById(trashedRecord._module, trashedRecord.id);
+                    } catch (e) {}
+                    const deletedAt = trashedRecord._deletedAt || trashedRecord._lastModified || '';
+                    const localMod = (localActive && localActive._lastModified) ? localActive._lastModified : '';
+                    if (localActive && localMod && deletedAt && localMod > deletedAt) continue;
                     trashedKeys.add(`${trashedRecord._module}:${trashedRecord.id}`);
                     deletes.push({ store: trashedRecord._module, id: trashedRecord.id });
                     puts.push({ store: 'trash', data: trashedRecord });
@@ -515,7 +522,7 @@ const Cloud = {
                     }
                     
                     window.Utils.showToast("✅ Restore Successful! Reloading...");
-                    setTimeout(() => window.location.reload(true), 1500);
+                    setTimeout(() => window.location.reload(), 1500);
                 } else {
                     if (fileRes.status === 401) {
                         gapi.client.setToken(null);

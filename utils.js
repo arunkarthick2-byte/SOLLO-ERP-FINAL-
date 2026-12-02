@@ -407,39 +407,60 @@ const Utils = {
 
     // --- NEW CODE: TOAST ENGINE ---
     showToast: (message, type = 'auto') => {
-        const container = document.getElementById('toast-container');
-        if (!container || !message) return;
-        const msg = String(message).trim();
-        const existing = Array.from(container.querySelectorAll('.toast'));
-        existing.forEach(el => {
-            if (el.dataset.msg === msg) el.remove();
-        });
-        while (container.children.length >= 2) {
-            container.firstElementChild.remove();
+        if (!message) return;
+        let msg = String(message).trim();
+        const existing = document.getElementById('sollo-premium-toast');
+        if (existing) existing.remove();
+        let icon = 'info';
+        let iconColor = '#60a5fa';
+        let badgeBg = 'rgba(96,165,250,0.16)';
+        let isError = false;
+        if (type === 'error' || msg.includes('⚠️') || msg.includes('❌') || /error|failed|cannot|denied|blocked/i.test(msg)) {
+            icon = 'error';
+            iconColor = '#f87171';
+            badgeBg = 'rgba(248,113,113,0.16)';
+            isError = true;
+            msg = msg.replace(/[⚠️❌🗑️]/g, '').trim();
+        } else if (type === 'success' || msg.includes('✅') || /success|saved|completed|updated|fixed/i.test(msg)) {
+            icon = 'check_circle';
+            iconColor = '#4ade80';
+            badgeBg = 'rgba(74,222,128,0.16)';
+            msg = msg.replace('✅', '').trim();
         }
-        const resolvedType = type !== 'auto' ? type
-            : (/[⚠️❌]|failed|error|denied|cannot|blocked/i.test(msg) ? 'error'
-            : (/[✅]|saved|success|completed|updated|fixed/i.test(msg) ? 'success' : 'info'));
+        try {
+            if (navigator.vibrate) navigator.vibrate(isError ? [20, 35, 20] : 10);
+        } catch (e) {}
+        const safeMsg = (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(msg) : msg.replace(/[&<>'"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[m]));
+        const duration = isError ? 3400 : 2000;
         const toast = document.createElement('div');
-        toast.className = 'toast';
-        toast.dataset.msg = msg;
-        toast.style.pointerEvents = 'auto';
-        toast.style.cursor = 'pointer';
-        if (resolvedType === 'success') toast.style.background = 'var(--md-success)';
-        else if (resolvedType === 'error') toast.style.background = 'var(--md-error)';
-        toast.innerText = msg;
+        toast.id = 'sollo-premium-toast';
+        toast.style.cssText = 'position:fixed;bottom:calc(92px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%) translateY(14px) scale(0.95);width:max-content;max-width:min(92vw,380px);box-sizing:border-box;background:#18181b;color:#f8fafc;border:1px solid rgba(255,255,255,0.14);padding:10px 16px 10px 11px;border-radius:999px;font-size:13.5px;font-weight:600;line-height:1.35;display:flex;align-items:center;gap:10px;box-shadow:0 10px 28px rgba(0,0,0,0.32),0 2px 6px rgba(0,0,0,0.14);z-index:2000000;opacity:0;transition:transform 0.24s cubic-bezier(0.22,1,0.36,1),opacity 0.2s ease;pointer-events:auto;cursor:pointer;';
+        toast.innerHTML = `<span style="flex-shrink:0;width:26px;height:26px;border-radius:999px;background:${badgeBg};display:inline-flex;align-items:center;justify-content:center;"><span class="material-symbols-outlined" style="font-size:17px;color:${iconColor};">${icon}</span></span><span style="flex:1;min-width:0;word-break:break-word;letter-spacing:0.15px;">${safeMsg}</span>`;
         const dismiss = () => {
             if (toast.dataset.closing) return;
             toast.dataset.closing = '1';
             clearTimeout(hideTimer);
-            toast.classList.remove('show');
-            setTimeout(() => toast.remove(), 250);
+            toast.style.transform = 'translateX(-50%) translateY(8px) scale(0.96)';
+            toast.style.opacity = '0';
+            setTimeout(() => toast.remove(), 200);
         };
+        toast._dismiss = dismiss;
         toast.addEventListener('click', dismiss, { once: true });
-        container.appendChild(toast);
-        requestAnimationFrame(() => toast.classList.add('show'));
-        const duration = resolvedType === 'error' ? 4000 : 2800;
+        document.body.appendChild(toast);
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                toast.style.transform = 'translateX(-50%) translateY(0) scale(1)';
+                toast.style.opacity = '1';
+            });
+        });
         const hideTimer = setTimeout(dismiss, duration);
+    },
+    hideToast: () => {
+        const t = document.getElementById('sollo-premium-toast');
+        if (t) {
+            if (typeof t._dismiss === 'function') t._dismiss();
+            else t.remove();
+        }
     },
     // --- END OF NEW CODE ---
 
@@ -1073,13 +1094,14 @@ Please process this accordingly. Thank you!`;
                 // 🚨 FIX: Force the print dialog to use the generated Blob instead of printing the screen background!
                 const iframe = document.createElement('iframe');
                 iframe.style.display = 'none';
-                iframe.src = URL.createObjectURL(pdfBlob);
+                const printUrl = URL.createObjectURL(pdfBlob);
+                iframe.src = printUrl;
                 document.body.appendChild(iframe);
                 
                 iframe.onload = function() {
                     setTimeout(() => {
                         iframe.contentWindow.print();
-                        setTimeout(() => { document.body.removeChild(iframe); }, 2000);
+                        setTimeout(() => { URL.revokeObjectURL(printUrl); document.body.removeChild(iframe); }, 2000);
                     }, 200);
                 };
             };
@@ -1228,7 +1250,7 @@ Please process this accordingly. Thank you!`;
         let discountAmt = doc.discountType === '%' ? (rawSubtotal * ((parseFloat(doc.discount) || 0) / 100)) : (parseFloat(doc.discount) || 0);
         if (rawSubtotal < 0 && discountAmt > 0) discountAmt = -discountAmt;
         if (Math.abs(discountAmt) > Math.abs(rawSubtotal)) discountAmt = rawSubtotal;
-        const isPostTaxDiscount = localStorage.getItem('sollo_discount_logic') === 'post_tax';
+        const isPostTaxDiscount = (doc.discountLogic || localStorage.getItem('sollo_discount_logic')) === 'post_tax';
         const discountRatio = (!isPostTaxDiscount && rawSubtotal !== 0) ? (discountAmt / rawSubtotal) : 0;
 
         // 🚨 TALLY: Top Meta Grid Layout (Professional Stacked Layout - UNIFORM HEIGHT FIX)
@@ -1759,6 +1781,11 @@ Please process this accordingly. Thank you!`;
         doc.hideGlobalAdvanceBadge = true;
 
         // 🚨 PREVIEW UI RENDERING
+        if (window.currentActivePDF) {
+            window.currentActivePDF.destroy();
+            window.currentActivePDF = null;
+        }
+        document.querySelectorAll('#in-app-pdf-viewer').forEach(el => el.remove());
         const viewer = document.createElement('div');
         viewer.id = 'in-app-pdf-viewer';
         viewer.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background-color:#e8eaed; z-index:999999; display:flex; flex-direction:column;';
@@ -1855,6 +1882,7 @@ Please process this accordingly. Thank you!`;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
             };
 
             try {
@@ -2062,6 +2090,11 @@ Please process this accordingly. Thank you!`;
             ]
         };
 
+        if (window.currentActivePDF) {
+            window.currentActivePDF.destroy();
+            window.currentActivePDF = null;
+        }
+        document.querySelectorAll('#in-app-pdf-viewer').forEach(el => el.remove());
         const viewer = document.createElement('div');
         viewer.id = 'in-app-pdf-viewer';
         viewer.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background-color:#e8eaed; z-index:999999; display:flex; flex-direction:column;';
@@ -2693,6 +2726,11 @@ const pdf = window.currentActivePDF;
             ]
         };
 
+        if (window.currentActivePDF) {
+            window.currentActivePDF.destroy();
+            window.currentActivePDF = null;
+        }
+        document.querySelectorAll('#in-app-pdf-viewer').forEach(el => el.remove());
         const viewer = document.createElement('div');
         viewer.id = 'in-app-pdf-viewer';
         viewer.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background-color:#e8eaed; z-index:999999; display:flex; flex-direction:column;';
@@ -3120,6 +3158,11 @@ const pdf = window.currentActivePDF;
             ]
         };
 
+        if (window.currentActivePDF) {
+            window.currentActivePDF.destroy();
+            window.currentActivePDF = null;
+        }
+        document.querySelectorAll('#in-app-pdf-viewer').forEach(el => el.remove());
         const viewer = document.createElement('div');
         viewer.id = 'in-app-pdf-viewer';
         viewer.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background-color:#e8eaed; z-index:999999; display:flex; flex-direction:column;';
@@ -3782,6 +3825,11 @@ const pdf = window.currentActivePDF;
         };
 
         // --- PREVIEW UI RENDERING ---
+        if (window.currentActivePDF) {
+            window.currentActivePDF.destroy();
+            window.currentActivePDF = null;
+        }
+        document.querySelectorAll('#in-app-pdf-viewer').forEach(el => el.remove());
         const viewer = document.createElement('div');
         viewer.id = 'in-app-pdf-viewer';
         viewer.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background-color:#e8eaed; z-index:999999; display:flex; flex-direction:column;';
@@ -3869,6 +3917,7 @@ const pdf = window.currentActivePDF;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
             };
 
             // PDF.js Preview Rendering
@@ -4408,6 +4457,11 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
         ]
     };
 
+    if (window.currentActivePDF) {
+        window.currentActivePDF.destroy();
+        window.currentActivePDF = null;
+    }
+    document.querySelectorAll('#in-app-pdf-viewer').forEach(el => el.remove());
     const viewer = document.createElement('div');
     viewer.id = 'in-app-pdf-viewer';
     viewer.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background-color:#e8eaed; z-index:999999; display:flex; flex-direction:column;';
@@ -4584,12 +4638,23 @@ document.addEventListener('DOMContentLoaded', () => {
         mutations.forEach((mutation) => {
             if (mutation.addedNodes) {
                 mutation.addedNodes.forEach((node) => {
-                    if (node.id === 'in-app-pdf-viewer') toggleZoom(true);
+                    if (node.id === 'in-app-pdf-viewer') {
+                        toggleZoom(true);
+                        if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
+                    } else if (node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal') {
+                        if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
+                    }
                 });
             }
             if (mutation.removedNodes) {
                 mutation.removedNodes.forEach((node) => {
-                    if (node.id === 'in-app-pdf-viewer') toggleZoom(false);
+                    if (node.id === 'in-app-pdf-viewer' || node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal' || (node.id && node.id.startsWith('ai-analytics-modal-'))) {
+                        if (node.id === 'in-app-pdf-viewer') toggleZoom(false);
+                        if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
+                        if (!document.querySelector('.bottom-sheet.open, #in-app-pdf-viewer, #sollo-pdf-date-modal, #sollo-item-date-modal, [id^="ai-analytics-modal-"]')) {
+                            document.body.style.overflow = '';
+                        }
+                    }
                 });
             }
         });

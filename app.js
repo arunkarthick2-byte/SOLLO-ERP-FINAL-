@@ -27,13 +27,6 @@ if (!document.getElementById('enterprise-master-fixes')) {
         #form-business-profile, #master-list-container { padding-bottom: 95px !important; }
         
         /* 2. Fix Ledger Header Visibility & Glassmorphism */
-        #activity-report-viewer .activity-header { 
-            background: rgba(255, 255, 255, 0.85) !important; 
-            backdrop-filter: blur(12px) !important; 
-            -webkit-backdrop-filter: blur(12px) !important; 
-            border-bottom: 1px solid var(--md-outline-variant, #e2e8f0) !important; 
-        }
-        body.dark-mode #activity-report-viewer .activity-header { background: rgba(18, 18, 18, 0.85) !important; }
         #activity-report-viewer .activity-header .material-symbols-outlined,
         #activity-report-viewer .activity-header strong,
         #report-party-name,
@@ -177,33 +170,31 @@ document.addEventListener('click', (e) => {
 // --- ENTERPRISE UI: SMART SCROLL MENU (AUTO-HIDE) ---
 // Hides the bottom navigation bar when scrolling down to give 100% screen reading space!
 let lastScrollY = 0;
+let _navScrollTick = false;
+let _navScrollTarget = null;
 document.addEventListener('scroll', (e) => {
-    const bottomNav = document.querySelector('.bottom-nav');
-    if (!bottomNav) return;
-
     const target = e.target;
-
-    // 🚨 CRITICAL FIX: The Nested Scroll Trap!
-    // We MUST ignore scrolls from textareas, inner containers, or bottom sheets.
-    // We ONLY want to react to the main application body scrolling!
     if (target !== document && (!target.classList || !target.classList.contains('main-content'))) return;
-
-    const currentScroll = target === document ? (window.scrollY || document.documentElement.scrollTop) : target.scrollTop;
-
-    if (currentScroll === undefined || currentScroll < 0) return;
-
-    // 🚨 SAFETY NET: Always force the menu to show if they hit the absolute bottom of the tab!
-    const maxScroll = target === document ? (document.documentElement.scrollHeight - window.innerHeight) : (target.scrollHeight - target.clientHeight);
-
-    if (currentScroll < 50 || (maxScroll > 0 && currentScroll >= maxScroll - 20)) {
-        bottomNav.classList.remove('nav-hidden');
-    } else if (currentScroll > lastScrollY && currentScroll > 60) {
-        bottomNav.classList.add('nav-hidden'); // Scrolling Down = Hide Menu
-    } else if (currentScroll < lastScrollY - 10) { // Bumped threshold so tiny thumbs don't trigger it accidentally
-        bottomNav.classList.remove('nav-hidden'); // Scrolling Up = Show Menu
-    }
-
-    lastScrollY = currentScroll;
+    _navScrollTarget = target;
+    if (_navScrollTick) return;
+    _navScrollTick = true;
+    requestAnimationFrame(() => {
+        _navScrollTick = false;
+        const bottomNav = document.getElementById('main-bottom-nav') || document.querySelector('.bottom-nav');
+        const el = _navScrollTarget;
+        if (!bottomNav || !el) return;
+        const currentScroll = el === document ? (window.scrollY || document.documentElement.scrollTop) : el.scrollTop;
+        if (currentScroll === undefined || currentScroll < 0) return;
+        const maxScroll = el === document ? (document.documentElement.scrollHeight - window.innerHeight) : (el.scrollHeight - el.clientHeight);
+        if (currentScroll < 50 || (maxScroll > 0 && currentScroll >= maxScroll - 20)) {
+            bottomNav.classList.remove('nav-hidden');
+        } else if (currentScroll > lastScrollY && currentScroll > 60) {
+            bottomNav.classList.add('nav-hidden');
+        } else if (currentScroll < lastScrollY - 10) {
+            bottomNav.classList.remove('nav-hidden');
+        }
+        lastScrollY = currentScroll;
+    });
 }, { capture: true, passive: true });
 
 const app = {
@@ -394,9 +385,15 @@ const app = {
             document.getElementById('return-dash-filter-text').innerText = `Filtered: ${status}`;
             
             // Hide the banner permanently if they manually tap any other tab on the bottom menu
-            document.querySelectorAll('.bottom-nav .nav-item').forEach(item => {
-                item.addEventListener('click', () => { if(banner) banner.style.display = 'none'; });
-            });
+            if (!window._solloDashBannerNavBound) {
+                window._solloDashBannerNavBound = true;
+                document.querySelectorAll('.bottom-nav .nav-item').forEach(item => {
+                    item.addEventListener('click', () => {
+                        const b = document.getElementById('return-to-dash-banner');
+                        if (b) b.style.display = 'none';
+                    });
+                });
+            }
 
             setTimeout(() => {
                 if (window.UI) {
@@ -907,24 +904,27 @@ const app = {
         const renderRows = (items) => items.length === 0
             ? '<li style="padding: 36px 16px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No pending invoices in this aging bracket.</li>'
             : items.map(item => `
-                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${String(item.id).replace(/'/g, "\\'")}');" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
-                    <div style="min-width: 0; padding-right: 12px;">
-                        <div style="font-size: 14px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.customerName)}</div>
-                        <div style="font-size: 12px; font-weight: 600; color: var(--md-text-muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.invoiceNo)}</div>
-                        <div style="display: flex; align-items: center; gap: 10px; margin-top: 6px;">
-                            <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('sales', '${String(item.id).replace(/'/g, "\\'")}')" style="width: 22px; height: 22px; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
-                            </div>
-                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${String(item.id).replace(/'/g, "\\'")}'; window.app.generatePDF('sales'); }" style="width: 22px; height: 22px; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
-                                <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
-                            </div>
-                            <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); opacity: 0.85; white-space: nowrap;">• ${esc((window.Utils && window.Utils.formatDateDisplay && item.date) ? window.Utils.formatDateDisplay(item.date) : (item.date || '-'))}</span>
+                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${String(item.id).replace(/'/g, "\\'")}');" style="display: flex; flex-direction: column; gap: 6px; padding: 13px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
+                    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+                        <div style="flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.customerName)}</div>
+                        <div style="flex-shrink: 0; text-align: right;">
+                            <span style="font-size: 15px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(item.balance)}</span>${(item.billTotal && item.billTotal - item.balance > 0.5) ? ` <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); font-variant-numeric: tabular-nums;">/ ${fmt(item.billTotal)}</span>` : ''}
                         </div>
                     </div>
-                    <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
-                        <div style="font-size: 14px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(item.balance)}</div>
-                        ${(item.billTotal && item.billTotal - item.balance > 0.5) ? `<div style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); font-variant-numeric: tabular-nums;">of ${fmt(item.billTotal)}</div>` : ''}
-                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${item.status === 'Unpaid' ? 'rgba(245, 127, 23, 0.14)' : getRowTint(item.days)}; color: ${item.status === 'Unpaid' ? '#f57f17' : getRowColor(item.days)};">${item.status === 'Unpaid' ? 'Not Shipped' : `${item.days}d overdue`}</span>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div style="flex: 1; min-width: 0; font-size: 12px; font-weight: 600; color: var(--md-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.invoiceNo)}</div>
+                        <span style="flex-shrink: 0; display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: ${item.status === 'Unpaid' ? 'rgba(245, 127, 23, 0.14)' : getRowTint(item.days)}; color: ${item.status === 'Unpaid' ? '#f57f17' : getRowColor(item.days)};">${item.status === 'Unpaid' ? 'Not Shipped' : `${item.days}d overdue`}</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
+                        <span style="font-size: 11.5px; font-weight: 600; color: var(--md-text-muted); opacity: 0.9; white-space: nowrap;">${esc((window.Utils && window.Utils.formatDateDisplay && item.date) ? window.Utils.formatDateDisplay(item.date) : (item.date || '-'))}</span>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('sales', '${String(item.id).replace(/'/g, "\\'")}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
+                            </div>
+                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${String(item.id).replace(/'/g, "\\'")}'; window.app.generatePDF('sales'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                                <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
+                            </div>
+                        </div>
                     </div>
                 </li>`).join('');
         window._filterAgingBucketList = (q) => {
@@ -2299,23 +2299,25 @@ const app = {
                 const safeId = String(item.id).replace(/'/g, "\\'");
                 const fmtDate = (window.Utils && window.Utils.formatDateDisplay && item.date) ? window.Utils.formatDateDisplay(item.date) : (item.date || '-');
                 return `
-                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('${pdfFormType}', '${safeId}');" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid ${borderCol}; cursor: pointer;">
-                    <div style="min-width: 0; flex: 1; padding-right: 12px;">
-                        <div style="font-size: 14px; font-weight: 700; color: ${fgMain}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.partyName)}</div>
-                        <div style="font-size: 12px; font-weight: 600; color: ${fgMuted}; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.docLabel)}</div>
-                        <div style="display: flex; align-items: center; gap: 10px; margin-top: 6px;">
-                            <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('${waStore}', '${safeId}')" style="width: 22px; height: 22px; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
+                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('${pdfFormType}', '${safeId}');" style="display: flex; flex-direction: column; gap: 6px; padding: 13px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid ${borderCol}; cursor: pointer;">
+                    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+                        <div style="flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: ${fgMain}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.partyName)}</div>
+                        <div style="flex-shrink: 0; font-size: 15px; font-weight: 800; color: ${fgMain}; font-variant-numeric: tabular-nums;">${fmt(item.balance)}</div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div style="flex: 1; min-width: 0; font-size: 12px; font-weight: 600; color: ${fgMuted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.docLabel)}</div>
+                        <span style="flex-shrink: 0; display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: ${item.status === 'Unpaid' ? 'rgba(245, 127, 23, 0.14)' : getTint(item.days)}; color: ${item.status === 'Unpaid' ? '#f57f17' : getColor(item.days)};">${item.status === 'Unpaid' ? (isRec ? 'Not Shipped' : 'Not Received') : `${item.days}d`}</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
+                        <span style="font-size: 11.5px; font-weight: 600; color: ${fgMuted}; opacity: 0.9; white-space: nowrap;">${esc(fmtDate)}</span>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('${waStore}', '${safeId}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
                             </div>
-                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${safeId}'; window.app.generatePDF('${pdfFormType}'); }" style="width: 22px; height: 22px; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
+                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${safeId}'; window.app.generatePDF('${pdfFormType}'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
                                 <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                             </div>
-                            <span style="font-size: 11px; font-weight: 600; color: ${fgMuted}; opacity: 0.85; white-space: nowrap;">• ${esc(fmtDate)}</span>
                         </div>
-                    </div>
-                    <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
-                        <div style="font-size: 14px; font-weight: 800; color: ${fgMain}; font-variant-numeric: tabular-nums;">${fmt(item.balance)}</div>
-                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${item.status === 'Unpaid' ? 'rgba(245, 127, 23, 0.14)' : getTint(item.days)}; color: ${item.status === 'Unpaid' ? '#f57f17' : getColor(item.days)};">${item.status === 'Unpaid' ? (isRec ? 'Not Shipped' : 'Not Received') : `${item.days}d`}</span>
                     </div>
                 </li>`;
             }).join('');
@@ -2352,7 +2354,7 @@ const app = {
         const html = `
             <div id="party-due-aging-overlay" onclick="if(window._closePartyDueAging) window._closePartyDueAging()" style="position:fixed;inset:0;background:rgba(0,0,0,0.58);z-index:${_z - 5};"></div>
             <div id="sheet-party-due-aging" style="position:fixed;top:16px;bottom:16px;left:16px;right:16px;max-width:520px;margin:0 auto;border-radius:12px;border:1px solid ${borderCol};display:flex;flex-direction:column;padding:0;z-index:${_z};box-shadow:0 12px 40px rgba(0,0,0,0.35);background:${bgSurf};color:${fgMain};overflow:hidden;">
-                <div style="background:${bgSurf};flex-shrink:0;padding:14px 16px 12px 16px;border-bottom:1px solid ${borderCol};">
+                <div style="background:${bgSurf};flex-shrink:0;padding:14px 16px 0 16px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                         <strong style="font-size:16px;font-weight:700;color:${fgMain};flex:1;">${esc(title)}</strong>
                         <span class="material-symbols-outlined tap-target" onclick="if(window._closePartyDueAging) window._closePartyDueAging()" style="color:var(--md-primary);font-size:24px;cursor:pointer;padding:2px;">close</span>
@@ -2367,9 +2369,8 @@ const app = {
                         <button type="button" data-b="60" onclick="window._setPartyDueBucket('60')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">31–60d</button>
                         <button type="button" data-b="90" onclick="window._setPartyDueBucket('90')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">60+d</button>
                     </div>
-                    <div style="position:relative;display:flex;align-items:center;background:${bgVar};border:1px solid ${borderCol};border-radius:8px;padding:0 10px;">
-                        <span class="material-symbols-outlined" style="font-size:19px;color:${fgMuted};">search</span>
-                        <input type="text" placeholder="Search party, bill or order no..." autocomplete="off" oninput="if(window._filterPartyDueAging) window._filterPartyDueAging(this.value)" style="width:100%;padding:9px 8px;border:none;font-size:14px;background:transparent;color:${fgMain};outline:none;">
+                    <div class="search-container" style="position:relative;margin:0 -16px 0 -16px;flex-shrink:0;">
+                        <input type="text" placeholder="Search party, bill or order no..." autocomplete="off" oninput="if(window._filterPartyDueAging) window._filterPartyDueAging(this.value)" style="width:100%;border:none;font-size:16px;background:transparent;color:${fgMain};outline:none;">
                     </div>
                 </div>
                 <div style="flex:1 1 auto;overflow-y:auto;background:${bgSurf};position:relative;padding:0;">
@@ -2453,23 +2454,25 @@ const app = {
                 }
                 const fmtDate = (window.Utils && window.Utils.formatDateDisplay && item.date) ? window.Utils.formatDateDisplay(item.date) : (item.date || '-');
                 return `
-                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${String(item.id).replace(/'/g, "\\'")}');" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
-                    <div style="min-width: 0; padding-right: 12px;">
-                        <div style="font-size: 14px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(partyName)}</div>
-                        <div style="font-size: 12px; font-weight: 600; color: var(--md-text-muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(invNo)}</div>
-                        <div style="display: flex; align-items: center; gap: 10px; margin-top: 6px;">
-                            <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('sales', '${String(item.id).replace(/'/g, "\\'")}')" style="width: 22px; height: 22px; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
+                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${String(item.id).replace(/'/g, "\\'")}');" style="display: flex; flex-direction: column; gap: 6px; padding: 13px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
+                    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+                        <div style="flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(partyName)}</div>
+                        <div style="flex-shrink: 0; font-size: 15px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(amt)}</div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div style="flex: 1; min-width: 0; font-size: 12px; font-weight: 600; color: var(--md-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(invNo)}</div>
+                        <div style="flex-shrink: 0;">${badgeHTML}</div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
+                        <span style="font-size: 11.5px; font-weight: 600; color: var(--md-text-muted); opacity: 0.9; white-space: nowrap;">${esc(fmtDate)}</span>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('sales', '${String(item.id).replace(/'/g, "\\'")}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
                             </div>
-                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${String(item.id).replace(/'/g, "\\'")}'; window.app.generatePDF('sales'); }" style="width: 22px; height: 22px; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
+                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${String(item.id).replace(/'/g, "\\'")}'; window.app.generatePDF('sales'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
                                 <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                             </div>
-                            <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); opacity: 0.85; white-space: nowrap;">• ${esc(fmtDate)}</span>
                         </div>
-                    </div>
-                    <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
-                        <div style="font-size: 14px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(amt)}</div>
-                        ${badgeHTML}
                     </div>
                 </li>`;
             }).join('');
@@ -2556,21 +2559,25 @@ const app = {
                 const safePhone = String(item.phone || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 const safeDocNo = String(item.docNo || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 return `
-                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${safeId}');" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 12px;">
-                    <div style="flex: 1; min-width: 0;">
-                        <div style="font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.customerName || 'Unknown Party')}</div>
-                        <div style="font-size: 12px; color: var(--md-text-muted); font-weight: 600; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.docNo || 'Draft')} • ${esc(item.dateDisplay || item.date || '-')}</div>
+                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${safeId}');" style="display: flex; flex-direction: column; gap: 6px; padding: 13px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
+                    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+                        <div style="flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.customerName || 'Unknown Party')}</div>
+                        <div style="flex-shrink: 0; text-align: right;">
+                            <span style="font-size: 15px; font-weight: 800; color: var(--md-error); font-variant-numeric: tabular-nums;">${fmt(item.balance)}</span>${(item.billTotal && item.billTotal - item.balance > 0.5) ? ` <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); font-variant-numeric: tabular-nums;">/ ${fmt(item.billTotal)}</span>` : ''}
+                        </div>
                     </div>
-                    <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
-                        <div style="font-size: 14.5px; font-weight: 800; color: var(--md-error); font-variant-numeric: tabular-nums;">${fmt(item.balance)}</div>
-                        ${(item.billTotal && item.billTotal - item.balance > 0.5) ? `<div style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); font-variant-numeric: tabular-nums;">of ${fmt(item.billTotal)}</div>` : ''}
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="background: rgba(186, 26, 26, 0.12); color: var(--md-error); padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; white-space: nowrap;">${item.diffDays || 0}d overdue</span>
-                            <div class="tap-target" title="WhatsApp Reminder" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareOverdueReminder('${safePhone}', '${safeName}', ${parseFloat(item.balance) || 0}, '${safeDocNo}');" style="width: 28px; height: 28px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div style="flex: 1; min-width: 0; font-size: 12px; color: var(--md-text-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.docNo || 'Draft')}</div>
+                        <span style="flex-shrink: 0; background: rgba(186, 26, 26, 0.12); color: var(--md-error); padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; white-space: nowrap;">${item.diffDays || 0}d overdue</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
+                        <span style="font-size: 11.5px; font-weight: 600; color: var(--md-text-muted); opacity: 0.9; white-space: nowrap;">${esc(item.dateDisplay || item.date || '-')}</span>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <div class="tap-target" title="WhatsApp Reminder" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareOverdueReminder('${safePhone}', '${safeName}', ${parseFloat(item.balance) || 0}, '${safeDocNo}');" style="width: 28px; height: 28px; border-radius: 8px; padding: 0; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
                             </div>
-                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${safeId}'; window.app.generatePDF('sales'); }" style="width: 28px; height: 28px; padding: 0; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
-                                <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
+                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${safeId}'; window.app.generatePDF('sales'); }" style="width: 28px; height: 28px; border-radius: 8px; padding: 0; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
+                                <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                             </div>
                         </div>
                     </div>
@@ -3129,7 +3136,9 @@ const app = {
         const currentSort = (window.UI.state.activeSorts && window.UI.state.activeSorts['masters']) ? window.UI.state.activeSorts['masters'] : 'name-asc';
 
         const buildRow = (inputId, val, text, modalId, isSelected) => {
-            return `<div class="sub-radio-row ${isSelected ? 'selected' : ''}" data-val="${val}" onclick="window.pickSubOption('${inputId}', '${val}', '${text}', '${modalId}', this)">
+            const safeVal = String(val || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safeText = String(text || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            return `<div class="sub-radio-row ${isSelected ? 'selected' : ''}" data-val="${safeVal}" onclick="window.pickSubOption('${inputId}', '${safeVal}', '${safeText}', '${modalId}', this)">
                         <span class="sub-radio-text">${text}</span>
                         <div class="sub-radio-circle"></div>
                     </div>`;
@@ -4256,9 +4265,9 @@ const app = {
         let trueBalGST = 0;
         let trueBalNonGST = 0;
         
-        if (isMoneyIn) { 
+        if (isCustomer) {
             trueBalNonGST = (balType.includes('pay') || balType.includes('credit')) ? -ob : ob;
-        } else { 
+        } else {
             trueBalNonGST = (balType.includes('receive') || balType.includes('debit')) ? -ob : ob;
         }
 
@@ -5064,8 +5073,10 @@ const app = {
                         const color = isPositive ? 'var(--md-success)' : 'var(--md-error)';
                         const sign = isPositive ? '+' : '-';
                         
+                        const clickAttr = r.id ? `onclick="app.openReceipt('${r.id}', '${r.type}')"` : '';
+                        const rowCursor = r.id ? 'pointer' : 'default';
                         return `
-                        <div class="tap-target" onclick="app.openReceipt('${r.id}', '${r.type}')" style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;">
+                        <div class="${r.id ? 'tap-target' : ''}" ${clickAttr} style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--md-outline-variant); cursor:${rowCursor};">
                             <div><div style="font-weight:bold; color:var(--md-primary);">${r.receiptNo || (r.isAutoGenerated ? 'Auto-Generated Receipt' : 'Manual Receipt')}</div><small style="color:var(--md-text-muted);">${window.Utils.formatDateDisplay(r.date)} | Mode: ${r.mode}</small></div>
                             <div style="font-weight:bold; font-size:16px; color:${color}; font-variant-numeric: tabular-nums;">${sign}&#8377;${window.fmtINR(splitAmt)}</div>
                         </div>`;
@@ -5587,7 +5598,7 @@ if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId)
                 <button type="button" id="split-confirm-btn" class="dialog-text-btn tap-target" style="font-weight: 800;">FINALIZE</button>
             </div>
         </div>
-        <div id="split-overlay" onclick="const cBtn = document.getElementById('split-cancel-btn'); if(cBtn) cBtn.click();" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 99998; backdrop-filter: blur(3px);"></div>
+        <div id="split-overlay" onclick="const cBtn = document.getElementById('split-cancel-btn'); if(cBtn) cBtn.click();" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 99998;"></div>
         `;
         
         document.body.insertAdjacentHTML('beforeend', modalHTML);
@@ -5656,6 +5667,7 @@ await saveInvoiceTransaction(storeName, data);
 // 🚨 CRITICAL FIX: The Split-Tender Blackhole Shield!
 // Use 'data.id' directly and verify splitConfirmed exists!
 if (data.id && splitConfirmed) {
+    const splitTaxPool = data.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
     if (splitConfirmed.cash > 0) {
         await saveRecord('receipts', {
             id: 'split-cash-' + Utils.generateId(), // 🚨 CRITICAL FIX: Added prefix so the database doesn't delete it on edit!
@@ -5668,6 +5680,7 @@ if (data.id && splitConfirmed) {
             amount: splitConfirmed.cash,
             mode: 'Cash',
             accountId: 'cash',
+            taxPool: splitTaxPool,
             invoiceRef: data.id,
             desc: `Cash Split for ${data.invoiceNo}`,
             isAutoGenerated: true
@@ -5685,6 +5698,7 @@ if (data.id && splitConfirmed) {
             amount: splitConfirmed.bank,
             mode: 'Bank Transfer',
             accountId: splitConfirmed.bankAcc || 'cash',
+            taxPool: splitTaxPool,
             invoiceRef: data.id,
             desc: `Bank Split for ${data.invoiceNo}`,
             isAutoGenerated: true
@@ -6140,7 +6154,7 @@ if (data.id && splitConfirmed) {
                     // STRICT ERP LOGIC: Wipe the RAM Cache so the UI instantly shows the new stock!
                     if (window.AppCache) window.AppCache.items = null;
                     
-                    if (window.Utils) window.Utils.showToast("✅ Stock adjusted successfully!");
+                    if (window.UI) window.UI.showSuccess();
                     UI.closeBottomSheet('sheet-stock-adjustment');
                     await app.refreshAll(); // 🚨 CRITICAL FIX: Wait for UI to update!
                     if (document.getElementById('activity-item-ledger') && document.getElementById('activity-item-ledger').classList.contains('open')) {
@@ -6230,7 +6244,7 @@ if (data.id && splitConfirmed) {
                 firmRecord.state = data.state;
                 await saveRecord('firms', firmRecord);
 
-                if (window.Utils) window.Utils.showToast("✅ Business Profile Saved Successfully!");
+                if (window.UI) window.UI.showSuccess();
                 UI.closeActivity('activity-business-profile');
                 } finally {
                     delete profileForm.dataset.submitting;
@@ -7133,7 +7147,7 @@ if (data.id && splitConfirmed) {
                 isAutoGenerated: true
             });
             
-            if (window.Utils) window.Utils.showToast("✅ Transfer Successful!");
+            if (window.UI) window.UI.showSuccess();
             
             await app.refreshAll();
             if (window.UI) {
@@ -7626,7 +7640,10 @@ if (data.id && splitConfirmed) {
                 const [cYear, cMonth] = dashboardCustomDate.split('-');
                 return itemYear === parseInt(cYear, 10) && itemMonth === (parseInt(cMonth, 10) - 1);
             }
-            if (dateFilter === 'year') return itemYear === currentYear;
+            if (dateFilter === 'year') {
+                const fyStartYear = currentMonth < 3 ? currentYear - 1 : currentYear;
+                return (itemYear === fyStartYear && itemMonth >= 3) || (itemYear === fyStartYear + 1 && itemMonth <= 2);
+            }
             return true;
         };
         const pad2 = (n) => String(n).padStart(2, '0');
@@ -7647,8 +7664,9 @@ if (data.id && splitConfirmed) {
             dashFrom = `${ly}-${pad2(lm + 1)}-01`;
             dashTo = `${ly}-${pad2(lm + 1)}-${pad2(lastD)}`;
         } else if (dateFilter === 'year') {
-            dashFrom = `${currentYear}-01-01`;
-            dashTo = `${currentYear}-12-31`;
+            const fyStartYear = currentMonth < 3 ? currentYear - 1 : currentYear;
+            dashFrom = `${fyStartYear}-04-01`;
+            dashTo = `${fyStartYear + 1}-03-31`;
         } else if (dateFilter === 'custom' && dashboardCustomDate) {
             const [cy, cm] = dashboardCustomDate.split('-').map(Number);
             const lastD = new Date(cy, cm, 0).getDate();
@@ -9137,14 +9155,45 @@ if (data.id && splitConfirmed) {
         const host = document.getElementById(containerId);
         if (!host) return;
         const q = String(query || '').trim();
-        const tableRows = host.querySelectorAll('tbody tr:not(.total-row)');
-        const targets = tableRows.length > 0 ? tableRows : host.children;
-        Array.from(targets).forEach(el => {
-            if (!q) { el.style.display = ''; return; }
-            const txt = el.textContent || '';
-            const hit = window.fuzzyMatch ? window.fuzzyMatch(q, txt) : txt.toLowerCase().includes(q.toLowerCase());
-            el.style.display = hit ? '' : 'none';
+        const tbody = host.querySelector('tbody');
+        const tableRows = host.querySelectorAll('tbody tr:not(.total-row):not(.sollo-empty-search-row)');
+        const isTable = tableRows.length > 0 && tbody;
+        const targets = isTable ? Array.from(tableRows) : Array.from(host.children).filter(el => !el.classList.contains('sollo-empty-search-row'));
+        const oldEmpty = host.querySelector('.sollo-empty-search-row');
+        if (oldEmpty) oldEmpty.remove();
+        targets.forEach((el, idx) => {
+            if (el.dataset.origIdx === undefined) el.dataset.origIdx = String(idx);
         });
+        let visibleCount = 0;
+        const scored = targets.map(el => {
+            const txt = el.textContent || '';
+            const score = !q ? 1 : (window.fuzzyScore ? window.fuzzyScore(q, txt) : (txt.toLowerCase().includes(q.toLowerCase()) ? 40 : 0));
+            el.style.display = score > 0 ? '' : 'none';
+            if (score > 0) visibleCount++;
+            return { el, score, orig: Number(el.dataset.origIdx) || 0 };
+        });
+        scored.sort((a, b) => q ? (b.score - a.score || a.orig - b.orig) : (a.orig - b.orig));
+        const parent = isTable ? tbody : host;
+        const totalRow = isTable ? tbody.querySelector('tr.total-row') : null;
+        scored.forEach(item => {
+            if (totalRow) parent.insertBefore(item.el, totalRow);
+            else parent.appendChild(item.el);
+        });
+        if (q && visibleCount === 0) {
+            if (isTable) {
+                const tr = document.createElement('tr');
+                tr.className = 'sollo-empty-search-row';
+                tr.innerHTML = '<td colspan="12" style="text-align:center;padding:28px 16px;color:var(--md-text-muted);font-size:13px;">No matching results found</td>';
+                if (totalRow) tbody.insertBefore(tr, totalRow);
+                else tbody.appendChild(tr);
+            } else {
+                const div = document.createElement('div');
+                div.className = 'sollo-empty-search-row';
+                div.style.cssText = 'text-align:center;padding:28px 16px;color:var(--md-text-muted);font-size:13px;';
+                div.textContent = 'No matching results found';
+                host.appendChild(div);
+            }
+        }
     },
 
     // ==========================================
@@ -10022,11 +10071,12 @@ if (data.id && splitConfirmed) {
             const sBill = (s.invoiceNo || '').trim();
             const sOrd = (s.orderNo || '').trim();
             const displayNo = (sBill && sOrd && sBill !== sOrd) ? `${sBill} | Ord: ${sOrd}` : (sBill || sOrd || s.id.slice(-4).toUpperCase());
-            const safeDisplay = displayNo.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safeDocNo = String(docNo || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safeDisplay = String(displayNo || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
             const liveSelected = (document.getElementById('expense-linked-invoice').value || '').split(',');
             const isSelected = liveSelected.includes(docNo);
             const checked = isSelected ? 'checked' : '';
-            return `<li style="background: ${isSelected ? 'var(--md-surface-variant)' : 'transparent'} !important; cursor: pointer; border-bottom: 1px solid var(--md-outline-variant); padding: 12px 16px; display: flex; align-items: center;" class="tap-target" onclick="app.selectLinkedDoc('${docNo}', '${safeDisplay}', this)">
+            return `<li style="background: ${isSelected ? 'var(--md-surface-variant)' : 'transparent'} !important; cursor: pointer; border-bottom: 1px solid var(--md-outline-variant); padding: 12px 16px; display: flex; align-items: center;" class="tap-target" onclick="app.selectLinkedDoc('${safeDocNo}', '${safeDisplay}', this)">
                 <div style="flex:1; min-width:0;">
                     <strong style="color:var(--md-on-surface); display:block; font-size:15px;">${displayNo}</strong>
                     <small style="color:var(--md-text-muted); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${s.customerName}</small>
@@ -10051,7 +10101,9 @@ if (data.id && splitConfirmed) {
             
             const checked = isSelected ? 'checked' : '';
 
-            return `<li style="background: ${isSelected ? 'var(--md-surface-variant)' : 'transparent'} !important; cursor: pointer; border-bottom: 1px solid var(--md-outline-variant); padding: 12px 16px; display: flex; align-items: center;" class="tap-target" onclick="app.selectLinkedDoc('${docNo}', '${displayNo}', this)">
+            const safeDocNo = String(docNo || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safeDisplay = String(displayNo || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            return `<li style="background: ${isSelected ? 'var(--md-surface-variant)' : 'transparent'} !important; cursor: pointer; border-bottom: 1px solid var(--md-outline-variant); padding: 12px 16px; display: flex; align-items: center;" class="tap-target" onclick="app.selectLinkedDoc('${safeDocNo}', '${safeDisplay}', this)">
                 <div style="flex:1; min-width:0;">
                     <strong style="color:var(--md-on-surface); display:block; font-size:15px;">${displayNo}</strong>
                     <small style="color:var(--md-text-muted); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.supplierName}</small>
@@ -10123,7 +10175,7 @@ if (data.id && splitConfirmed) {
             }
         });
 
-        if (window.Utils) window.Utils.showToast("Document Formats Saved! ✅");
+        if (window.UI) window.UI.showSuccess();
         if (window.UI) window.UI.closeBottomSheet('sheet-document-formats');
     },
 
@@ -12202,7 +12254,9 @@ if (data.id && splitConfirmed) {
                     const isPartial = paid > 0.01 && due > 0.01;
                     const refEndMs = isPaid ? (lastPayMs || billMs) : todayMs;
                     const days = Math.max(0, Math.round((refEndMs - billMs) / dayMs));
-                    const isOverdue = s.status !== 'Unpaid' && !isPaid && (s.dueDate ? todayMs > parseDt(s.dueDate).getTime() : days > 30);
+                    const _odSpdRaw = parseInt(localStorage.getItem('sollo_overdue_days'), 10);
+                    const _odSpdLimit = Number.isNaN(_odSpdRaw) ? 15 : Math.max(0, _odSpdRaw);
+                    const isOverdue = s.status !== 'Unpaid' && !isPaid && (s.dueDate ? todayMs > parseDt(s.dueDate).getTime() : days > _odSpdLimit);
                     if (!cMap[pId]) {
                         cMap[pId] = {
                             key: pId,
@@ -13408,21 +13462,57 @@ window.executeAccountReport = async (accountId) => {
 
     // ENTERPRISE FIX: Aggressive Regex strips slashes from bank names to prevent OS truncation!
     const safeFilename = `Account_Statement_${account.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+    window._exportAccountVectorPDF = () => {
+        if (typeof pdfMake === 'undefined' || !window.Utils || typeof window.Utils.processVectorPDF !== 'function') {
+            return window.Utils ? window.Utils.processPDFExport('account-render-target', safeFilename) : null;
+        }
+        const brandColor = localStorage.getItem('sollo_brand_color') && localStorage.getItem('sollo_brand_color') !== '#000000' ? localStorage.getItem('sollo_brand_color') : '#0061a4';
+        const fmt = (n) => '₹' + Math.abs(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        let rBal = 0;
+        const body = [[
+            { text: 'DATE', bold: true, color: '#fff', fillColor: brandColor, fontSize: 8.5, margin: [4, 5, 4, 5] },
+            { text: 'DESCRIPTION', bold: true, color: '#fff', fillColor: brandColor, fontSize: 8.5, margin: [4, 5, 4, 5] },
+            { text: 'IN', bold: true, color: '#fff', fillColor: brandColor, fontSize: 8.5, alignment: 'right', margin: [4, 5, 4, 5] },
+            { text: 'OUT', bold: true, color: '#fff', fillColor: brandColor, fontSize: 8.5, alignment: 'right', margin: [4, 5, 4, 5] },
+            { text: 'BALANCE', bold: true, color: '#fff', fillColor: brandColor, fontSize: 8.5, alignment: 'right', margin: [4, 5, 4, 5] }
+        ]];
+        timeline.forEach((row, idx) => {
+            rBal += row.impact;
+            const isIn = row.id === 'open-bal' ? rBal > 0 : row.impact > 0;
+            const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+            const descStack = [{ text: row.desc, bold: true, fontSize: 8.5, color: '#0f172a' }];
+            if (row.partyName) descStack.push({ text: 'Party: ' + row.partyName, fontSize: 7.5, color: '#64748b' });
+            if (row.ref) descStack.push({ text: 'Ref: ' + row.ref, fontSize: 7.5, color: '#64748b' });
+            const dStr = (row.date && row.date !== 'Opening' && window.Utils.formatDateDisplay) ? window.Utils.formatDateDisplay(row.date) : (row.date || '-');
+            body.push([
+                { text: dStr, fontSize: 8, color: '#475569', fillColor: bg, margin: [4, 4, 4, 4] },
+                { stack: descStack, fillColor: bg, margin: [4, 4, 4, 4] },
+                { text: isIn ? fmt(row.impact) : '-', fontSize: 8.5, color: '#16a34a', alignment: 'right', fillColor: bg, margin: [4, 4, 4, 4] },
+                { text: !isIn ? fmt(row.impact) : '-', fontSize: 8.5, color: '#dc2626', alignment: 'right', fillColor: bg, margin: [4, 4, 4, 4] },
+                { text: (rBal < 0 ? '-' : '') + fmt(rBal), fontSize: 8.5, bold: true, color: '#0f172a', alignment: 'right', fillColor: bg, margin: [4, 4, 4, 4] }
+            ]);
+        });
+        const docDef = {
+            pageSize: 'A4',
+            pageMargins: [28, 36, 28, 36],
+            background: () => ({ canvas: [{ type: 'rect', x: 0, y: 0, w: 595.28, h: 6, color: brandColor }] }),
+            content: [
+                { text: 'ACCOUNT STATEMENT', fontSize: 16, bold: true, color: brandColor },
+                { text: `${account.name}  •  Available Balance: ${rBal < 0 ? '-' : ''}${fmt(rBal)}`, fontSize: 10, bold: true, color: '#475569', margin: [0, 3, 0, 14] },
+                { table: { headerRows: 1, widths: [58, '*', 68, 68, 76], body }, layout: 'lightHorizontalLines' }
+            ]
+        };
+        window.Utils.processVectorPDF(docDef, safeFilename, `Account Statement for ${account.name}.`);
+    };
 
     const _z = window._getTopZ ? window._getTopZ() : 5600;
     let viewerHTML = `
     <div id="activity-account-viewer" class="activity-screen" style="z-index: ${_z}; display: flex; flex-direction: column;">
-        <div class="activity-header">
-            <div style="display: flex; align-items: center; gap: 16px;">
-                <span class="material-symbols-outlined tap-target" onclick="const v = document.getElementById('activity-account-viewer'); if(v) { v.classList.remove('open'); setTimeout(() => v.remove(), 350); }">arrow_back</span>
-                <strong style="font-size: 18px;">Account Statement</strong>
-            </div>
-            
-            <!-- 🚨 SOLLO FIX: Unified PDF button to show EXACT Document Preview -->
-            <div style="display: flex; align-items: center; gap: 12px;">
-                <div class="tap-target" onclick="if(window.Utils) window.Utils.processPDFExport('account-render-target', '${safeFilename}')" style="width: 36px; height: 36px; border-radius: 50%; background: rgba(186, 26, 26, 0.1); color: var(--md-error); display: flex; align-items: center; justify-content: center; box-shadow: none;">
-                    <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
-                </div>
+        <div class="activity-header" style="justify-content: center; position: relative;">
+            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;" onclick="const v = document.getElementById('activity-account-viewer'); if(v) { v.classList.remove('open'); setTimeout(() => v.remove(), 350); }">arrow_back</span>
+            <strong style="font-size: 18px; font-weight: 600;">Account Statement</strong>
+            <div class="tap-target" onclick="if(window._exportAccountVectorPDF) window._exportAccountVectorPDF()" style="position: absolute; right: 16px; width: 36px; height: 36px; border-radius: 50%; background: rgba(186, 26, 26, 0.1); color: var(--md-error); display: flex; align-items: center; justify-content: center; box-shadow: none;">
+                <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
             </div>
         </div>
         <div class="activity-content" style="flex: 1; padding: 12px; background: var(--md-background); overflow-y: auto;">
@@ -13488,12 +13578,29 @@ window.fuzzyMatch = function(searchQuery, targetText) {
         return edits + (a.length - i) + (b.length - j) <= 1;
     };
     return tokens.every(tok => {
-        if (normTarget.includes(tok) || compactTarget.includes(tok)) return true;
-        if (tok.length >= 5) {
-            return targetWords.some(w => w.length >= 4 && oneEditApart(tok, w));
-        }
+        if (/\d/.test(tok)) return normTarget.includes(tok) || compactTarget.includes(tok);
+        if (tok.length <= 2) return targetWords.some(w => w.startsWith(tok));
+        if (targetWords.some(w => w.startsWith(tok))) return true;
+        if (normTarget.includes(tok)) return true;
+        if (tok.length >= 6 && compactTarget.includes(tok)) return true;
+        if (tok.length >= 5) return targetWords.some(w => w.length >= 4 && oneEditApart(tok, w));
         return false;
     });
+};
+window.fuzzyScore = function(searchQuery, targetText) {
+    const rawQuery = String(searchQuery || '').trim().toLowerCase();
+    if (!rawQuery) return 1;
+    if (!window.fuzzyMatch(rawQuery, targetText)) return 0;
+    const normTarget = String(targetText || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const normQuery = rawQuery.replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!normQuery) return 10;
+    if (normTarget === normQuery) return 100;
+    if (normTarget.startsWith(normQuery)) return 85;
+    const words = normTarget ? normTarget.split(/\s+/) : [];
+    const tokens = normQuery.split(/\s+/).filter(Boolean);
+    if (words.some(w => w.startsWith(normQuery))) return 75;
+    if (tokens.every(t => words.some(w => w.startsWith(t)))) return 60;
+    return 40;
 };
 
 // ==========================================
@@ -13502,7 +13609,7 @@ window.fuzzyMatch = function(searchQuery, targetText) {
 document.addEventListener('input', (e) => {
     const sheet = e.target.closest('.bottom-sheet');
     if (e.target.tagName === 'INPUT' && sheet) {
-        if (['smart-search-input', 'search-products', 'search-linked-docs'].includes(e.target.id)) return;
+        if (['smart-search-input', 'search-products', 'search-linked-docs'].includes(e.target.id) || e.target.getAttribute('oninput')) return;
         const isSearch = (e.target.placeholder || '').toLowerCase().includes('search') || (e.target.id || '').toLowerCase().includes('search');
         
         if (isSearch) {
@@ -13629,9 +13736,10 @@ setInterval(() => {
 // ==========================================
 let inactivityTimer;
 let lastActivityAt = Date.now();
-const getIdleTimeout = () => localStorage.getItem('sollo_app_pin') ? (5 * 60 * 1000) : (30 * 1000);
+const getIdleTimeout = () => 5 * 60 * 1000;
 const isLockScreenHidden = (el) => !el || window.getComputedStyle(el).display === 'none';
 const triggerPrivacyLock = () => {
+    if (!localStorage.getItem('sollo_app_pin')) return;
     const lockScreen = document.getElementById('app-lock-screen');
     if (lockScreen && isLockScreenHidden(lockScreen)) {
         lockScreen.style.transition = 'opacity 0.2s ease';
@@ -13645,6 +13753,7 @@ const resetInactivityTimer = (force) => {
     if (!force && now - lastActivityAt < 3000 && inactivityTimer) return;
     lastActivityAt = now;
     clearTimeout(inactivityTimer);
+    if (!localStorage.getItem('sollo_app_pin')) return;
     const lockScreen = document.getElementById('app-lock-screen');
     if (lockScreen && isLockScreenHidden(lockScreen)) {
         inactivityTimer = setTimeout(triggerPrivacyLock, getIdleTimeout());
@@ -13899,7 +14008,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==========================================
 // 🚨 DIRECT PDF PREVIEW ENGINE (BALANCE SHEET)
 // ==========================================
-window.openBalanceSheetPreview = function() {
+window.openBalanceSheetPreview = async function() {
     try {
         const startEl = document.getElementById('report-bs-start');
         const endEl = document.getElementById('report-bs-end');
@@ -14022,7 +14131,7 @@ window.openBalanceSheetPreview = function() {
 
         const fmt = (num) => (num || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
-        const profile = window.UI.state.rawData.profile || {};
+        const profile = (window.getRecordById && window.app && window.app.state) ? (await window.getRecordById('businessProfile', window.app.state.firmId) || {}) : (window.UI.state.rawData.profile || {});
         const businessName = profile.name || 'SOLLO ENTERPRISES';
         const displayDate = typeof window.Utils !== 'undefined' ? window.Utils.formatDateDisplay(asOfDate) : asOfDate;
 

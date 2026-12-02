@@ -41,7 +41,7 @@ const UI = {
         // (Predictive Database Fetch has been removed here to permanently kill UI stuttering!)
         document.addEventListener('pointerdown', (e) => {
             const clickedCard = e.target.closest('.m3-card, .list-card');
-            if (clickedCard) UI.state.lastClickedCard = clickedCard;
+            UI.state.lastClickedCard = clickedCard || null;
         }, { passive: true });
         
         // 🚨 ENTERPRISE UPGRADE: DYNAMIC MOBILE KEYBOARD ENGINE
@@ -199,6 +199,9 @@ const UI = {
                 if (submitBtn.classList.contains('btn-loading')) {
                     e.preventDefault();
                     return;
+                }
+                if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+                    document.activeElement.blur();
                 }
                 
                 // Lock the button and add a sleek loading spinner
@@ -598,7 +601,10 @@ const UI = {
     // ==========================================
     showSuccess: () => {
         window.isFormDirty = false;
-        
+        if (UI.state) {
+            UI.state.lastClickedCard = null;
+            UI.state.lastOpenedCard = null;
+        }
         document.querySelectorAll('.btn-loading').forEach(btn => {
             btn.classList.remove('btn-loading');
             btn.classList.add('btn-success');
@@ -608,21 +614,26 @@ const UI = {
                     btn.innerHTML = btn.getAttribute('data-original-text');
                     btn.style.width = '';
                 }
-            }, 1200);
+            }, 400);
         });
-
         const el = document.getElementById('success-animation');
-        if(el) {
-            el.classList.remove('hidden');
-            const svg = el.querySelector('.checkmark-svg');
-            if (svg) {
-                const newSvg = svg.cloneNode(true);
-                svg.parentNode.replaceChild(newSvg, svg);
+        if (el) {
+            if (!document.getElementById('sollo-gpay-style')) {
+                const st = document.createElement('style');
+                st.id = 'sollo-gpay-style';
+                st.textContent = '@keyframes solloGpayPop{0%{transform:scale(0.45);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}@keyframes solloGpayRing{0%{transform:scale(0.85);opacity:0.75}100%{transform:scale(1.55);opacity:0}}@keyframes solloGpayTick{100%{stroke-dashoffset:0}}@keyframes solloGpayLabel{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}';
+                document.head.appendChild(st);
             }
-
-
-            if (window.navigator && window.navigator.vibrate) window.navigator.vibrate([30, 50, 30]); 
-            setTimeout(() => el.classList.add('hidden'), 1500); 
+            clearTimeout(UI._successFadeTimer);
+            clearTimeout(UI._successHideTimer);
+            const isDark = document.body.classList.contains('dark-mode');
+            el.style.cssText = `position:fixed;inset:0;width:100vw;height:100vh;background:${isDark ? '#0f1115' : '#ffffff'};z-index:2000001;display:flex;justify-content:center;align-items:center;pointer-events:none;opacity:1;transition:opacity 0.22s ease;`;
+            el.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:16px;"><div style="position:relative;width:92px;height:92px;display:flex;align-items:center;justify-content:center;"><span style="position:absolute;inset:0;border-radius:50%;border:3px solid #22c55e;opacity:0;animation:solloGpayRing 0.65s cubic-bezier(0.22,1,0.36,1) 0.1s forwards;"></span><div style="width:84px;height:84px;border-radius:50%;background:linear-gradient(135deg,#22c55e,#16a34a);box-shadow:0 12px 28px rgba(22,163,74,0.35);display:flex;align-items:center;justify-content:center;animation:solloGpayPop 0.36s cubic-bezier(0.34,1.56,0.64,1) forwards;"><svg viewBox="0 0 52 52" style="width:44px;height:44px;"><path d="M13.5 27.5l8 8 17-17.5" fill="none" stroke="#ffffff" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" style="stroke-dasharray:54;stroke-dashoffset:54;animation:solloGpayTick 0.32s cubic-bezier(0.22,1,0.36,1) 0.16s forwards;"/></svg></div></div><div style="font-size:18px;font-weight:800;letter-spacing:-0.2px;color:${isDark ? '#f8fafc' : '#0f172a'};opacity:0;animation:solloGpayLabel 0.28s ease 0.2s forwards;">Saved</div></div>`;
+            el.classList.remove('hidden');
+            UI._successFadeTimer = setTimeout(() => {
+                el.style.opacity = '0';
+                UI._successHideTimer = setTimeout(() => el.classList.add('hidden'), 220);
+            }, 920);
         }
     },
 
@@ -737,9 +748,11 @@ const UI = {
             a.style.display = 'flex'; 
             void a.offsetWidth; 
             
-            requestAnimationFrame(() => { 
-                a.classList.add('open'); 
-                if (window.evaluateSmartZoom) setTimeout(window.evaluateSmartZoom, 100); 
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    a.classList.add('open');
+                    if (window.evaluateSmartZoom) setTimeout(window.evaluateSmartZoom, 100);
+                });
             });
             
             if (activityId === 'activity-sales-form') {
@@ -756,7 +769,7 @@ const UI = {
         };
 
         // 🚨 ENTERPRISE FIX: The Container Transform Morphing Engine
-        if (document.startViewTransition && UI.state.lastClickedCard) {
+        if (document.startViewTransition && UI.state.lastClickedCard && UI.state.lastClickedCard.isConnected && UI.state.lastClickedCard.offsetParent !== null) {
             const card = UI.state.lastClickedCard;
             UI.state.lastOpenedCard = card; // Save for the closing reverse-morph!
             
@@ -867,7 +880,7 @@ const UI = {
         };
 
         // 🚨 ENTERPRISE FIX: The Reverse Container Transform
-        if (document.startViewTransition && UI.state.lastOpenedCard) {
+        if (document.startViewTransition && UI.state.lastOpenedCard && UI.state.lastOpenedCard.isConnected && UI.state.lastOpenedCard.offsetParent !== null) {
             const card = UI.state.lastOpenedCard;
             
             // Capture the current scroll position of the list BEFORE the animation starts
@@ -1455,6 +1468,12 @@ const UI = {
         const searchTerm = searchInput ? (searchInput.value || '').toLowerCase() : '';
         const clearBtn = document.getElementById(`clear-search-${tab}`);
         if (clearBtn) clearBtn.classList.toggle('hidden', !searchTerm.trim());
+        if (UI.state._prevSearch && UI.state._prevSearch[tab] && !searchTerm.trim()) {
+            const scroller = searchInput ? searchInput.closest('.main-content, .activity-content') : null;
+            if (scroller) scroller.scrollTop = 0;
+        }
+        if (!UI.state._prevSearch) UI.state._prevSearch = {};
+        UI.state._prevSearch[tab] = searchTerm.trim();
         
         const sortSelect = tab === 'masters' ? document.getElementById('sort-master-view') : document.getElementById(`sort-${tab}`);
         const sortOption = sortSelect ? sortSelect.value : null;
@@ -1489,7 +1508,9 @@ const UI = {
             const chips = [];
             const chipStyle = 'display:inline-flex;align-items:center;gap:5px;padding:4px 10px 4px 12px;border-radius:999px;font-size:11.5px;font-weight:700;background:rgba(0,97,164,0.12);color:var(--md-primary);border:1px solid rgba(0,97,164,0.3);cursor:pointer;';
             if (activeFilter && activeFilter !== 'All' && !(tab === 'masters' && window.UI.state.suppressMasterFilterChip)) {
-                const labelMap = { AdvanceSettle: 'Can Settle with Advance', AdvancePool: 'Advance Pool', Unallocated: 'Unallocated', Pending: 'Pending', Paid: 'Settled', Overdue: 'Overdue (>15d)', 'Has Phone': 'Has Phone', 'No Phone': 'Missing Phone', Open: tab === 'purchases' ? 'Open / Not Received' : 'Open / Not Shipped' };
+                const _odChipRaw = parseInt(localStorage.getItem('sollo_overdue_days'), 10);
+                const _odChipDays = Number.isNaN(_odChipRaw) ? 15 : Math.max(0, _odChipRaw);
+                const labelMap = { AdvanceSettle: 'Can Settle with Advance', AdvancePool: 'Advance Pool', Unallocated: 'Unallocated', Pending: 'Pending', Paid: 'Settled', Overdue: `Overdue (>${_odChipDays}d)`, 'Has Phone': 'Has Phone', 'No Phone': 'Missing Phone', Open: tab === 'purchases' ? 'Open / Not Received' : 'Open / Not Shipped' };
                 const chipLabel = labelMap[activeFilter] || activeFilter;
                 chips.push(`<span onclick="if('${tab}'==='masters'){const fm=document.getElementById('filter-master-view');if(fm)fm.value='All';}window.UI.state.activeFilters['${tab}']='All';window.UI.applyFilters('${tab}');" style="${chipStyle}">Filter: ${chipLabel} <span class="material-symbols-outlined" style="font-size:14px;line-height:1;">close</span></span>`);
             }
@@ -1575,7 +1596,10 @@ const UI = {
                 return itemYear === parseInt(cYear, 10) && itemMonth === (parseInt(cMonth, 10) - 1);
             }
             
-            if (dashboardDateFilter === 'year') return itemYear === currentYear;
+            if (dashboardDateFilter === 'year') {
+                const fyStartYear = currentMonth >= 3 ? currentYear : currentYear - 1;
+                return dateStr >= `${fyStartYear}-04-01` && dateStr <= `${fyStartYear + 1}-03-31`;
+            }
             return true;
         };
 
@@ -1739,7 +1763,9 @@ const UI = {
                 // 🚨 ENTERPRISE FIX: Apply Dashboard Date Filter if Active!
                 if (!isDateInRange(s.date)) return false;
 
-                const saleSearchText = `${s.customerName || ''} ${s.invoiceNo || ''} ${s.orderNo || ''} ${s.grandTotal || ''} ${s.id || ''}`;
+                const sDateDisp = (window.Utils && window.Utils.formatDateDisplay && s.date) ? window.Utils.formatDateDisplay(s.date) : (s.date || '');
+                const sItemsTxt = Array.isArray(s.items) ? s.items.map(it => it.name || '').join(' ') : '';
+                const saleSearchText = `${s.customerName || ''} ${s.invoiceNo || ''} ${s.orderNo || ''} ${sDateDisp} ${s.grandTotal || ''} ${window.fmtINR(s.grandTotal || 0)} ${sItemsTxt}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, saleSearchText) : saleSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
                 
@@ -1768,7 +1794,9 @@ const UI = {
                             const tParts = todayStr.split('-');
                             const todayDate = new Date(tParts[0], tParts[1] - 1, tParts[2]);
                             const exactDays = Math.floor((todayDate - invoiceDate) / (1000 * 60 * 60 * 24));
-                            if (exactDays > 15) matchFilter = true;
+                            const _odRaw = parseInt(localStorage.getItem('sollo_overdue_days'), 10);
+                            const _odLimit = Number.isNaN(_odRaw) ? 15 : Math.max(0, _odRaw);
+                            if (exactDays > _odLimit) matchFilter = true;
                         }
                     }
                 }
@@ -1798,10 +1826,28 @@ const UI = {
             // NEW CODE: Smart Document Sorting (Order No primary, Invoice No fallback)
             if(sortOption === 'doc-desc') data.sort((a,b) => String(b.orderNo || b.invoiceNo || '').localeCompare(String(a.orderNo || a.invoiceNo || ''), undefined, {numeric: true, sensitivity: 'base'}));
             if(sortOption === 'doc-asc') data.sort((a,b) => String(a.orderNo || a.invoiceNo || '').localeCompare(String(b.orderNo || b.invoiceNo || ''), undefined, {numeric: true, sensitivity: 'base'}));
-
+            if (searchTerm.trim()) {
+                const q = searchTerm.trim();
+                const scoreSale = (x) => {
+                    const name = String(x.customerName || '').toLowerCase();
+                    const inv = String(x.invoiceNo || '').toLowerCase();
+                    const ord = String(x.orderNo || '').toLowerCase();
+                    if (inv === q || ord === q || name === q) return 4;
+                    if (name.startsWith(q) || inv.startsWith(q) || ord.startsWith(q)) return 3;
+                    if (name.includes(q) || inv.includes(q) || ord.includes(q)) return 2;
+                    return 1;
+                };
+                data.sort((a, b) => scoreSale(b) - scoreSale(a));
+            }
             const container = document.getElementById(containerId);
             if (container) {
-                const emptyHTML = `
+                const emptyHTML = searchTerm.trim() ? `
+                <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px; text-align: center; background: transparent; margin: 16px;">
+                    <span class="material-symbols-outlined" style="font-size: 42px; color: var(--md-text-muted); opacity: 0.6; margin-bottom: 12px;">search_off</span>
+                    <strong style="font-size: 17px; color: var(--md-on-surface); margin-bottom: 6px;">No matching sales</strong>
+                    <p style="font-size: 13px; color: var(--md-text-muted); margin: 0 0 18px 0;">No invoices found for "${window.escHtml(searchTerm.trim())}".</p>
+                    <button class="tap-target" onclick="const el=document.getElementById('search-sales'); if(el){el.value=''; UI.applyFilters('sales');}" style="background: var(--md-surface-variant); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); padding: 10px 20px; border-radius: 999px; font-weight: 700; font-size: 13px;">Clear Search</button>
+                </div>` : `
                 <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px; text-align: center; background: transparent; margin: 16px;">
                     <div style="width: 80px; height: 80px; border-radius: 24px; background: linear-gradient(135deg, rgba(0, 97, 164, 0.1), rgba(0, 97, 164, 0.02)); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; box-shadow: inset 0 2px 4px rgba(255,255,255,0.5);">
                         <span style="font-size: 40px;">🚀</span>
@@ -1875,7 +1921,9 @@ const UI = {
                             const tParts = todayStr.split('-');
                             const todayDate = new Date(tParts[0], tParts[1] - 1, tParts[2]);
                             exactDays = Math.floor((todayDate - invoiceDate) / (1000 * 60 * 60 * 24));
-                            if (exactDays > 15) {
+                            const _odRaw = parseInt(localStorage.getItem('sollo_overdue_days'), 10);
+                            const _odLimit = Number.isNaN(_odRaw) ? 15 : Math.max(0, _odRaw);
+                            if (exactDays > _odLimit) {
                                 isOverdue = true;
                             }
                         }
@@ -1888,27 +1936,27 @@ const UI = {
                     
                     return `
                     <div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" onclick="window.openInvoiceOverview('sales', '${s.id}')">
-                        <div style="display: flex; justify-content: space-between; align-items: stretch; gap: 12px;">
-                            <div style="flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;">
-                                <div>
-                                    <strong style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--md-on-surface); font-size: 15px; font-weight: 700; line-height: 1.25;">${window.escHtml(s.customerName || 'Unknown Party')} ${isReturn ? '<span style="color:var(--md-error); font-size:12px; font-weight:bold;">(CR)</span>' : ''}</strong>
-                                    <span style="display: block; color: var(--md-text-muted); margin-top: 3px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${((s.invoiceNo || '').trim() && (s.orderNo || '').trim() && (s.invoiceNo || '').trim() !== (s.orderNo || '').trim()) ? `${(s.invoiceNo || '').trim()} • ${/^ord\b/i.test((s.orderNo || '').trim()) ? (s.orderNo || '').trim() : 'Ord: ' + (s.orderNo || '').trim()}` : ((s.invoiceNo || s.orderNo || '').trim() || 'Draft')}</span>
-                                </div>
-                                <div style="display: flex; align-items: center; gap: 10px; margin-top: 6px;">
-                                    <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('sales', '${s.id}')" style="width: 24px; height: 24px; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
-                                    </div>
-                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${s.id}'; window.app.generatePDF('sales'); }" style="width: 24px; height: 24px; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
-                                        <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
-                                    </div>
-                                    <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); opacity: 0.85; white-space: nowrap; margin-left: 2px;">${window.Utils.formatDateDisplay(s.date) || 'Unknown Date'}</span>
-                                </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+                                <strong style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--md-on-surface); font-size: 15px; font-weight: 700; line-height: 1.25;">${window.escHtml(s.customerName || 'Unknown Party')} ${isReturn ? '<span style="color:var(--md-error); font-size:12px; font-weight:bold;">(CR)</span>' : ''}</strong>
+                                <strong style="flex-shrink: 0; font-size: 16px; color: ${isReturn ? 'var(--md-error)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${window.fmtINR(Math.abs(parseFloat(s.grandTotal) || parseFloat(s.amount) || 0))}</strong>
                             </div>
-                            <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 8px; flex-shrink: 0; text-align: right;">
-                                <strong style="font-size: 16px; color: ${isReturn ? 'var(--md-error)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${window.fmtINR(Math.abs(parseFloat(s.grandTotal) || parseFloat(s.amount) || 0))}</strong>
-                                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
-                                    <span style="background: ${statusBg}; color: ${statusColor}; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.35; display: inline-flex; align-items: center; white-space: nowrap;">${statusText}</span>
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                                <span style="flex: 1; min-width: 0; color: var(--md-text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${((s.invoiceNo || '').trim() && (s.orderNo || '').trim() && (s.invoiceNo || '').trim() !== (s.orderNo || '').trim()) ? `${(s.invoiceNo || '').trim()} • ${/^ord\b/i.test((s.orderNo || '').trim()) ? (s.orderNo || '').trim() : 'Ord: ' + (s.orderNo || '').trim()}` : ((s.invoiceNo || s.orderNo || '').trim() || 'Draft')}</span>
+                                <span style="flex-shrink: 0; background: ${statusBg}; color: ${statusColor}; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.35; display: inline-flex; align-items: center; white-space: nowrap;">${statusText}</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
+                                <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0;">
+                                    <span style="font-size: 11.5px; font-weight: 600; color: var(--md-text-muted); opacity: 0.9; white-space: nowrap;">${window.Utils.formatDateDisplay(s.date) || 'Unknown Date'}</span>
                                     ${warningHTML}
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                                    <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('sales', '${s.id}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
+                                    </div>
+                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${s.id}'; window.app.generatePDF('sales'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                                        <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1950,7 +1998,9 @@ const UI = {
                 // 🚨 ENTERPRISE FIX: Apply Dashboard Date Filter if Active!
                 if (!isDateInRange(p.date)) return false;
 
-                const purchSearchText = `${p.supplierName || ''} ${p.invoiceNo || ''} ${p.poNo || ''} ${p.orderNo || ''} ${p.grandTotal || ''}`;
+                const pDateDisp = (window.Utils && window.Utils.formatDateDisplay && p.date) ? window.Utils.formatDateDisplay(p.date) : (p.date || '');
+                const pItemsTxt = Array.isArray(p.items) ? p.items.map(it => it.name || '').join(' ') : '';
+                const purchSearchText = `${p.supplierName || ''} ${p.invoiceNo || ''} ${p.poNo || ''} ${p.orderNo || ''} ${pDateDisp} ${p.grandTotal || ''} ${window.fmtINR(p.grandTotal || 0)} ${pItemsTxt}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, purchSearchText) : purchSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
 
@@ -1976,7 +2026,9 @@ const UI = {
                             const tParts = todayIso.split('-');
                             const todayDate = new Date(tParts[0], tParts[1] - 1, tParts[2]);
                             const exactDays = Math.floor((todayDate - billDate) / (1000 * 60 * 60 * 24));
-                            if (exactDays > 15) matchFilter = true;
+                            const _odRaw = parseInt(localStorage.getItem('sollo_overdue_days'), 10);
+                            const _odLimit = Number.isNaN(_odRaw) ? 15 : Math.max(0, _odRaw);
+                            if (exactDays > _odLimit) matchFilter = true;
                         }
                     }
                 }
@@ -2009,10 +2061,28 @@ const UI = {
             // NEW CODE: Smart Document Sorting (Order/PO No primary, Invoice No fallback)
             if(sortOption === 'doc-desc') data.sort((a,b) => String(b.orderNo || b.poNo || b.invoiceNo || '').localeCompare(String(a.orderNo || a.poNo || a.invoiceNo || ''), undefined, {numeric: true, sensitivity: 'base'}));
             if(sortOption === 'doc-asc') data.sort((a,b) => String(a.orderNo || a.poNo || a.invoiceNo || '').localeCompare(String(b.orderNo || b.poNo || b.invoiceNo || ''), undefined, {numeric: true, sensitivity: 'base'}));
-
+            if (searchTerm.trim()) {
+                const q = searchTerm.trim();
+                const scorePurch = (x) => {
+                    const name = String(x.supplierName || '').toLowerCase();
+                    const inv = String(x.invoiceNo || x.poNo || '').toLowerCase();
+                    const ord = String(x.orderNo || '').toLowerCase();
+                    if (inv === q || ord === q || name === q) return 4;
+                    if (name.startsWith(q) || inv.startsWith(q) || ord.startsWith(q)) return 3;
+                    if (name.includes(q) || inv.includes(q) || ord.includes(q)) return 2;
+                    return 1;
+                };
+                data.sort((a, b) => scorePurch(b) - scorePurch(a));
+            }
             const container = document.getElementById(containerId);
             if (container) {
-                const emptyHTML = `
+                const emptyHTML = searchTerm.trim() ? `
+                <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px; text-align: center; background: transparent; margin: 16px;">
+                    <span class="material-symbols-outlined" style="font-size: 42px; color: var(--md-text-muted); opacity: 0.6; margin-bottom: 12px;">search_off</span>
+                    <strong style="font-size: 17px; color: var(--md-on-surface); margin-bottom: 6px;">No matching purchases</strong>
+                    <p style="font-size: 13px; color: var(--md-text-muted); margin: 0 0 18px 0;">No bills found for "${window.escHtml(searchTerm.trim())}".</p>
+                    <button class="tap-target" onclick="const el=document.getElementById('search-purchases'); if(el){el.value=''; UI.applyFilters('purchases');}" style="background: var(--md-surface-variant); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); padding: 10px 20px; border-radius: 999px; font-weight: 700; font-size: 13px;">Clear Search</button>
+                </div>` : `
                 <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px; text-align: center; background: transparent; margin: 16px;">
                     <div style="width: 80px; height: 80px; border-radius: 24px; background: linear-gradient(135deg, rgba(245, 127, 23, 0.1), rgba(245, 127, 23, 0.02)); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; box-shadow: inset 0 2px 4px rgba(255,255,255,0.5);">
                         <span style="font-size: 40px;">📦</span>
@@ -2082,27 +2152,27 @@ const UI = {
                             
                             return `
 <div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" onclick="window.openInvoiceOverview('purchase', '${p.id}')">
-    <div style="display: flex; justify-content: space-between; align-items: stretch; gap: 12px;">
-        <div style="flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;">
-            <div>
-                <strong style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--md-on-surface); font-size: 15px; font-weight: 700; line-height: 1.25;">${p.supplierName || 'Unknown Party'} ${isReturn ? '<span style="color:var(--md-error); font-size:12px; font-weight:bold;">(DR)</span>' : ''}</strong>
-                <span style="display: block; color: var(--md-text-muted); margin-top: 3px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${(((p.invoiceNo || p.poNo || '').trim()) && (p.orderNo || '').trim() && ((p.invoiceNo || p.poNo || '').trim()) !== (p.orderNo || '').trim()) ? `${(p.invoiceNo || p.poNo || '').trim()} • ${/^po\b/i.test((p.orderNo || '').trim()) ? (p.orderNo || '').trim() : 'PO: ' + (p.orderNo || '').trim()}` : (((p.invoiceNo || p.poNo || p.orderNo || '').trim()) || 'Draft')}</span>
-            </div>
-            <div style="display: flex; align-items: center; gap: 10px; margin-top: 6px;">
-                <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('purchases', '${p.id}')" style="width: 24px; height: 24px; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
-                </div>
-                <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${p.id}'; window.app.generatePDF('purchase'); }" style="width: 24px; height: 24px; background: transparent; color: var(--md-error); display: inline-flex; align-items: center; justify-content: flex-start; padding: 0;">
-                    <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
-                </div>
-                <span style="font-size: 11px; font-weight: 600; color: var(--md-text-muted); opacity: 0.85; white-space: nowrap; margin-left: 2px;">${window.Utils.formatDateDisplay(p.date) || 'Unknown Date'}</span>
-            </div>
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <strong style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--md-on-surface); font-size: 15px; font-weight: 700; line-height: 1.25;">${window.escHtml(p.supplierName || 'Unknown Party')} ${isReturn ? '<span style="color:var(--md-error); font-size:12px; font-weight:bold;">(DR)</span>' : ''}</strong>
+            <strong style="flex-shrink: 0; font-size: 16px; color: ${isReturn ? 'var(--md-success)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${window.fmtINR(Math.abs(parseFloat(p.grandTotal) || parseFloat(p.amount) || 0))}</strong>
         </div>
-        <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 8px; flex-shrink: 0; text-align: right;">
-            <strong style="font-size: 16px; color: ${isReturn ? 'var(--md-success)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${window.fmtINR(Math.abs(parseFloat(p.grandTotal) || parseFloat(p.amount) || 0))}</strong>
-            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
-                <span style="background: ${statusBg}; color: ${statusColor}; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.35; display: inline-flex; align-items: center; white-space: nowrap;">${statusText}</span>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+            <span style="flex: 1; min-width: 0; color: var(--md-text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${(((p.invoiceNo || p.poNo || '').trim()) && (p.orderNo || '').trim() && ((p.invoiceNo || p.poNo || '').trim()) !== (p.orderNo || '').trim()) ? `${(p.invoiceNo || p.poNo || '').trim()} • ${/^po\b/i.test((p.orderNo || '').trim()) ? (p.orderNo || '').trim() : 'PO: ' + (p.orderNo || '').trim()}` : (((p.invoiceNo || p.poNo || p.orderNo || '').trim()) || 'Draft')}</span>
+            <span style="flex-shrink: 0; background: ${statusBg}; color: ${statusColor}; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.35; display: inline-flex; align-items: center; white-space: nowrap;">${statusText}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0;">
+                <span style="font-size: 11.5px; font-weight: 600; color: var(--md-text-muted); opacity: 0.9; white-space: nowrap;">${window.Utils.formatDateDisplay(p.date) || 'Unknown Date'}</span>
                 ${warningHTML}
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('purchases', '${p.id}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
+                </div>
+                <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${p.id}'; window.app.generatePDF('purchase'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                    <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
+                </div>
             </div>
         </div>
     </div>
@@ -2426,8 +2496,8 @@ const UI = {
                     const safeName = String(l.name || '').replace(/'/g, "\\'").replace(/"/g, "&quot;");
                     const cleanPhone = String(l.phone || '').replace(/[^0-9+]/g, '');
                     const callBtn = cleanPhone ? `
-                        <a href="tel:${cleanPhone}" class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation();" style="width: 28px; height: 28px; color: var(--md-success); display: flex; align-items: center; justify-content: center; text-decoration: none;">
-                            <span class="material-symbols-outlined" style="font-size: 18px;">call</span>
+                        <a href="tel:${cleanPhone}" class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation();" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: flex; align-items: center; justify-content: center; text-decoration: none;">
+                            <span class="material-symbols-outlined" style="font-size: 17px;">call</span>
                         </a>` : '';
                     return `
                     <div class="m3-card tap-target" style="position: relative; overflow: hidden;" onclick="app.openPartyLedger('${l.id}', '${l.type}', '${safeName}')">
@@ -2448,7 +2518,7 @@ const UI = {
                                 <strong style="font-size: 15px; color: ${balColor}; line-height: 1.1;">${balText}</strong>
                                 <div style="display: flex; gap: 10px; align-items: center;">
                                     ${callBtn}
-                                    <div class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.executeKhataReport) { window.executeKhataReport('${l.id}', '${safeName}', '${l.type}'); }" style="width: 28px; height: 28px; color: var(--md-error); display: flex; align-items: center; justify-content: center;">
+                                    <div class="tap-target" title="Statement PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.executeKhataReport) { window.executeKhataReport('${l.id}', '${safeName}', '${l.type}'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
                                         <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                     </div>
                                 </div>
@@ -2573,7 +2643,8 @@ const UI = {
             const eEnd = eEndEl ? eEndEl.value : '';
 
             data = UI.state.rawData.expenses.filter(e => {
-                const expSearchText = `${e.category || ''} ${e.notes || ''} ${e.mode || ''} ${e.expenseNo || ''} ${e.amount || ''}`;
+                const eDateDisp = (window.Utils && window.Utils.formatDateDisplay && e.date) ? window.Utils.formatDateDisplay(e.date) : (e.date || '');
+                const expSearchText = `${e.category || ''} ${e.notes || ''} ${e.mode || ''} ${e.expenseNo || ''} ${eDateDisp} ${e.amount || ''}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, expSearchText) : expSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
                 if (activeFilter !== 'All') matchFilter = e.category === activeFilter;
@@ -2649,9 +2720,9 @@ const UI = {
                             </div>
                             <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
                                 <strong style="font-size: 16px; color: var(--md-error); line-height: 1.2; font-variant-numeric: tabular-nums;">-\u20B9${window.fmtINR(e.amount)}</strong>
-                                <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; margin-right: -6px;">
-                                    <div class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.generateExpenseVoucherPDF('${e.id}')" style="width: 34px; height: 34px; border-radius: 50%; color: var(--md-error); display: flex; align-items: center; justify-content: center;">
-                                        <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
+                                <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 6px;">
+                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.generateExpenseVoucherPDF('${e.id}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
+                                        <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                     </div>
                                 </div>
                             </div>
@@ -2712,7 +2783,8 @@ const UI = {
             };
 
             data = UI.state.rawData.cashbook.filter(c => {
-                const cbSearchText = `${c.desc || ''} ${c.mode || ''} ${c.ledgerName || ''} ${c.receiptNo || ''} ${c.amount || ''}`;
+                const cDateDisp = (window.Utils && window.Utils.formatDateDisplay && c.date) ? window.Utils.formatDateDisplay(c.date) : (c.date || '');
+                const cbSearchText = `${c.desc || ''} ${c.mode || ''} ${c.ledgerName || ''} ${c.receiptNo || ''} ${cDateDisp} ${c.amount || ''}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, cbSearchText) : cbSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
                 
@@ -2882,9 +2954,9 @@ const UI = {
                             </div>
                             <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
                                 <strong style="font-size: 16px; color: ${rowColor}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isMoneyIn ? '+' : '-'}\u20B9${window.fmtINR(t.amount)}</strong>
-                                <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; margin-right: -6px;">
-                                    <div class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app) window.app.generateReceiptPDF('${t.id}')" style="width: 34px; height: 34px; border-radius: 50%; color: var(--md-error); display: flex; align-items: center; justify-content: center;">
-                                        <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
+                                <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 6px;">
+                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app) window.app.generateReceiptPDF('${t.id}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
+                                        <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                     </div>
                                 </div>
                             </div>
@@ -2920,7 +2992,8 @@ const UI = {
             data = UI.state.rawData.timeline.filter(t => {
                 const descStr = t.desc || (t.type === 'IN' ? 'Sale / Receipt' : (t.type === 'OUT' ? 'Purchase / Payment' : ''));
                 // STRICT ERP LOGIC: Allow accountants to instantly search the global timeline by exact Transaction Amount or Balance!
-                const tlSearchText = `${descStr} ${t.amount || 0} ${t.runningBalance || 0}`;
+                const tDateDisp = (window.Utils && window.Utils.formatDateDisplay && t.date) ? window.Utils.formatDateDisplay(t.date) : (t.date || '');
+                const tlSearchText = `${descStr} ${t.ref || ''} ${t.partyName || ''} ${tDateDisp} ${t.amount || 0} ${t.runningBalance || 0}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, tlSearchText) : tlSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
                 let matchDate = true;
@@ -3059,9 +3132,9 @@ const UI = {
                                             <small style="color: var(--md-text-muted); font-variant-numeric: tabular-nums;">Bal: \u20B9${window.fmtINR(t.runningBalance)}</small>
                                         </div>
                                         ${t.id !== 'open-bal' ? `
-                                        <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; margin-right: -6px;">
-                                            <div class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); ${pdfAction}" style="width: 34px; height: 34px; border-radius: 50%; color: var(--md-error); display: flex; align-items: center; justify-content: center;">
-                                                <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
+                                        <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 6px;">
+                                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); ${pdfAction}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
+                                                <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                             </div>
                                         </div>` : ''}
                                     </div>
@@ -3120,9 +3193,9 @@ const UI = {
                                             <small style="color: var(--md-text-muted); font-variant-numeric: tabular-nums;">Bal: \u20B9${window.fmtINR(Math.abs(parseFloat(t.runningBalance) || 0))}${Math.abs(parseFloat(t.runningBalance) || 0) > 0.01 ? ((parseFloat(t.runningBalance) || 0) > 0 ? ' Dr' : ' Cr') : ''}</small>
                                         </div>
                                         ${t.id !== 'open-bal' ? `
-                                        <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; margin-right: -6px;">
-                                            <div class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); ${pdfAction}" style="width: 34px; height: 34px; border-radius: 50%; color: var(--md-error); display: flex; align-items: center; justify-content: center;">
-                                                <span class="material-symbols-outlined" style="font-size: 19px;">picture_as_pdf</span>
+                                        <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 6px;">
+                                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); ${pdfAction}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
+                                                <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                             </div>
                                         </div>` : ''}
                                     </div>
@@ -3236,7 +3309,10 @@ const UI = {
                 return itemYear === parseInt(cYear, 10) && itemMonth === (parseInt(cMonth, 10) - 1);
             }
             
-            if (dateFilter === 'year') return itemYear === currentYear;
+            if (dateFilter === 'year') {
+                const fyStartYear = currentMonth >= 3 ? currentYear : currentYear - 1;
+                return dateStr >= `${fyStartYear}-04-01` && dateStr <= `${fyStartYear + 1}-03-31`;
+            }
             return true;
         };
 
@@ -3461,16 +3537,16 @@ const UI = {
         let openCount = 0, shippedCount = 0, completedCount = 0;
         window._fulfillmentBuckets = { Open: [], Shipped: [], Completed: [] };
         sales.forEach(s => {
-            // Apply the global dashboard date filter to the pipeline
-            if (isDateInRange(s.date) && s.status !== 'Cancelled') {
-                const isReturn = s.documentType === 'return';
-                const modifier = isReturn ? -1 : 1;
-                const val = (parseFloat(s.grandTotal) || 0) * modifier;
-                if (s.status === 'Open' || s.status === 'Unpaid') {
-                    openOrders += val;
-                    if (!isReturn) openCount++;
-                    window._fulfillmentBuckets.Open.push(s);
-                } else if (s.status === 'Shipped') {
+            if (s.status === 'Cancelled') return;
+            const isReturn = s.documentType === 'return';
+            const modifier = isReturn ? -1 : 1;
+            const val = (parseFloat(s.grandTotal) || 0) * modifier;
+            if (s.status === 'Open' || s.status === 'Unpaid') {
+                openOrders += val;
+                if (!isReturn) openCount++;
+                window._fulfillmentBuckets.Open.push(s);
+            } else if (isDateInRange(s.date)) {
+                if (s.status === 'Shipped') {
                     shippedOrders += val;
                     if (!isReturn) shippedCount++;
                     window._fulfillmentBuckets.Shipped.push(s);
@@ -3514,33 +3590,42 @@ const UI = {
             // Only show insights if the user is looking at Monthly or Today's data
             if (dateFilter === 'month' || dateFilter === 'today') {
                 aiCard.style.display = 'block';
-                
                 let prevSales = 0;
-                let prevTargetMonth = currentMonth - 1;
-                let prevTargetYear = currentYear;
-                if (prevTargetMonth < 0) { prevTargetMonth = 11; prevTargetYear -= 1; }
-                
-                sales.forEach(s => {
-                    if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date) {
-                        const [sY, sM] = String(s.date).split('-');
-                        if ((parseInt(sM, 10) - 1) === prevTargetMonth && parseInt(sY, 10) === prevTargetYear) {
+                const isTodayView = dateFilter === 'today';
+                const prevLabel = isTodayView ? 'yesterday' : 'last month';
+                if (isTodayView) {
+                    const tParts = todayStr.split('-');
+                    const yDate = new Date(parseInt(tParts[0], 10), parseInt(tParts[1], 10) - 1, parseInt(tParts[2], 10) - 1);
+                    const yStr = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, '0')}-${String(yDate.getDate()).padStart(2, '0')}`;
+                    sales.forEach(s => {
+                        if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date === yStr) {
                             prevSales += (s.documentType === 'return' ? -1 : 1) * (parseFloat(s.grandTotal) || 0);
                         }
-                    }
-                });
-
+                    });
+                } else {
+                    let prevTargetMonth = currentMonth - 1;
+                    let prevTargetYear = currentYear;
+                    if (prevTargetMonth < 0) { prevTargetMonth = 11; prevTargetYear -= 1; }
+                    sales.forEach(s => {
+                        if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date) {
+                            const [sY, sM] = String(s.date).split('-');
+                            if ((parseInt(sM, 10) - 1) === prevTargetMonth && parseInt(sY, 10) === prevTargetYear) {
+                                prevSales += (s.documentType === 'return' ? -1 : 1) * (parseFloat(s.grandTotal) || 0);
+                            }
+                        }
+                    });
+                }
                 if (prevSales > 0 && totalSales > 0) {
                     const growth = ((totalSales - prevSales) / prevSales) * 100;
                     if (growth >= 0) {
-                        aiText.innerHTML = `Great job! Sales are up <strong style="background: rgba(22, 163, 74, 0.12); color: #15803d; padding: 2px 7px; border-radius: 6px; font-weight: 800;">+${growth.toFixed(1)}%</strong> compared to last month. Keep up the momentum! 🚀`;
+                        aiText.innerHTML = `Great job! Sales are up <strong style="background: rgba(22, 163, 74, 0.12); color: #15803d; padding: 2px 7px; border-radius: 6px; font-weight: 800;">+${growth.toFixed(1)}%</strong> compared to ${prevLabel}. Keep up the momentum! 🚀`;
                     } else {
-                        aiText.innerHTML = `Heads up! Sales are down <strong style="background: rgba(220, 38, 38, 0.12); color: #dc2626; padding: 2px 7px; border-radius: 6px; font-weight: 800;">${growth.toFixed(1)}%</strong> compared to last month. Follow up on open quotes! 📉`;
+                        aiText.innerHTML = `Heads up! Sales are down <strong style="background: rgba(220, 38, 38, 0.12); color: #dc2626; padding: 2px 7px; border-radius: 6px; font-weight: 800;">${growth.toFixed(1)}%</strong> compared to ${prevLabel}. Follow up on open quotes! 📉`;
                     }
                 } else if (totalSales > 0 && prevSales === 0) {
-                    aiText.innerHTML = `You've made <strong style="background: rgba(25, 118, 210, 0.1); color: var(--md-primary); padding: 2px 7px; border-radius: 6px; font-weight: 800;">₹${totalSales.toLocaleString('en-IN', {maximumFractionDigits: 0})}</strong> in sales this period! Excellent start! 🌟`;
+                    aiText.innerHTML = `You've made <strong style="background: rgba(25, 118, 210, 0.1); color: var(--md-primary); padding: 2px 7px; border-radius: 6px; font-weight: 800;">₹${totalSales.toLocaleString('en-IN', {maximumFractionDigits: 0})}</strong> in sales ${isTodayView ? 'today' : 'this month'}! Excellent start! 🌟`;
                 } else if (prevSales > 0 && totalSales === 0) {
-                    // 🚨 AI OPTIMIZATION: Smart Month-Rollover Memory!
-                    aiText.innerHTML = `You made <strong style="background: rgba(25, 118, 210, 0.1); color: var(--md-primary); padding: 2px 7px; border-radius: 6px; font-weight: 800;">₹${prevSales.toLocaleString('en-IN', {maximumFractionDigits: 0})}</strong> last period. Time to log your first sale and beat your record! 🎯`;
+                    aiText.innerHTML = `You made <strong style="background: rgba(25, 118, 210, 0.1); color: var(--md-primary); padding: 2px 7px; border-radius: 6px; font-weight: 800;">₹${prevSales.toLocaleString('en-IN', {maximumFractionDigits: 0})}</strong> ${prevLabel}. Time to log your first sale and beat your record! 🎯`;
                 } else {
                     aiText.innerHTML = `Log your sales to unlock AI trend analysis! 📊`;
                 }
@@ -3589,8 +3674,10 @@ const UI = {
             const diffTime = todayDate - invoiceDate;
             if (diffTime < 0) return false; // Prevent future/post-dated invoices from being flagged!
             
-            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)); 
-            return diffDays > 15;
+            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+            const _odRaw = parseInt(localStorage.getItem('sollo_overdue_days'), 10);
+            const overdueDaysLimit = Number.isNaN(_odRaw) ? 15 : Math.max(0, _odRaw);
+            return diffDays > overdueDaysLimit;
         });
 
         // UPGRADE 2: Update Bottom Nav Notification Badge for Actionable Documents
@@ -3650,15 +3737,17 @@ const UI = {
                 });
                 window._overdueBucketList = overdueItems;
                 const totalOverdueAmt = overdueItems.reduce((sum, x) => sum + x.balance, 0);
+                const _odDashRaw = parseInt(localStorage.getItem('sollo_overdue_days'), 10);
+                const _odDashDays = Number.isNaN(_odDashRaw) ? 15 : Math.max(0, _odDashRaw);
                 const overdueTextEl = document.getElementById('overdue-text');
-                if (overdueTextEl) overdueTextEl.innerText = `${overdueItems.length} invoice${overdueItems.length === 1 ? '' : 's'} pending over 15 days.`;
+                if (overdueTextEl) overdueTextEl.innerText = `${overdueItems.length} invoice${overdueItems.length === 1 ? '' : 's'} pending over ${_odDashDays} days.`;
                 document.getElementById('list-overdue').innerHTML = `
                     <div class="tap-target dash-fulfillment-row" onclick="if(window.app && window.app.openOverdueBucketModal) window.app.openOverdueBucketModal('Overdue Collections');" style="padding: 12px 16px; border-bottom: none !important; cursor: pointer;">
                         <span class="dash-fulfillment-label" style="gap: 12px;">
                             <span class="dash-stage-badge" style="background: rgba(186, 26, 26, 0.08); color: var(--md-error);">
                                 <span class="material-symbols-outlined" style="font-size: 19px;">schedule</span>
                             </span>
-                            <span style="font-weight: 700; font-size: 14.5px; color: var(--md-on-surface);">Pending &gt; 15 Days</span>
+                            <span style="font-weight: 700; font-size: 14.5px; color: var(--md-on-surface);">Pending &gt; ${_odDashDays} Days</span>
                         </span>
                         <span class="dash-fulfillment-value">
                             <span style="display: inline-flex; align-items: center; gap: 8px;">
@@ -3860,18 +3949,21 @@ const UI = {
             // Push the dark overlay right between the old sheet and the new sheet
             if (overlay) overlay.style.zIndex = highestZ + 5;
 
-            sheet.classList.remove('hidden'); 
-            sheet.style.display = 'flex'; 
-            void sheet.offsetWidth; 
-            requestAnimationFrame(() => { sheet.classList.add('open'); });
+            sheet.classList.remove('hidden');
+            sheet.style.display = 'flex';
+            void sheet.offsetWidth;
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => { sheet.classList.add('open'); });
+            });
         }
-
         if (overlay) {
             overlay.classList.remove('hidden');
             overlay.style.display = 'block';
-            document.body.style.overflow = 'hidden'; // 🚨 PREMIUM UX: Lock background scroll
-            void overlay.offsetWidth; 
-            requestAnimationFrame(() => overlay.classList.add('open'));
+            document.body.style.overflow = 'hidden';
+            void overlay.offsetWidth;
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => overlay.classList.add('open'));
+            });
         }
         
         // UPGRADE: Dynamic Status Bar Colors!
@@ -4150,6 +4242,27 @@ const UI = {
                 if (isSupp && safeType !== 'supplier') return false;
                 return window.fuzzyMatch(query, `${l.name || ''} ${l.phone || ''} ${l.city || ''} ${l.gst || ''}`);
             });
+            const partyFreq = {};
+            (UI.state.rawData.sales || []).forEach(s => {
+                if (s.status !== 'Cancelled' && s.customerId) partyFreq[s.customerId] = (partyFreq[s.customerId] || 0) + 1;
+            });
+            (UI.state.rawData.purchases || []).forEach(p => {
+                if (p.status !== 'Cancelled' && p.supplierId) partyFreq[p.supplierId] = (partyFreq[p.supplierId] || 0) + 1;
+            });
+            const pq = query.trim();
+            results.sort((a, b) => {
+                if (pq) {
+                    const na = String(a.name || '').toLowerCase();
+                    const nb = String(b.name || '').toLowerCase();
+                    const sa = na === pq ? 3 : (na.startsWith(pq) ? 2 : (na.includes(pq) ? 1 : 0));
+                    const sb = nb === pq ? 3 : (nb.startsWith(pq) ? 2 : (nb.includes(pq) ? 1 : 0));
+                    if (sb !== sa) return sb - sa;
+                }
+                const fa = partyFreq[a.id] || 0;
+                const fb = partyFreq[b.id] || 0;
+                if (fb !== fa) return fb - fa;
+                return String(a.name || '').localeCompare(String(b.name || ''));
+            });
             
             const emptyHTML = `
             <div style="padding: 40px 20px; text-align: center;">
@@ -4191,13 +4304,19 @@ const UI = {
                 }
             });
 
-            results = UI.state.rawData.items.filter(i => window.fuzzyMatch(query, i.name) || window.fuzzyMatch(query, i.sku));
-            
-            // Sort by most frequently used first, falling back to alphabetical order
+            results = UI.state.rawData.items.filter(i => window.fuzzyMatch(query, `${i.name || ''} ${i.sku || ''} ${i.hsn || ''}`));
+            const iq = query.trim();
             results.sort((a, b) => {
+                if (iq) {
+                    const na = String(a.name || '').toLowerCase();
+                    const nb = String(b.name || '').toLowerCase();
+                    const sa = na === iq ? 3 : (na.startsWith(iq) ? 2 : (na.includes(iq) ? 1 : 0));
+                    const sb = nb === iq ? 3 : (nb.startsWith(iq) ? 2 : (nb.includes(iq) ? 1 : 0));
+                    if (sb !== sa) return sb - sa;
+                }
                 const freqA = freqMap[a.id] || 0;
                 const freqB = freqMap[b.id] || 0;
-                if (freqB !== freqA) return freqB - freqA; 
+                if (freqB !== freqA) return freqB - freqA;
                 return (a.name || '').localeCompare(b.name || '');
             });
             
@@ -4490,12 +4609,14 @@ const UI = {
         const conv = dbItem && dbItem.conversionFactor ? parseFloat(dbItem.conversionFactor) || 1 : 1;
         let conversionHtml = '';
         if (altUom && conv > 1) {
+            const safeAltUom = String(altUom || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safeBaseUom = String(uom || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
             conversionHtml = `
             <div style="display:flex; align-items:center; gap:6px; margin-top:10px; background:transparent; padding:4px 0; border:none; width:max-content;">
                 <span style="font-size:11px; color:var(--md-primary); font-weight:800;">Quick Convert:</span>
                 <input type="text" inputmode="decimal" class="row-qty row-alt-qty" placeholder="0" style="width:50px !important; min-height:28px !important; height:28px !important; padding:2px 4px !important; font-size:14px !important; border:none !important; border-bottom:1px solid var(--md-outline-variant) !important; background:transparent !important; border-radius:0 !important; text-align:center !important; font-weight:bold; color:var(--md-on-surface); outline:none;">
                 <span style="font-size:11px; color:var(--md-text-muted); font-weight:800;">${altUom}s</span>
-                <span class="material-symbols-outlined tap-target" style="font-size:16px; color:var(--md-primary); cursor:pointer; background:transparent; padding:4px;" title="Convert to Base Units" onclick="const p=this.parentElement; const altQty=parseFloat(p.querySelector('.row-alt-qty').value)||0; const baseQtyEl=this.closest('.item-entry-card').querySelector('.row-qty:not(.row-alt-qty)'); baseQtyEl.value=(altQty * ${conv}); baseQtyEl.dispatchEvent(new Event('input', {bubbles:true})); p.querySelector('.row-alt-qty').value=''; window.Utils.showToast('Converted ${altUom} to ${uom}!');">arrow_forward</span>
+                <span class="material-symbols-outlined tap-target" style="font-size:16px; color:var(--md-primary); cursor:pointer; background:transparent; padding:4px;" title="Convert to Base Units" onclick="const p=this.parentElement; const altQty=parseFloat(p.querySelector('.row-alt-qty').value)||0; const baseQtyEl=this.closest('.item-entry-card').querySelector('.row-qty:not(.row-alt-qty)'); baseQtyEl.value=(altQty * ${conv}); baseQtyEl.dispatchEvent(new Event('input', {bubbles:true})); p.querySelector('.row-alt-qty').value=''; window.Utils.showToast('Converted ${safeAltUom} to ${safeBaseUom}!');">arrow_forward</span>
             </div>
             `;
         }
@@ -6067,7 +6188,7 @@ document.addEventListener('DOMContentLoaded', () => {
             appShell.style.height = `${window.visualViewport.height}px`;
 
             // Gently ensure the active text box stays on screen without violent jerking
-            if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+            if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && document.activeElement.id !== 'search-reports-input' && !document.activeElement.closest('.sticky-glass-top, .ws-trans-search-bar, .ded-edge-searchbar, .uni-edge-searchbar, .cpd-toolbar')) {
                 setTimeout(() => {
                     document.activeElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }, 50);
@@ -6085,7 +6206,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
                 window.scrollTo(0, 0);
             }
-        });
+        }, { passive: true });
     }
 
     // UPGRADE 4: Enter-to-Next Data Entry Engine
@@ -6537,33 +6658,47 @@ document.addEventListener('click', (e) => {
         }
         return b;
     };
+    let bttTicking = false;
+    let bttLastTarget = null;
     document.addEventListener('scroll', (e) => {
         const el = e.target;
         if (!el || el === document || el === window) return;
-        if (el.closest && (el.closest('#in-app-pdf-viewer') || el.closest('#custom-numpad') || el.closest('#app-lock-screen'))) return;
-        const btn = getBtn();
-        if (el.scrollTop > 320) {
-            activeScroller = el;
-            const hostLayer = el.closest('.activity-screen, .bottom-sheet, #sheet-party-due-aging');
-            const hostZ = hostLayer ? (parseInt(window.getComputedStyle(hostLayer).zIndex, 10) || 4500) : 4500;
-            btn.style.zIndex = hostZ + 2;
-            btn.classList.add('visible');
-            clearTimeout(hideTimer);
-            hideTimer = setTimeout(() => {
-                if (!activeScroller || !activeScroller.isConnected || activeScroller.scrollTop <= 320) {
-                    btn.classList.remove('visible');
+        bttLastTarget = el;
+        if (bttTicking) return;
+        bttTicking = true;
+        requestAnimationFrame(() => {
+            bttTicking = false;
+            const target = bttLastTarget;
+            if (!target || !target.isConnected) return;
+            if (target.closest && (target.closest('#in-app-pdf-viewer') || target.closest('#custom-numpad') || target.closest('#app-lock-screen'))) return;
+            const btn = getBtn();
+            const isLongList = target.scrollHeight > Math.max(target.clientHeight * 2.8, 1600);
+            if (isLongList && target.scrollTop > 650) {
+                const changedHost = activeScroller !== target || !btn.classList.contains('visible');
+                activeScroller = target;
+                if (changedHost) {
+                    const hostLayer = target.closest('.activity-screen, .bottom-sheet, #sheet-party-due-aging');
+                    const hostZ = hostLayer ? (parseInt(window.getComputedStyle(hostLayer).zIndex, 10) || 4500) : 4500;
+                    btn.style.zIndex = hostZ + 2;
+                    btn.classList.add('visible');
                 }
-            }, 3500);
-        } else if (el === activeScroller) {
-            btn.classList.remove('visible');
-        }
-    }, true);
+                clearTimeout(hideTimer);
+                hideTimer = setTimeout(() => {
+                    if (!activeScroller || !activeScroller.isConnected || activeScroller.scrollTop <= 650) {
+                        btn.classList.remove('visible');
+                    }
+                }, 3500);
+            } else if (target === activeScroller) {
+                btn.classList.remove('visible');
+            }
+        });
+    }, { capture: true, passive: true });
     document.addEventListener('click', (e) => {
         if (e.target && e.target.closest && e.target.closest('#sollo-back-to-top')) return;
         const btn = document.getElementById('sollo-back-to-top');
         if (btn && btn.classList.contains('visible')) {
             setTimeout(() => {
-                if (!activeScroller || !activeScroller.isConnected || activeScroller.offsetParent === null || activeScroller.scrollTop <= 320) {
+                if (!activeScroller || !activeScroller.isConnected || activeScroller.offsetParent === null || activeScroller.scrollTop <= 650) {
                     btn.classList.remove('visible');
                 }
             }, 150);
@@ -6842,15 +6977,22 @@ document.addEventListener('focusin', (e) => {
 const scrollContainers = document.querySelectorAll('.activity-content, .view');
 
 scrollContainers.forEach(container => {
-    // 🚨 ENTERPRISE FIX: Instantly dismiss the Keyboard Overlay when the user scrolls the list!
+    let kbTouchY = 0;
     container.addEventListener('touchstart', (e) => {
-        // FIXED BUG: Do not forcefully close the keyboard if the user is just tapping another input box!
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
+        if (e.touches && e.touches[0]) kbTouchY = e.touches[0].clientY;
+        if (e.target.closest('button, a, label, .tap-target, .form-sticky-footer, input, textarea, select')) {
             return;
         }
-        
-        if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+        if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
             document.activeElement.blur();
+        }
+    }, { passive: true });
+    container.addEventListener('touchmove', (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        if (Math.abs(e.touches[0].clientY - kbTouchY) > 12) {
+            if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
+                document.activeElement.blur();
+            }
         }
     }, { passive: true });
 });
@@ -7391,7 +7533,7 @@ window.openInvoiceOverview = function(type, id) {
                             <span class="material-symbols-outlined" style="font-size: 18px;">account_balance_wallet</span>
                         </div>
                         <div>
-                            <strong style="font-size: 14px; color: var(--md-on-surface); display: block;">${e.expenseNo || 'EXP'} - ${e.category}</strong>
+                            <strong style="font-size: 14px; color: var(--md-on-surface); display: block;">${window.escHtml(e.expenseNo || 'EXP')} - ${window.escHtml(e.category)}</strong>
                             <small style="color:var(--md-text-muted);">${e.date ? window.Utils.formatDateDisplay(e.date) : ''}</small>
                         </div>
                     </div>
@@ -7796,103 +7938,24 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==========================================
 // 🌟 PREMIUM UX: DYNAMIC GLASSMORPHISM HEADERS
 // ==========================================
+let _hdrScrollTick = false;
+let _hdrScrollEl = null;
 document.addEventListener('scroll', (e) => {
     const target = e.target;
-    // Only listen to the scrollable body areas
-    if (target.classList && (target.classList.contains('main-content') || target.classList.contains('activity-content') || target.classList.contains('sheet-content'))) {
-        
-        // Find the header sitting directly above this scrolling content
-        const header = target.parentElement.querySelector('.activity-header, .main-header, .sheet-header, header');
-        
-        if (header) {
-            // If scrolled past 10px, apply the shadow and solid border
-            if (target.scrollTop > 10) {
-                header.classList.add('header-scrolled');
-            } else {
-                // Remove it when back at the absolute top
-                header.classList.remove('header-scrolled');
-            }
-        }
-    }
+    if (!target || !target.classList) return;
+    if (!target.classList.contains('main-content') && !target.classList.contains('activity-content') && !target.classList.contains('sheet-content')) return;
+    _hdrScrollEl = target;
+    if (_hdrScrollTick) return;
+    _hdrScrollTick = true;
+    requestAnimationFrame(() => {
+        _hdrScrollTick = false;
+        const el = _hdrScrollEl;
+        if (!el || !el.parentElement) return;
+        const header = el.parentElement.querySelector('.activity-header, .main-header, .sheet-header, header');
+        if (header) header.classList.toggle('header-scrolled', el.scrollTop > 10);
+    });
 }, { capture: true, passive: true });
 
-// ==========================================
-// 🚀 SOLLO ERP: PREMIUM SNACKBAR (PILL NOTIFICATIONS)
-// ==========================================
-// Intercepts all old, clunky alerts and turns them into sleek Material Design 3 Pills!
-document.addEventListener('DOMContentLoaded', () => {
-    if (!window.Utils) window.Utils = {};
-    
-    window.Utils.showToast = function(message, type = 'success') {
-        message = String(message ?? '');
-        // 1. Destroy any existing toast so they don't stack up and look messy
-        const existing = document.getElementById('sollo-premium-toast');
-        if (existing) existing.remove();
-
-        const toast = document.createElement('div');
-        toast.id = 'sollo-premium-toast';
-        
-        // 2. Smart Icon Engine: Automatically read the text and pick the perfect icon & color
-        let icon = 'info';
-        let iconColor = '#60a5fa'; // Soft Blue for general info
-        
-        if (message.includes('✅') || message.toLowerCase().includes('success') || message.toLowerCase().includes('saved')) {
-            icon = 'check_circle';
-            iconColor = '#4ade80'; // Success Green
-            message = message.replace('✅', '').trim(); // Clean up old emojis
-        } else if (message.includes('⚠️') || message.includes('❌') || message.toLowerCase().includes('error') || message.toLowerCase().includes('failed') || message.toLowerCase().includes('cannot')) {
-            icon = 'error';
-            iconColor = '#f87171'; // Danger Red
-            message = message.replace('⚠️', '').replace('❌', '').replace('🗑️', '').trim();
-        }
-
-        // 3. Pure CSS Pill Styling (Floating above the bottom navigation bar)
-        toast.style.cssText = `
-            position: fixed;
-            bottom: 100px; 
-            left: 50%;
-            transform: translateX(-50%) translateY(50px);
-            background: #202124;
-            color: #ffffff;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            padding: 12px 20px;
-            border-radius: 30px; /* Perfect Pill Shape */
-            font-size: 14px;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.25);
-            z-index: 999999;
-            opacity: 0;
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            pointer-events: none;
-            white-space: nowrap;
-            max-width: 90vw;
-        `;
-
-        // 4. Inject the layout
-        toast.innerHTML = `
-            <span class="material-symbols-outlined" style="font-size: 20px; color: ${iconColor};">${icon}</span>
-            <span style="overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.3px;">${message}</span>
-        `;
-
-        document.body.appendChild(toast);
-
-        // 5. The Slide-Up Animation
-        requestAnimationFrame(() => {
-            toast.style.transform = 'translateX(-50%) translateY(0)';
-            toast.style.opacity = '1';
-        });
-
-        // 6. The Slide-Down & Fade Out Animation (After 3 seconds)
-        setTimeout(() => {
-            toast.style.transform = 'translateX(-50%) translateY(20px)';
-            toast.style.opacity = '0';
-            setTimeout(() => toast.remove(), 400); // Wait for fade to finish before deleting
-        }, 3000);
-    };
-});
 // ==========================================
 // 🚀 FINTECH UX: SMART KEYBOARD ENGINE (O(1) DELEGATED)
 // ==========================================
@@ -8033,6 +8096,8 @@ window.openSolloSelectModal = function(sel) {
         if (lbl) title = (lbl.innerText || '').replace(/\*/g, '').replace(/:$/, '').trim();
     } else if (sel.id === 'setting-discount-logic') {
         title = 'Discount Application Logic';
+    } else if (sel.id === 'setting-overdue-days') {
+        title = 'Overdue Credit Days';
     } else if (sel.id === 'split-bank-account') {
         title = 'Select Bank Account';
     } else if (sel.id === 'pdf-copy-selector') {
@@ -8093,3 +8158,272 @@ document.addEventListener('click', function(e) {
 }, true);
 
 // (Legacy duplicate PIN vault removed — handled natively by #sheet-pin-setup and #app-lock-screen in index.html)
+(function() {
+    let syncers = [];
+    const selector = 'input[type="search"], input[type="text"][placeholder^="Search" i], input[type="text"][placeholder^="Filter" i]';
+    function attachClearBtn(inp) {
+        if (!inp || inp.dataset.hasClearBtn === '1') return;
+        const next = inp.nextElementSibling;
+        if (next && next.textContent && next.textContent.trim() === 'close') {
+            inp.dataset.hasClearBtn = '1';
+            return;
+        }
+        inp.dataset.hasClearBtn = '1';
+        const btn = document.createElement('span');
+        btn.className = 'material-symbols-outlined tap-target hidden';
+        btn.textContent = 'close';
+        btn.style.cssText = 'color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer; flex-shrink: 0;';
+        const parent = inp.parentElement;
+        if (inp.closest('.search-bar, #rc-product-search-wrap, .cpd-search-wrap')) {
+            inp.insertAdjacentElement('afterend', btn);
+        } else if (parent && parent.classList && parent.classList.contains('search-container')) {
+            inp.style.paddingRight = '38px';
+            btn.style.position = 'absolute';
+            btn.style.right = '8px';
+            btn.style.top = '50%';
+            btn.style.transform = 'translateY(-50%)';
+            parent.appendChild(btn);
+        } else if (parent && inp.id !== 'adv-item-search' && window.getComputedStyle(parent).display === 'flex') {
+            inp.insertAdjacentElement('afterend', btn);
+        } else if (parent) {
+            const wrap = document.createElement('div');
+            wrap.style.cssText = 'position: relative; display: flex; align-items: center;';
+            if (inp.id === 'adv-item-search') {
+                wrap.style.flex = '1';
+                wrap.style.minWidth = '0';
+                inp.style.width = '100%';
+            } else {
+                wrap.style.width = '100%';
+                wrap.style.marginBottom = inp.style.marginBottom || '0';
+                inp.style.marginBottom = '0';
+            }
+            inp.style.paddingRight = '34px';
+            btn.style.position = 'absolute';
+            btn.style.right = '6px';
+            btn.style.top = '50%';
+            btn.style.transform = 'translateY(-50%)';
+            parent.insertBefore(wrap, inp);
+            wrap.appendChild(inp);
+            wrap.appendChild(btn);
+        }
+        const sync = function() { btn.classList.toggle('hidden', !inp.value); };
+        syncers.push({ inp: inp, sync: sync });
+        inp.addEventListener('input', sync);
+        inp.addEventListener('change', sync);
+        const preventBlur = function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        };
+        btn.addEventListener('pointerdown', preventBlur);
+        btn.addEventListener('mousedown', preventBlur);
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            inp.value = '';
+            sync();
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        sync();
+    }
+    function scanAll(root) {
+        (root || document).querySelectorAll(selector).forEach(attachClearBtn);
+    }
+    function start() {
+        scanAll(document);
+        if (window.MutationObserver && document.body) {
+            const mo = new MutationObserver(function(muts) {
+                for (let i = 0; i < muts.length; i++) {
+                    const added = muts[i].addedNodes;
+                    for (let j = 0; j < added.length; j++) {
+                        const n = added[j];
+                        if (n.nodeType !== 1) continue;
+                        if (n.tagName === 'INPUT' && n.matches && n.matches(selector)) attachClearBtn(n);
+                        else if (n.querySelectorAll) n.querySelectorAll(selector).forEach(attachClearBtn);
+                    }
+                }
+            });
+            mo.observe(document.body, { childList: true, subtree: true });
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+    document.addEventListener('pointerdown', function(e) {
+        if (e.target && e.target.closest && e.target.closest('[id^="clear-search-"], #clear-reports-search')) {
+            e.preventDefault();
+        }
+    });
+    document.addEventListener('click', function() {
+        setTimeout(function() {
+            syncers = syncers.filter(function(item) {
+                if (!item.inp.isConnected) return false;
+                item.sync();
+                return true;
+            });
+        }, 80);
+    });
+})();
+(function() {
+    document.addEventListener('click', function(e) {
+        const nav = e.target && e.target.closest && e.target.closest('#main-bottom-nav .nav-item.active');
+        if (!nav) return;
+        const mc = document.querySelector('.main-content');
+        if (mc && mc.scrollTop > 10) mc.scrollTo({ top: 0, behavior: 'smooth' });
+    }, true);
+    function updateCountPill(inp, count) {
+        if (!inp) return;
+        const bar = inp.closest('.search-bar') || inp.parentElement;
+        if (!bar) return;
+        let pill = bar.querySelector('.sollo-search-count-pill');
+        const q = (inp.value || '').trim();
+        if (!q) {
+            if (pill) pill.style.display = 'none';
+            return;
+        }
+        if (!pill) {
+            pill = document.createElement('span');
+            pill.className = 'sollo-search-count-pill';
+            pill.style.cssText = 'font-size:11px;font-weight:700;color:var(--md-primary);background:rgba(0,97,164,0.12);padding:2px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0;pointer-events:none;margin:0 4px;';
+            const clearBtn = bar.querySelector('.sollo-auto-clear-btn, [id^="clear-search-"], #clear-reports-search');
+            if (clearBtn) bar.insertBefore(pill, clearBtn);
+            else bar.appendChild(pill);
+        }
+        pill.textContent = count + ' found';
+        pill.style.display = 'inline-flex';
+    }
+    const listMap = {
+        'sales-history-container': 'search-sales',
+        'purchase-history-container': 'search-purchases',
+        'cashbook-container': 'search-cashbook',
+        'master-list-container': 'search-master-view',
+        'expense-history-container': 'search-expenses',
+        'timeline-list': 'search-timeline',
+        'item-ledger-list': 'adv-item-search'
+    };
+    window.addEventListener('load', function() {
+        if (window.UI && typeof window.UI.renderVirtualList === 'function' && !window.UI.renderVirtualList._solloCountWrapped) {
+            const origRender = window.UI.renderVirtualList;
+            window.UI.renderVirtualList = function(container, data) {
+                const res = origRender.apply(this, arguments);
+                if (container && container.id && listMap[container.id]) {
+                    const inp = document.getElementById(listMap[container.id]);
+                    updateCountPill(inp, Array.isArray(data) ? data.length : 0);
+                }
+                return res;
+            };
+            window.UI.renderVirtualList._solloCountWrapped = true;
+        }
+        const repInp = document.getElementById('search-reports-input');
+        if (repInp) {
+            repInp.addEventListener('input', function() {
+                setTimeout(function() {
+                    const c = document.getElementById('reports-action-container');
+                    const vis = c ? Array.from(c.querySelectorAll('.report-btn')).filter(function(el) { return el.style.display !== 'none'; }).length : 0;
+                    updateCountPill(repInp, vis);
+                }, 0);
+            });
+        }
+    });
+})();
+(function initSmartSearchKeyboardDismiss() {
+    const isSearchInput = (el) => Boolean(
+        el && el.tagName === 'INPUT' && (
+            el.type === 'search' ||
+            (el.closest && el.closest('.search-bar, .search-container, .cpd-search-wrap')) ||
+            /search/i.test(el.id || '')
+        )
+    );
+    const isZeroClearable = (el) => Boolean(
+        el && el.tagName === 'INPUT' && !el.readOnly && !el.disabled && (
+            el.getAttribute('inputmode') === 'decimal' ||
+            el.type === 'number' ||
+            el.classList.contains('row-qty') ||
+            el.classList.contains('row-rate') ||
+            el.classList.contains('row-gst') ||
+            el.classList.contains('row-item-buyprice')
+        )
+    );
+    let touchY = 0;
+    document.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches[0]) touchY = e.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+        const active = document.activeElement;
+        if (!isSearchInput(active) || !e.touches || !e.touches[0]) return;
+        if (Math.abs(e.touches[0].clientY - touchY) > 12) active.blur();
+    }, { passive: true });
+    document.addEventListener('pointerdown', (e) => {
+        const active = document.activeElement;
+        if (!isSearchInput(active)) return;
+        const bar = active.closest('.search-bar, .search-container, .cpd-search-wrap');
+        if (e.target === active || (bar && bar.contains(e.target))) return;
+        active.blur();
+    }, { passive: true });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && isSearchInput(e.target)) {
+            e.preventDefault();
+            e.target.blur();
+        }
+    });
+    document.addEventListener('focusin', (e) => {
+        const el = e.target;
+        if (!isZeroClearable(el)) return;
+        const v = String(el.value || '').trim();
+        if (v === '0' || v === '0.0' || v === '0.00') {
+            el.dataset.zeroRestore = v;
+            el.value = '';
+        }
+    });
+    document.addEventListener('focusout', (e) => {
+        const el = e.target;
+        if (!el || !el.dataset || !el.dataset.zeroRestore) return;
+        if (String(el.value || '').trim() === '') {
+            el.value = el.dataset.zeroRestore;
+        }
+        delete el.dataset.zeroRestore;
+    });
+    if (window.visualViewport) {
+        let prevH = window.visualViewport.height;
+        window.visualViewport.addEventListener('resize', () => {
+            const curH = window.visualViewport.height;
+            const active = document.activeElement;
+            if (curH - prevH > 120 && active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+                active.blur();
+            }
+            prevH = curH;
+        });
+    }
+})();
+(function() {
+    const map = [
+        ['search-sales', 'Search Sales'],
+        ['search-purchases', 'Search Purchases'],
+        ['search-cashbook', 'Search Cashbook']
+    ];
+    function syncTransSearchPlaceholders() {
+        const main = document.querySelector('.main-content');
+        const wsTrans = document.getElementById('ws-view-trans');
+        if (!main || !wsTrans || wsTrans.classList.contains('hidden')) return;
+        const pills = wsTrans.querySelector('.ws-trans-tabs-container');
+        if (!pills) return;
+        const isPinned = pills.getBoundingClientRect().bottom <= main.getBoundingClientRect().top + 4;
+        map.forEach(([id, label]) => {
+            const inp = document.getElementById(id);
+            if (!inp) return;
+            const next = isPinned ? label : 'Search';
+            if (inp.placeholder !== next) inp.placeholder = next;
+        });
+    }
+    const attach = () => {
+        const main = document.querySelector('.main-content');
+        if (main) main.addEventListener('scroll', syncTransSearchPlaceholders, { passive: true });
+        map.forEach(([id]) => {
+            const inp = document.getElementById(id);
+            if (inp) inp.addEventListener('focus', syncTransSearchPlaceholders, { passive: true });
+        });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
+    else attach();
+})();
