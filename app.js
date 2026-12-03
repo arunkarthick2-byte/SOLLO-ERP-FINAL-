@@ -8597,174 +8597,824 @@ if (data.id && splitConfirmed) {
     // ==========================================
     // 9. GST DASHBOARD CONTROLLER
     // ==========================================
-    openGSTReport: async () => {
+    _gstMonthBounds: (y, m) => {
+        const mm = String(m).padStart(2, '0');
+        const last = new Date(y, m, 0).getDate();
+        const mShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] || '';
+        return { startDate: `${y}-${mm}-01`, endDate: `${y}-${mm}-${String(last).padStart(2, '0')}`, label: `${mShort} ${y}`, month: `${y}-${mm}` };
+    },
+    _gstCurrentFYStart: () => {
         const d = new Date();
-        const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        const selector = document.getElementById('gst-month-selector');
-        if (selector) selector.value = monthStr;
-        
+        return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
+    },
+    openGSTReport: async (returnType = 'gstr3b') => {
+        const type = ['gstr1', 'gstr3b', 'gstr2b'].includes(returnType) ? returnType : 'gstr3b';
+        app.state.gstReturnType = type;
+        app.state.gstViewFilter = 'gst';
+        const titles = { gstr1: 'GSTR-1 (Outward Supplies)', gstr3b: 'GSTR-3B (Return Summary)', gstr2b: 'GSTR-2B (Inward ITC)' };
+        const tEl = document.getElementById('gst-activity-title');
+        if (tEl) tEl.innerText = titles[type];
+        document.querySelectorAll('#gst-view-filter .erp-segment-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'gst'));
+        if (!app.state.gstPeriod) {
+            const d = new Date();
+            app.state.gstPeriod = { preset: 'this_month', ...app._gstMonthBounds(d.getFullYear(), d.getMonth() + 1) };
+        }
+        const pEl = document.getElementById('gst-period-display');
+        if (pEl) pEl.innerText = app.state.gstPeriod.label;
         if (window.UI) window.UI.openActivity('activity-gst-report');
         await window.app.refreshGSTReport();
     },
-
-    refreshGSTReport: async () => {
-        const monthVal = document.getElementById('gst-month-selector').value;
-        if (!monthVal) return;
-        const report = await window.generateGSTReport(monthVal, app.state.firmId);
-        const fmt = (n) => `\u20B9${(parseFloat(n) || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
-        const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
-        setTxt('gst-b2b-taxable', fmt(report.gstr1.b2bTaxable));
-        setTxt('gst-b2b-tax', fmt(report.gstr1.b2bTax));
-        setTxt('gst-b2c-taxable', fmt(report.gstr1.b2cTaxable));
-        setTxt('gst-b2c-tax', fmt(report.gstr1.b2cTax));
-        setTxt('gst-gstr1-nil', fmt(report.gstr1.nilRatedTaxable || 0));
-        setTxt('gst-gstr2-taxable', fmt(report.gstr2 ? report.gstr2.totalTaxable : 0));
-        setTxt('gst-gstr2-tax', fmt(report.gstr2 ? report.gstr2.totalTax : 0));
-        setTxt('gst-gstr2-nil', fmt(report.gstr2 ? (report.gstr2.nilRatedTaxable || 0) : 0));
-        setTxt('gst-out-taxable', fmt(report.gstr1.totalTaxable));
-        setTxt('gst-out-tax', fmt(report.gstr3b.outputTax));
-        setTxt('gst-in-taxable', fmt(report.gstr2 ? report.gstr2.totalTaxable : 0));
-        setTxt('gst-in-tax', fmt(report.gstr3b.inputTax));
-        const netPayableEl = document.getElementById('gst-net-payable');
-        if (netPayableEl) {
-            netPayableEl.innerText = fmt(report.gstr3b.netPayable);
-            netPayableEl.style.color = report.gstr3b.netPayable > 0 ? 'var(--md-error)' : 'var(--md-success)';
+    setGSTViewFilter: (mode) => {
+        app.state.gstViewFilter = mode || 'gst';
+        document.querySelectorAll('#gst-view-filter .erp-segment-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === app.state.gstViewFilter));
+        if (app.state.lastGstReport) app.renderGSTPortalView(app.state.lastGstReport);
+    },
+    applyGSTPeriodPreset: async (preset, opts = {}) => {
+        const now = new Date();
+        const curFY = app._gstCurrentFYStart();
+        const fy = parseInt(opts.fy || curFY, 10);
+        const fyTag = `FY ${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
+        let spec = null;
+        if (preset === 'this_month') {
+            spec = { preset, ...app._gstMonthBounds(now.getFullYear(), now.getMonth() + 1) };
+        } else if (preset === 'last_month') {
+            const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            spec = { preset, ...app._gstMonthBounds(d.getFullYear(), d.getMonth() + 1) };
+        } else if (preset === 'month' && opts.month) {
+            const [y, m] = String(opts.month).split('-').map(Number);
+            if (y && m >= 1 && m <= 12) spec = { preset, ...app._gstMonthBounds(y, m) };
+        } else if (preset === 'q1') {
+            spec = { preset, fy, startDate: `${fy}-04-01`, endDate: `${fy}-06-30`, label: `Q1 (Apr-Jun) ${fyTag}` };
+        } else if (preset === 'q2') {
+            spec = { preset, fy, startDate: `${fy}-07-01`, endDate: `${fy}-09-30`, label: `Q2 (Jul-Sep) ${fyTag}` };
+        } else if (preset === 'q3') {
+            spec = { preset, fy, startDate: `${fy}-10-01`, endDate: `${fy}-12-31`, label: `Q3 (Oct-Dec) ${fyTag}` };
+        } else if (preset === 'q4') {
+            spec = { preset, fy, startDate: `${fy + 1}-01-01`, endDate: `${fy + 1}-03-31`, label: `Q4 (Jan-Mar) ${fyTag}` };
+        } else if (preset === 'this_fy') {
+            spec = { preset, fy: curFY, startDate: `${curFY}-04-01`, endDate: `${curFY + 1}-03-31`, label: `FY ${curFY}-${String((curFY + 1) % 100).padStart(2, '0')}` };
+        } else if (preset === 'last_fy') {
+            const lfy = curFY - 1;
+            spec = { preset, fy: lfy, startDate: `${lfy}-04-01`, endDate: `${lfy + 1}-03-31`, label: `FY ${lfy}-${String((lfy + 1) % 100).padStart(2, '0')}` };
+        } else if (preset === 'custom_fy') {
+            spec = { preset, fy, startDate: `${fy}-04-01`, endDate: `${fy + 1}-03-31`, label: `Full ${fyTag}` };
+        } else if (preset === 'all_time') {
+            spec = { preset, startDate: '', endDate: '', label: 'All Time' };
+        } else if (preset === 'custom' && opts.startDate && opts.endDate) {
+            if (opts.startDate > opts.endDate) return window.Utils.alertModal('Start date cannot be after end date.', 'Invalid Range');
+            spec = { preset, startDate: opts.startDate, endDate: opts.endDate, label: `${opts.startDate} to ${opts.endDate}` };
         }
-        const gstScreen = document.getElementById('activity-gst-report');
-        const gstBody = gstScreen ? gstScreen.querySelector('.activity-content') : null;
-        if (gstBody) {
-            let hsnWrap = document.getElementById('gst-hsn-section');
-            if (!hsnWrap) {
-                hsnWrap = document.createElement('div');
-                hsnWrap.id = 'gst-hsn-section';
-                hsnWrap.style.marginTop = '16px';
-                gstBody.appendChild(hsnWrap);
+        if (!spec) return;
+        app.state.gstPeriod = spec;
+        const pEl = document.getElementById('gst-period-display');
+        if (pEl) pEl.innerText = spec.label;
+        await app.refreshGSTReport();
+    },
+    openGSTPeriodFilter: () => {
+        const now = new Date();
+        const curFY = app._gstCurrentFYStart();
+        const active = app.state.gstPeriod || {};
+        const mShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        app.state._gstPickFY = active.fy || curFY;
+        app.state._gstPickYear = (active.month ? parseInt(active.month.split('-')[0], 10) : now.getFullYear()) || now.getFullYear();
+        const syncModal = () => {
+            const sh = document.getElementById('sheet-gst-period-filter');
+            if (!sh) return;
+            const fy = app.state._gstPickFY;
+            const yr = app.state._gstPickYear;
+            const fyEl = sh.querySelector('#gst-fy-label');
+            if (fyEl) fyEl.textContent = `FY ${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
+            const yrEl = sh.querySelector('#gst-yr-label');
+            if (yrEl) yrEl.textContent = String(yr);
+            const cur = app.state.gstPeriod || {};
+            sh.querySelectorAll('#gst-quick-row1 .erp-segment-btn, #gst-quick-row2 .erp-segment-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.gstPreset === cur.preset);
+            });
+            sh.querySelectorAll('#gst-q-track .erp-segment-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.gstPreset === cur.preset && cur.fy === fy);
+            });
+            const fullBtn = sh.querySelector('#gst-full-fy-btn');
+            if (fullBtn) fullBtn.classList.toggle('active', cur.preset === 'custom_fy' && cur.fy === fy);
+            sh.querySelectorAll('#gst-month-grid .gst-m-btn').forEach(b => {
+                const key = `${yr}-${b.dataset.m}`;
+                b.classList.toggle('active', cur.preset === 'month' && cur.month === key);
+            });
+        };
+        if (!document.getElementById('sheet-gst-period-filter')) {
+            const mBtns = mShort.map((lbl, idx) => {
+                const mm = String(idx + 1).padStart(2, '0');
+                const br = (idx % 4 === 3) ? 'border-right:none;' : 'border-right:1px solid var(--md-outline-variant);';
+                const bb = idx >= 8 ? 'border-bottom:none;' : 'border-bottom:1px solid var(--md-outline-variant);';
+                return `<div class="erp-segment-btn gst-m-btn tap-target" data-m="${mm}" style="padding:9px 2px;font-size:12px;${br}${bb}">${lbl}</div>`;
+            }).join('');
+            const html = `<div id="sheet-gst-period-filter" class="bottom-sheet centered-modal" data-no-swipe="true" style="display:flex;flex-direction:column;padding:0;background:var(--md-surface);border:1px solid var(--md-outline-variant);backdrop-filter:none !important;-webkit-backdrop-filter:none !important;">
+                <div style="padding:18px 20px 14px 20px;border-bottom:1px solid var(--md-outline-variant);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
+                    <span style="font-size:17px;font-weight:800;color:var(--md-on-surface);">Select Filing Period</span>
+                    <span class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-gst-period-filter')">close</span>
+                </div>
+                <div style="padding:16px 20px 18px 20px;flex:1;overflow-y:auto;overflow-x:hidden;">
+                    <label class="erp-section-label" style="margin-top:0;">Quick Presets</label>
+                    <div id="gst-quick-row1" class="erp-segmented-track" style="margin-bottom:8px;">
+                        <div class="erp-segment-btn tap-target" data-gst-preset="this_month">This Month</div>
+                        <div class="erp-segment-btn tap-target" data-gst-preset="last_month">Last Month</div>
+                        <div class="erp-segment-btn tap-target" data-gst-preset="all_time">All Time</div>
+                    </div>
+                    <div id="gst-quick-row2" class="erp-segmented-track" style="margin-bottom:16px;">
+                        <div class="erp-segment-btn tap-target" data-gst-preset="this_fy">This Fiscal Year</div>
+                        <div class="erp-segment-btn tap-target" data-gst-preset="last_fy">Last Fiscal Year</div>
+                    </div>
+                    <label class="erp-section-label">Quarter &amp; Fiscal Year (QRMP)</label>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                        <div style="display:flex;align-items:center;gap:4px;border:1px solid var(--md-outline-variant);border-radius:8px;padding:2px 6px;flex:1;justify-content:space-between;">
+                            <span id="gst-fy-prev" class="material-symbols-outlined tap-target" style="font-size:20px;color:var(--md-primary);padding:4px;cursor:pointer;">chevron_left</span>
+                            <strong id="gst-fy-label" style="font-size:13px;color:var(--md-on-surface);font-variant-numeric:tabular-nums;">FY 2026-27</strong>
+                            <span id="gst-fy-next" class="material-symbols-outlined tap-target" style="font-size:20px;color:var(--md-primary);padding:4px;cursor:pointer;">chevron_right</span>
+                        </div>
+                        <div id="gst-full-fy-btn" class="erp-segment-btn tap-target" data-gst-preset="custom_fy" style="flex:0 0 auto;padding:8px 12px;border:1px solid var(--md-outline-variant);border-radius:8px;">Full FY</div>
+                    </div>
+                    <div id="gst-q-track" class="erp-segmented-track" style="margin-bottom:16px;">
+                        <div class="erp-segment-btn tap-target" data-gst-preset="q1">Q1<div style="font-size:9.5px;font-weight:600;opacity:0.8;">Apr-Jun</div></div>
+                        <div class="erp-segment-btn tap-target" data-gst-preset="q2">Q2<div style="font-size:9.5px;font-weight:600;opacity:0.8;">Jul-Sep</div></div>
+                        <div class="erp-segment-btn tap-target" data-gst-preset="q3">Q3<div style="font-size:9.5px;font-weight:600;opacity:0.8;">Oct-Dec</div></div>
+                        <div class="erp-segment-btn tap-target" data-gst-preset="q4">Q4<div style="font-size:9.5px;font-weight:600;opacity:0.8;">Jan-Mar</div></div>
+                    </div>
+                    <label class="erp-section-label">Specific Month</label>
+                    <div style="display:flex;align-items:center;justify-content:space-between;border:1px solid var(--md-outline-variant);border-bottom:none;border-radius:8px 8px 0 0;padding:4px 8px;background:var(--md-surface-variant);">
+                        <span id="gst-yr-prev" class="material-symbols-outlined tap-target" style="font-size:20px;color:var(--md-primary);padding:4px;cursor:pointer;">chevron_left</span>
+                        <strong id="gst-yr-label" style="font-size:13px;color:var(--md-on-surface);font-variant-numeric:tabular-nums;">2026</strong>
+                        <span id="gst-yr-next" class="material-symbols-outlined tap-target" style="font-size:20px;color:var(--md-primary);padding:4px;cursor:pointer;">chevron_right</span>
+                    </div>
+                    <div id="gst-month-grid" style="display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--md-outline-variant);border-radius:0 0 8px 8px;overflow:hidden;margin-bottom:16px;">${mBtns}</div>
+                    <label class="erp-section-label">Custom Date Range</label>
+                    <div style="display:flex;gap:12px;margin-bottom:4px;">
+                        <div style="flex:1;"><span style="font-size:10px;font-weight:700;color:var(--md-text-muted);display:block;">Start Date</span><input type="date" id="gst-custom-start" class="erp-date-input"></div>
+                        <div style="flex:1;"><span style="font-size:10px;font-weight:700;color:var(--md-text-muted);display:block;">End Date</span><input type="date" id="gst-custom-end" class="erp-date-input"></div>
+                    </div>
+                </div>
+                <div style="padding:12px 20px 14px 20px;display:flex;justify-content:flex-end;gap:8px;flex-shrink:0;border-top:1px solid var(--md-outline-variant);background:var(--md-surface);border-radius:0 0 12px 12px;">
+                    <button type="button" id="gst-reset-period" class="dialog-text-btn tap-target" style="margin-right:auto;color:var(--md-error);">RESET</button>
+                    <button type="button" class="dialog-text-btn tap-target" onclick="if(window.UI) UI.closeBottomSheet('sheet-gst-period-filter')">CLOSE</button>
+                    <button type="button" id="gst-apply-custom" class="dialog-text-btn tap-target" style="color:var(--md-primary);font-weight:800;">APPLY RANGE</button>
+                </div>
+            </div>`;
+            document.body.insertAdjacentHTML('beforeend', html);
+            const sh = document.getElementById('sheet-gst-period-filter');
+            sh.querySelector('#gst-fy-prev').onclick = () => { app.state._gstPickFY -= 1; syncModal(); };
+            sh.querySelector('#gst-fy-next').onclick = () => { app.state._gstPickFY += 1; syncModal(); };
+            sh.querySelector('#gst-yr-prev').onclick = () => { app.state._gstPickYear -= 1; syncModal(); };
+            sh.querySelector('#gst-yr-next').onclick = () => { app.state._gstPickYear += 1; syncModal(); };
+            sh.querySelectorAll('[data-gst-preset]').forEach(el => {
+                el.onclick = async () => {
+                    if (window.UI) UI.closeBottomSheet('sheet-gst-period-filter');
+                    await app.applyGSTPeriodPreset(el.dataset.gstPreset, { fy: app.state._gstPickFY });
+                };
+            });
+            sh.querySelectorAll('#gst-month-grid .gst-m-btn').forEach(el => {
+                el.onclick = async () => {
+                    const mVal = `${app.state._gstPickYear}-${el.dataset.m}`;
+                    if (window.UI) UI.closeBottomSheet('sheet-gst-period-filter');
+                    await app.applyGSTPeriodPreset('month', { month: mVal });
+                };
+            });
+            sh.querySelector('#gst-apply-custom').onclick = async () => {
+                const s = sh.querySelector('#gst-custom-start').value;
+                const e = sh.querySelector('#gst-custom-end').value;
+                if (!s || !e) return window.Utils.alertModal('Please select both start and end dates.', 'Dates Required');
+                if (s > e) return window.Utils.alertModal('Start date cannot be after end date.', 'Invalid Range');
+                if (window.UI) UI.closeBottomSheet('sheet-gst-period-filter');
+                await app.applyGSTPeriodPreset('custom', { startDate: s, endDate: e });
+            };
+            sh.querySelector('#gst-reset-period').onclick = async () => {
+                if (window.UI) UI.closeBottomSheet('sheet-gst-period-filter');
+                await app.applyGSTPeriodPreset('this_month');
+            };
+        }
+        const sh = document.getElementById('sheet-gst-period-filter');
+        sh.querySelector('#gst-custom-start').value = active.startDate || '';
+        sh.querySelector('#gst-custom-end').value = active.endDate || '';
+        syncModal();
+        const ov = document.getElementById('sheet-overlay');
+        if (ov) { ov.style.setProperty('backdrop-filter', 'none', 'important'); ov.style.setProperty('-webkit-backdrop-filter', 'none', 'important'); }
+        if (window.UI && typeof UI.openBottomSheet === 'function') UI.openBottomSheet('sheet-gst-period-filter');
+    },
+    getGSTOpeningItc: () => {
+        try {
+            const raw = localStorage.getItem(`sollo_gst_open_itc_${app.state.firmId || 'firm1'}`);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return { igst: Math.max(0, parseFloat(parsed.igst) || 0), cgst: Math.max(0, parseFloat(parsed.cgst) || 0), sgst: Math.max(0, parseFloat(parsed.sgst) || 0) };
+        } catch (e) { return { igst: 0, cgst: 0, sgst: 0 }; }
+    },
+    openGSTOpeningItcModal: () => {
+        const cur = app.getGSTOpeningItc();
+        if (!document.getElementById('sheet-gst-open-itc')) {
+            const html = `<div id="sheet-gst-open-itc" class="bottom-sheet centered-modal" data-no-swipe="true" style="display:flex;flex-direction:column;padding:0;background:var(--md-surface);border:1px solid var(--md-outline-variant);backdrop-filter:none !important;-webkit-backdrop-filter:none !important;">
+                <div style="padding:18px 20px 14px 20px;border-bottom:1px solid var(--md-outline-variant);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
+                    <span style="font-size:17px;font-weight:800;color:var(--md-on-surface);">Opening ITC Carry-Forward</span>
+                    <span class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-gst-open-itc')">close</span>
+                </div>
+                <div style="padding:16px 20px 18px 20px;flex:1;overflow-y:auto;">
+                    <div style="font-size:12px;color:var(--md-text-muted);margin-bottom:14px;">Enter unused Electronic Credit Ledger balance from your previous GST return. Applied automatically in Table 6.1 set-off.</div>
+                    <div style="margin-bottom:14px;"><label class="erp-section-label">Opening IGST Credit (₹)</label><input type="number" step="0.01" min="0" id="gst-open-igst" class="erp-date-input" placeholder="0.00"></div>
+                    <div style="margin-bottom:14px;"><label class="erp-section-label">Opening CGST Credit (₹)</label><input type="number" step="0.01" min="0" id="gst-open-cgst" class="erp-date-input" placeholder="0.00"></div>
+                    <div style="margin-bottom:4px;"><label class="erp-section-label">Opening SGST Credit (₹)</label><input type="number" step="0.01" min="0" id="gst-open-sgst" class="erp-date-input" placeholder="0.00"></div>
+                </div>
+                <div style="padding:12px 20px 14px 20px;display:flex;justify-content:flex-end;gap:8px;flex-shrink:0;border-top:1px solid var(--md-outline-variant);background:var(--md-surface);border-radius:0 0 12px 12px;">
+                    <button type="button" id="gst-open-itc-reset" class="dialog-text-btn tap-target" style="margin-right:auto;color:var(--md-error);">CLEAR</button>
+                    <button type="button" class="dialog-text-btn tap-target" onclick="if(window.UI) UI.closeBottomSheet('sheet-gst-open-itc')">CLOSE</button>
+                    <button type="button" id="gst-open-itc-save" class="dialog-text-btn tap-target" style="color:var(--md-primary);font-weight:800;">SAVE</button>
+                </div>
+            </div>`;
+            document.body.insertAdjacentHTML('beforeend', html);
+            const sh = document.getElementById('sheet-gst-open-itc');
+            sh.querySelector('#gst-open-itc-save').onclick = async () => {
+                const payload = {
+                    igst: Math.max(0, parseFloat(sh.querySelector('#gst-open-igst').value) || 0),
+                    cgst: Math.max(0, parseFloat(sh.querySelector('#gst-open-cgst').value) || 0),
+                    sgst: Math.max(0, parseFloat(sh.querySelector('#gst-open-sgst').value) || 0)
+                };
+                localStorage.setItem(`sollo_gst_open_itc_${app.state.firmId || 'firm1'}`, JSON.stringify(payload));
+                if (window.UI) UI.closeBottomSheet('sheet-gst-open-itc');
+                await app.refreshGSTReport();
+            };
+            sh.querySelector('#gst-open-itc-reset').onclick = async () => {
+                localStorage.removeItem(`sollo_gst_open_itc_${app.state.firmId || 'firm1'}`);
+                if (window.UI) UI.closeBottomSheet('sheet-gst-open-itc');
+                await app.refreshGSTReport();
+            };
+        }
+        const sh = document.getElementById('sheet-gst-open-itc');
+        sh.querySelector('#gst-open-igst').value = cur.igst > 0 ? cur.igst : '';
+        sh.querySelector('#gst-open-cgst').value = cur.cgst > 0 ? cur.cgst : '';
+        sh.querySelector('#gst-open-sgst').value = cur.sgst > 0 ? cur.sgst : '';
+        const ov = document.getElementById('sheet-overlay');
+        if (ov) { ov.style.setProperty('backdrop-filter', 'none', 'important'); ov.style.setProperty('-webkit-backdrop-filter', 'none', 'important'); }
+        if (window.UI && typeof UI.openBottomSheet === 'function') UI.openBottomSheet('sheet-gst-open-itc');
+    },
+    refreshGSTReport: async () => {
+        const period = app.state.gstPeriod || (() => {
+            const d = new Date();
+            return { preset: 'this_month', ...app._gstMonthBounds(d.getFullYear(), d.getMonth() + 1) };
+        })();
+        const periodSpec = { from: period.startDate || '', to: period.endDate || '', label: period.label || 'All Time', openingItc: app.getGSTOpeningItc() };
+        const report = await window.generateGSTReport(periodSpec, app.state.firmId);
+        report.returnType = app.state.gstReturnType || 'gstr3b';
+        report.periodLabel = periodSpec.label;
+        app.state.lastGstReport = report;
+        if (!app.state.gstViewFilter) app.state.gstViewFilter = 'gst';
+        app.renderGSTPortalView(report);
+        const exportBtn = document.getElementById('btn-export-gst');
+        if (exportBtn) exportBtn.onclick = () => { if (window.app) window.app.exportGSTPDF(report); };
+        const xlBtn = document.getElementById('btn-export-gst-excel');
+        if (xlBtn) xlBtn.onclick = () => { if (window.Utils && window.Utils.exportGSTExcel) window.Utils.exportGSTExcel(report); };
+    },
+    renderGSTPortalView: (report) => {
+        const host = document.getElementById('gst-portal-body');
+        if (!host || !report) return;
+        const type = report.returnType || app.state.gstReturnType || 'gstr3b';
+        const mode = app.state.gstViewFilter || 'gst';
+        const fmt = (n) => `₹${(parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const num = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const qtyFmt = (n) => Number((parseFloat(n) || 0).toFixed(2)).toLocaleString('en-IN');
+        const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const escAttr = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const emptyB = { count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0 };
+        const p3 = report.portal3b || { t31a: emptyB, t31c: 0, t4a: emptyB, t4b: emptyB, t4c: emptyB, openingItc: { igst: 0, cgst: 0, sgst: 0, total: 0 }, t61: { paidByItc: { igst: 0, cgst: 0, sgst: 0, total: 0 }, cashPayable: { igst: 0, cgst: 0, sgst: 0, total: 0 }, closingItc: { igst: 0, cgst: 0, sgst: 0, total: 0 } } };
+        const p1 = report.portal1 || { b2b: emptyB, b2cs: emptyB, cdnr: emptyB, cdnur: emptyB, nilRated: 0, b2csRateWise: [], docs: { invNos: [], cnNos: [], invCancelled: 0, cnCancelled: 0 } };
+        const p2 = report.portal2b || { eligible: emptyB, reversed: emptyB, urd: emptyB, net: emptyB, suppliers: [] };
+        const ng = report.nonGst || { salesCount: 0, salesTotal: 0, purchCount: 0, purchTotal: 0 };
+        const warn = report.warnings || { gstr1BadGst: { count: 0, ids: [] }, gstr2bMissingGst: { count: 0, blockedItc: 0, ids: [] } };
+        const openItc = p3.openingItc || { igst: 0, cgst: 0, sgst: 0, total: 0 };
+        const showGst = mode !== 'nongst';
+        const showNonGst = mode !== 'gst';
+        const tap = (k, arg = '') => `class="tap-target ded-clickable-row" style="cursor:pointer;" onclick="if(window.app) window.app.openGSTDrilldown('${k}','${escAttr(arg)}')"`;
+        let html = `<div style="font-size:11px;color:var(--md-text-muted);text-align:center;margin:4px 0 6px 0;">Period: <strong>${esc(report.periodLabel || report.month)}</strong> &middot; Tap any row to view bills</div>`;
+        if (showNonGst) {
+            html += `<div class="ded-section-title" style="color:#f59e0b;">Non-GST Summary (View Only — Excluded from Filing Export)</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Non-GST Category</th><th class="number-col">Bills</th><th class="number-col">Net Value</th></tr></thead>
+                <tbody>
+                    <tr ${tap('ng_sales')}><td><strong>Non-GST Sales</strong></td><td class="number-col">${ng.salesCount || 0}</td><td class="number-col">${fmt(ng.salesTotal)}</td></tr>
+                    <tr ${tap('ng_purch')}><td><strong>Non-GST Purchases</strong></td><td class="number-col">${ng.purchCount || 0}</td><td class="number-col">${fmt(ng.purchTotal)}</td></tr>
+                </tbody>
+            </table></div></div>`;
+        }
+        if (!showGst) {
+            host.innerHTML = html;
+            return;
+        }
+        if (type === 'gstr3b') {
+            const t31eRow = showNonGst ? `<tr ${tap('ng_sales')}><td><strong>3.1(e) Non-GST Outward</strong></td><td class="number-col">${num(ng.salesTotal)}</td><td class="number-col">0.00</td><td class="number-col">0.00</td><td class="number-col">0.00</td></tr>` : '';
+            html += `<div class="ded-kpi-strip" style="margin-top:8px;">
+                <div class="ded-kpi-cell"><div class="ded-kpi-label">Cash Payable (Challan)</div><div class="ded-kpi-val" style="color:${p3.t61.cashPayable.total > 0 ? 'var(--md-error)' : 'var(--md-success)'};">${fmt(p3.t61.cashPayable.total)}</div></div>
+                <div class="ded-kpi-cell"><div class="ded-kpi-label">Closing ITC Carry-Fwd</div><div class="ded-kpi-val" style="color:var(--md-success);">${fmt(p3.t61.closingItc.total)}</div></div>
+            </div>
+            <div class="ded-section-title">Table 3.1 — Outward Supplies (GSTR-3B)</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Nature of Supplies</th><th class="number-col">Taxable</th><th class="number-col">IGST</th><th class="number-col">CGST</th><th class="number-col">SGST</th></tr></thead>
+                <tbody>
+                    <tr ${tap('t31a')}><td><strong>3.1(a) Outward Taxable</strong></td><td class="number-col">${num(p3.t31a.taxable)}</td><td class="number-col">${num(p3.t31a.igst)}</td><td class="number-col">${num(p3.t31a.cgst)}</td><td class="number-col">${num(p3.t31a.sgst)}</td></tr>
+                    <tr ${tap('t31c')}><td><strong>3.1(c) Nil / Exempt (0%)</strong></td><td class="number-col">${num(p3.t31c)}</td><td class="number-col">0.00</td><td class="number-col">0.00</td><td class="number-col">0.00</td></tr>
+                    ${t31eRow}
+                </tbody>
+            </table></div></div>
+            <div class="ded-section-title">Table 4 — Eligible ITC (Registered Purchases)</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Details</th><th class="number-col">IGST</th><th class="number-col">CGST</th><th class="number-col">SGST</th></tr></thead>
+                <tbody>
+                    <tr ${tap('t4a')}><td><strong>4(A)(5) All Other ITC</strong></td><td class="number-col">${num(p3.t4a.igst)}</td><td class="number-col">${num(p3.t4a.cgst)}</td><td class="number-col">${num(p3.t4a.sgst)}</td></tr>
+                    <tr ${tap('t4b')}><td><strong>4(B) ITC Reversed (Returns)</strong></td><td class="number-col">${num(p3.t4b.igst)}</td><td class="number-col">${num(p3.t4b.cgst)}</td><td class="number-col">${num(p3.t4b.sgst)}</td></tr>
+                    <tr class="total-row tap-target ded-clickable-row" style="cursor:pointer;" onclick="if(window.app) window.app.openGSTDrilldown('t4c')"><td>4(C) NET ITC AVAILABLE</td><td class="number-col">${num(p3.t4c.igst)}</td><td class="number-col">${num(p3.t4c.cgst)}</td><td class="number-col">${num(p3.t4c.sgst)}</td></tr>
+                </tbody>
+            </table></div></div>
+            <div class="ded-section-title" style="display:flex;justify-content:space-between;align-items:center;"><span>Opening Credit Ledger (ITC B/F)</span><span class="tap-target" onclick="if(window.app) window.app.openGSTOpeningItcModal()" style="color:var(--md-primary);font-size:11px;font-weight:700;cursor:pointer;">${openItc.total > 0 ? 'EDIT' : '+ ADD B/F'}</span></div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Previous Credit</th><th class="number-col">IGST</th><th class="number-col">CGST</th><th class="number-col">SGST</th></tr></thead>
+                <tbody><tr class="tap-target ded-clickable-row" style="cursor:pointer;" onclick="if(window.app) window.app.openGSTOpeningItcModal()"><td><strong>Opening Balance (Tap to Edit)</strong></td><td class="number-col">${num(openItc.igst)}</td><td class="number-col">${num(openItc.cgst)}</td><td class="number-col">${num(openItc.sgst)}</td></tr></tbody>
+            </table></div></div>
+            <div class="ded-section-title">Table 6.1 — Payment of Tax (Statutory ITC Set-Off)</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Tax Head</th><th class="number-col">Tax Payable</th><th class="number-col">Paid via ITC</th><th class="number-col">Cash Payable</th><th class="number-col">Bal ITC</th></tr></thead>
+                <tbody>
+                    <tr><td><strong>IGST</strong></td><td class="number-col">${num(p3.t31a.igst)}</td><td class="number-col" style="color:var(--md-success);">${num(p3.t61.paidByItc.igst)}</td><td class="number-col" style="color:var(--md-error);">${num(p3.t61.cashPayable.igst)}</td><td class="number-col">${num(p3.t61.closingItc.igst)}</td></tr>
+                    <tr><td><strong>CGST</strong></td><td class="number-col">${num(p3.t31a.cgst)}</td><td class="number-col" style="color:var(--md-success);">${num(p3.t61.paidByItc.cgst)}</td><td class="number-col" style="color:var(--md-error);">${num(p3.t61.cashPayable.cgst)}</td><td class="number-col">${num(p3.t61.closingItc.cgst)}</td></tr>
+                    <tr><td><strong>SGST</strong></td><td class="number-col">${num(p3.t31a.sgst)}</td><td class="number-col" style="color:var(--md-success);">${num(p3.t61.paidByItc.sgst)}</td><td class="number-col" style="color:var(--md-error);">${num(p3.t61.cashPayable.sgst)}</td><td class="number-col">${num(p3.t61.closingItc.sgst)}</td></tr>
+                    <tr class="total-row"><td>TOTAL</td><td class="number-col">${num(p3.t31a.totalTax)}</td><td class="number-col">${num(p3.t61.paidByItc.total)}</td><td class="number-col">${num(p3.t61.cashPayable.total)}</td><td class="number-col">${num(p3.t61.closingItc.total)}</td></tr>
+                </tbody>
+            </table></div></div>`;
+        } else if (type === 'gstr2b') {
+            if (warn.gstr2bMissingGst && warn.gstr2bMissingGst.count > 0) {
+                html += `<div class="tap-target" onclick="if(window.app) window.app.openGSTDrilldown('warn_gstr2b')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin:8px -16px;background:rgba(186,26,26,0.08);border-top:1px solid rgba(186,26,26,0.22);border-bottom:1px solid rgba(186,26,26,0.22);cursor:pointer;">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+                        <span class="material-symbols-outlined" style="color:var(--md-error);font-size:20px;flex-shrink:0;">warning</span>
+                        <div style="font-size:12px;color:var(--md-on-surface);line-height:1.35;"><strong style="color:var(--md-error);">${warn.gstr2bMissingGst.count} GST Purchase${warn.gstr2bMissingGst.count === 1 ? '' : 's'} missing valid GSTIN</strong><br><span style="color:var(--md-text-muted);">${fmt(warn.gstr2bMissingGst.blockedItc)} ITC at risk &middot; Tap to fix</span></div>
+                    </div>
+                    <span class="material-symbols-outlined" style="color:var(--md-error);font-size:18px;flex-shrink:0;">chevron_right</span>
+                </div>`;
             }
+            const supList = p2.suppliers || [];
+            const supRows = supList.length === 0
+                ? `<tr><td colspan="4" style="text-align:center;color:var(--md-text-muted);padding:16px;">No registered B2B purchases for ${esc(report.periodLabel || report.month)}</td></tr>`
+                : supList.map(s => `<tr ${tap('p2_sup', s.gstin)}><td class="col-name"><strong>${esc(s.name)}</strong><div class="sub">${esc(s.gstin)} &middot; ${s.count} ${s.count === 1 ? 'bill' : 'bills'}</div></td><td class="num">${num(s.taxable)}</td><td class="num">${num(s.igst)}</td><td class="num"><strong>${num(s.totalTax)}</strong><div class="sub">C:${num(s.cgst)} | S:${num(s.sgst)}</div></td></tr>`).join('');
+            html += `<div class="ded-kpi-strip" style="margin-top:8px;">
+                <div class="ded-kpi-cell"><div class="ded-kpi-label">Net Eligible ITC</div><div class="ded-kpi-val" style="color:var(--md-success);">${fmt(p2.net.totalTax)}</div></div>
+                <div class="ded-kpi-cell"><div class="ded-kpi-label">B2B Suppliers</div><div class="ded-kpi-val">${supList.length}</div></div>
+            </div>
+            <div class="ded-section-title">GSTR-2B — Inward ITC Summary (Registered B2B Purchases)</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>ITC Category</th><th class="number-col">Bills</th><th class="number-col">Taxable</th><th class="number-col">IGST</th><th class="number-col">CGST</th><th class="number-col">SGST</th></tr></thead>
+                <tbody>
+                    <tr ${tap('p2_elig')}><td><strong>Part A — Eligible B2B ITC</strong></td><td class="number-col">${p2.eligible.count}</td><td class="number-col">${num(p2.eligible.taxable)}</td><td class="number-col">${num(p2.eligible.igst)}</td><td class="number-col">${num(p2.eligible.cgst)}</td><td class="number-col">${num(p2.eligible.sgst)}</td></tr>
+                    <tr ${tap('p2_rev')}><td><strong>Part B — ITC Reversed (Returns)</strong></td><td class="number-col">${p2.reversed.count}</td><td class="number-col">-${num(p2.reversed.taxable)}</td><td class="number-col">-${num(p2.reversed.igst)}</td><td class="number-col">-${num(p2.reversed.cgst)}</td><td class="number-col">-${num(p2.reversed.sgst)}</td></tr>
+                    <tr class="total-row tap-target ded-clickable-row" style="cursor:pointer;" onclick="if(window.app) window.app.openGSTDrilldown('p2_net')"><td>NET ELIGIBLE ITC</td><td class="number-col">${p2.net.count}</td><td class="number-col">${num(p2.net.taxable)}</td><td class="number-col">${num(p2.net.igst)}</td><td class="number-col">${num(p2.net.cgst)}</td><td class="number-col">${num(p2.net.sgst)}</td></tr>
+                    <tr ${tap('p2_urd')}><td><strong>Unregistered Purchases (No ITC)</strong></td><td class="number-col">${p2.urd.count}</td><td class="number-col">${num(p2.urd.taxable)}</td><td class="number-col">${num(p2.urd.igst)}</td><td class="number-col">${num(p2.urd.cgst)}</td><td class="number-col">${num(p2.urd.sgst)}</td></tr>
+                </tbody>
+            </table></div></div>
+            <div class="ded-section-title">Supplier-Wise B2B ITC Breakdown</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Supplier / GSTIN</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">Total ITC</th></tr></thead>
+                <tbody>${supRows}</tbody>
+            </table></div></div>`;
+        } else {
+            if (warn.gstr1BadGst && warn.gstr1BadGst.count > 0) {
+                html += `<div class="tap-target" onclick="if(window.app) window.app.openGSTDrilldown('warn_gstr1')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin:8px -16px;background:rgba(245,158,11,0.1);border-top:1px solid rgba(245,158,11,0.28);border-bottom:1px solid rgba(245,158,11,0.28);cursor:pointer;">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+                        <span class="material-symbols-outlined" style="color:#d97706;font-size:20px;flex-shrink:0;">warning</span>
+                        <div style="font-size:12px;color:var(--md-on-surface);line-height:1.35;"><strong style="color:#d97706;">${warn.gstr1BadGst.count} Sales Bill${warn.gstr1BadGst.count === 1 ? '' : 's'} with invalid GSTIN format</strong><br><span style="color:var(--md-text-muted);">Verify GSTIN before filing B2B &middot; Tap to review</span></div>
+                    </div>
+                    <span class="material-symbols-outlined" style="color:#d97706;font-size:18px;flex-shrink:0;">chevron_right</span>
+                </div>`;
+            }
+            const invRange = p1.docs.invNos.length ? `${esc(p1.docs.invNos[0])} &ndash; ${esc(p1.docs.invNos[p1.docs.invNos.length - 1])}` : '-';
+            const cnRange = p1.docs.cnNos.length ? `${esc(p1.docs.cnNos[0])} &ndash; ${esc(p1.docs.cnNos[p1.docs.cnNos.length - 1])}` : '-';
+            const b2bList = p1.b2bParties || [];
+            const b2bPartyBody = b2bList.length === 0
+                ? `<tr><td colspan="4" style="text-align:center;color:var(--md-text-muted);padding:14px;">No registered B2B invoices for ${esc(report.periodLabel || report.month)}</td></tr>`
+                : b2bList.map(c => {
+                    const hasI = Math.abs(c.igst) > 0.009, hasCS = (Math.abs(c.cgst) + Math.abs(c.sgst)) > 0.009;
+                    const taxSplit = hasI && hasCS ? `I: ${num(c.igst)} | C: ${num(c.cgst)} | S: ${num(c.sgst)}` : hasI ? `I: ${num(c.igst)}` : `C: ${num(c.cgst)} | S: ${num(c.sgst)}`;
+                    return `<tr ${tap('p1_b2b_party', c.gstin)}><td class="col-name"><strong>${esc(c.name)}</strong><div class="sub">${esc(c.gstin)} &middot; ${c.count} ${c.count === 1 ? 'bill' : 'bills'}</div></td><td class="num">${num(c.taxable)}</td><td class="num">${num(c.igst)}</td><td class="num"><strong>${num(c.totalTax)}</strong><div class="sub">${taxSplit}</div></td></tr>`;
+                }).join('');
+            const b2csRows = p1.b2csRateWise || [];
+            const b2csBody = b2csRows.length === 0
+                ? `<tr><td colspan="4" style="text-align:center;color:var(--md-text-muted);padding:14px;">No B2CS taxable supplies for ${esc(report.periodLabel || report.month)}</td></tr>`
+                : b2csRows.map(r => {
+                    const taxSplit = Math.abs(r.igst) > 0.009 ? `I: ${num(r.igst)}` : `C: ${num(r.cgst)} | S: ${num(r.sgst)}`;
+                    return `<tr ${tap('p1_b2cs_rate', `${r.pos}|${r.supplyType}|${r.rate}`)}><td class="col-name"><strong>${esc(r.pos)}</strong><div class="sub">${esc(r.supplyType)} &middot; ${r.count} ${r.count === 1 ? 'bill' : 'bills'}</div></td><td class="num">${r.rate}%</td><td class="num">${num(r.taxable)}</td><td class="num"><strong>${num(r.totalTax)}</strong><div class="sub">${taxSplit}</div></td></tr>`;
+                }).join('');
             const rows = report.hsnSummary || [];
             const tot = report.hsnTotals || { qty: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0 };
-            const numFmt = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            const qtyFmt = (n) => Number((parseFloat(n) || 0).toFixed(2)).toLocaleString('en-IN');
-            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const bodyHtml = rows.length === 0
-                ? `<tr><td colspan="4" style="text-align:center;color:var(--md-text-muted);padding:16px;">No GST sales recorded for ${esc(monthVal)}</td></tr>`
+            const hsnBody = rows.length === 0
+                ? `<tr><td colspan="4" style="text-align:center;color:var(--md-text-muted);padding:16px;">No GST sales recorded for ${esc(report.periodLabel || report.month)}</td></tr>`
                 : rows.map(r => {
-                    const splitTxt = Math.abs(r.igst) > 0.009
-                        ? `IGST: ₹${numFmt(r.igst)}`
-                        : `C: ₹${numFmt(r.cgst)} | S: ₹${numFmt(r.sgst)}`;
-                    return `<tr>
-                        <td class="col-name"><strong>${esc(r.hsn)}</strong><div class="sub">${r.gstRate}% GST &middot; ${esc(r.uqc)}</div></td>
-                        <td class="num">${qtyFmt(r.qty)}</td>
-                        <td class="num">₹${numFmt(r.taxable)}</td>
-                        <td class="num"><strong>₹${numFmt(r.totalTax)}</strong><div class="sub">${splitTxt}</div></td>
-                    </tr>`;
-                }).join('') + `<tr style="font-weight:700;background:rgba(148,163,184,0.08);">
-                    <td class="col-name"><strong>TOTAL (${rows.length} HSN)</strong></td>
-                    <td class="num"><strong>${qtyFmt(tot.qty)}</strong></td>
-                    <td class="num"><strong>₹${numFmt(tot.taxable)}</strong></td>
-                    <td class="num"><strong>₹${numFmt(tot.totalTax)}</strong><div class="sub">C:₹${numFmt(tot.cgst)} S:₹${numFmt(tot.sgst)} I:₹${numFmt(tot.igst)}</div></td>
-                </tr>`;
-            hsnWrap.innerHTML = `<div class="ded-section-hdr" style="padding:10px 14px 6px;font-size:11px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:var(--md-primary);">GSTR-1 Table 12 — HSN-Wise Summary</div>
-                <div class="ded-table-wrap"><table class="ded-ledger-table">
-                    <thead><tr><th>HSN / Rate</th><th class="num">Qty</th><th class="num">Taxable</th><th class="num">GST Split</th></tr></thead>
-                    <tbody>${bodyHtml}</tbody>
-                </table></div>`;
+                    const hasI = Math.abs(r.igst) > 0.009, hasCS = (Math.abs(r.cgst) + Math.abs(r.sgst)) > 0.009;
+                    const splitTxt = hasI && hasCS ? `I: ${num(r.igst)} | C: ${num(r.cgst)} | S: ${num(r.sgst)}` : hasI ? `I: ${num(r.igst)}` : `C: ${num(r.cgst)} | S: ${num(r.sgst)}`;
+                    return `<tr ${tap('p1_hsn', `${r.hsn}|${r.gstRate}`)}><td class="col-name"><strong>${esc(r.hsn)}</strong><div class="sub">${r.gstRate}% &middot; ${esc(r.uqc)}</div></td><td class="num">${qtyFmt(r.qty)}</td><td class="num">${num(r.taxable)}</td><td class="num"><strong>${num(r.totalTax)}</strong><div class="sub">${splitTxt}</div></td></tr>`;
+                }).join('') + `<tr class="total-row"><td>TOTAL (${rows.length})</td><td class="num">${qtyFmt(tot.qty)}</td><td class="num">${num(tot.taxable)}</td><td class="num">${num(tot.totalTax)}</td></tr>`;
+            html += `<div class="ded-section-title">GSTR-1 — Outward Supplies Breakdown</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Portal Table</th><th class="number-col">Bills</th><th class="number-col">Taxable</th><th class="number-col">IGST</th><th class="number-col">CGST</th><th class="number-col">SGST</th></tr></thead>
+                <tbody>
+                    <tr ${tap('p1_b2b')}><td><strong>4A — B2B Invoices</strong></td><td class="number-col">${p1.b2b.count}</td><td class="number-col">${num(p1.b2b.taxable)}</td><td class="number-col">${num(p1.b2b.igst)}</td><td class="number-col">${num(p1.b2b.cgst)}</td><td class="number-col">${num(p1.b2b.sgst)}</td></tr>
+                    <tr ${tap('p1_b2cs')}><td><strong>7 — B2CS (Unreg.)</strong></td><td class="number-col">${p1.b2cs.count}</td><td class="number-col">${num(p1.b2cs.taxable)}</td><td class="number-col">${num(p1.b2cs.igst)}</td><td class="number-col">${num(p1.b2cs.cgst)}</td><td class="number-col">${num(p1.b2cs.sgst)}</td></tr>
+                    <tr ${tap('p1_cdnr')}><td><strong>9B — CDNR (Reg. Ret)</strong></td><td class="number-col">${p1.cdnr.count}</td><td class="number-col">-${num(p1.cdnr.taxable)}</td><td class="number-col">-${num(p1.cdnr.igst)}</td><td class="number-col">-${num(p1.cdnr.cgst)}</td><td class="number-col">-${num(p1.cdnr.sgst)}</td></tr>
+                    <tr ${tap('p1_cdnur')}><td><strong>9B — CDNUR (Unreg. Ret)</strong></td><td class="number-col">${p1.cdnur.count}</td><td class="number-col">-${num(p1.cdnur.taxable)}</td><td class="number-col">-${num(p1.cdnur.igst)}</td><td class="number-col">-${num(p1.cdnur.cgst)}</td><td class="number-col">-${num(p1.cdnur.sgst)}</td></tr>
+                    <tr ${tap('p1_nil')}><td><strong>8 — Nil / Exempt (0%)</strong></td><td class="number-col">-</td><td class="number-col">${num(p1.nilRated)}</td><td class="number-col">0.00</td><td class="number-col">0.00</td><td class="number-col">0.00</td></tr>
+                </tbody>
+            </table></div></div>
+            <div class="ded-section-title">Table 4A — B2B Party-Wise Breakdown</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Customer / GSTIN</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">GST Split</th></tr></thead>
+                <tbody>${b2bPartyBody}</tbody>
+            </table></div></div>
+            <div class="ded-section-title">Table 7 — B2CS Rate-Wise &amp; Place of Supply</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Place of Supply</th><th class="num">Rate</th><th class="num">Taxable</th><th class="num">GST Split</th></tr></thead>
+                <tbody>${b2csBody}</tbody>
+            </table></div></div>
+            <div class="ded-section-title">Table 13 — Documents Issued (GST Only)</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>Document Type</th><th>Sr. No. Range</th><th class="number-col">Cancelled</th><th class="number-col">Net Issued</th></tr></thead>
+                <tbody>
+                    <tr ${tap('p1_inv')}><td><strong>Invoices for Outward</strong></td><td>${invRange}</td><td class="number-col">${p1.docs.invCancelled}</td><td class="number-col">${p1.docs.invNos.length}</td></tr>
+                    <tr ${tap('p1_cn')}><td><strong>Credit Notes (Returns)</strong></td><td>${cnRange}</td><td class="number-col">${p1.docs.cnCancelled}</td><td class="number-col">${p1.docs.cnNos.length}</td></tr>
+                </tbody>
+            </table></div></div>
+            <div class="ded-section-title">Table 12 — HSN-Wise Summary</div>
+            <div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table">
+                <thead><tr><th>HSN / Rate</th><th class="num">Qty</th><th class="num">Taxable</th><th class="num">GST Split</th></tr></thead>
+                <tbody>${hsnBody}</tbody>
+            </table></div></div>`;
         }
-        const exportBtn = document.getElementById('btn-export-gst');
-        if (exportBtn) {
-            exportBtn.onclick = () => { if (window.app) window.app.exportGSTPDF(report); };
-        }
+        host.innerHTML = html;
     },
-
+    openGSTDrilldown: (kind, arg = '') => {
+        const report = app.state.lastGstReport;
+        if (!report) return;
+        const firmId = app.state.firmId;
+        const fromDate = report.fromDate || '';
+        const toDate = report.toDate || '';
+        const inRange = (dt) => {
+            const d = String(dt || '').slice(0, 10);
+            if (!d) return !fromDate && !toDate;
+            if (fromDate && d < fromDate) return false;
+            if (toDate && d > toDate) return false;
+            return true;
+        };
+        const raw = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : {};
+        const ledgers = (raw.ledgers || []).filter(l => !firmId || !l.firmId || String(l.firmId) === String(firmId));
+        const itemsMaster = (raw.items || []).filter(it => !firmId || !it.firmId || String(it.firmId) === String(firmId));
+        const itemById = {};
+        itemsMaster.forEach(it => { if (it && it.id !== undefined) itemById[String(it.id)] = it; });
+        const gstSales = report.rawSales || [];
+        const gstPurchases = report.rawPurchases || [];
+        const allSales = (raw.sales || []).filter(s => (!firmId || !s.firmId || String(s.firmId) === String(firmId)) && inRange(s.date) && s.status !== 'Open');
+        const allPurchases = (raw.purchases || []).filter(p => (!firmId || !p.firmId || String(p.firmId) === String(firmId)) && inRange(p.date) && p.status !== 'Open' && p.status !== 'Cancelled');
+        const getGst = (doc, isSale) => {
+            let g = isSale ? (doc.customerGst || doc.gstin || '') : (doc.supplierGst || doc.gstin || '');
+            if (!g) {
+                const pid = isSale ? doc.customerId : doc.supplierId;
+                const l = ledgers.find(x => String(x.id) === String(pid));
+                if (l && l.gst) g = l.gst;
+            }
+            return String(g || '').trim().toUpperCase();
+        };
+        const getTax = (doc) => Math.abs(parseFloat(doc.totalGst) || ((parseFloat(doc.igstTotal) || 0) + (parseFloat(doc.cgstTotal) || 0) + (parseFloat(doc.sgstTotal) || 0)) || 0);
+        let title = 'GST Bill Details';
+        let docType = 'sales';
+        let list = [];
+        if (kind === 't31a') {
+            title = '3.1(a) Outward Taxable Supplies';
+            list = gstSales.filter(s => getTax(s) > 0.001);
+        } else if (kind === 't31c' || kind === 'p1_nil') {
+            title = 'Nil / Exempt Supplies (0% GST)';
+            list = gstSales.filter(s => getTax(s) <= 0.001);
+        } else if (kind === 't4a' || kind === 'p2_elig') {
+            title = 'Eligible B2B ITC Purchases';
+            docType = 'purchase';
+            list = gstPurchases.filter(p => p.documentType !== 'return' && getGst(p, false).length === 15);
+        } else if (kind === 't4b' || kind === 'p2_rev') {
+            title = 'ITC Reversed (Purchase Returns)';
+            docType = 'purchase';
+            list = gstPurchases.filter(p => p.documentType === 'return' && getGst(p, false).length === 15);
+        } else if (kind === 't4c' || kind === 'p2_net') {
+            title = 'Net Eligible ITC Purchases';
+            docType = 'purchase';
+            list = gstPurchases.filter(p => getGst(p, false).length === 15);
+        } else if (kind === 'p2_urd') {
+            title = 'Unregistered Purchases (No ITC)';
+            docType = 'purchase';
+            list = gstPurchases.filter(p => getGst(p, false).length !== 15);
+        } else if (kind === 'p2_sup') {
+            const supGst = String(arg || '').trim().toUpperCase();
+            docType = 'purchase';
+            list = gstPurchases.filter(p => getGst(p, false) === supGst);
+            const first = list[0];
+            title = first ? `${first.supplierName || 'Supplier'} (${supGst})` : `Supplier ${supGst}`;
+        } else if (kind === 'p1_b2b') {
+            title = '4A — B2B Invoices';
+            list = gstSales.filter(s => s.documentType !== 'return' && getGst(s, true).length === 15);
+        } else if (kind === 'p1_b2cs') {
+            title = '7 — B2CS (Unregistered)';
+            list = gstSales.filter(s => s.documentType !== 'return' && getGst(s, true).length !== 15);
+        } else if (kind === 'p1_cdnr') {
+            title = '9B — CDNR (Registered Returns)';
+            list = gstSales.filter(s => s.documentType === 'return' && getGst(s, true).length === 15);
+        } else if (kind === 'p1_cdnur') {
+            title = '9B — CDNUR (Unregistered Returns)';
+            list = gstSales.filter(s => s.documentType === 'return' && getGst(s, true).length !== 15);
+        } else if (kind === 'p1_inv') {
+            title = 'Table 13 — Outward GST Invoices';
+            list = allSales.filter(s => s.invoiceType !== 'Non-GST' && s.documentType !== 'return');
+        } else if (kind === 'p1_cn') {
+            title = 'Table 13 — Credit Notes (Returns)';
+            list = allSales.filter(s => s.invoiceType !== 'Non-GST' && s.documentType === 'return');
+        } else if (kind === 'p1_hsn') {
+            const [hsnKey, rateKey] = String(arg || '').split('|');
+            title = `HSN ${hsnKey || 'N/A'} (${rateKey || 0}% GST)`;
+            list = gstSales.filter(s => (s.items || []).some(row => {
+                const master = itemById[String(row.itemId)] || {};
+                const h = String(row.hsn || master.hsn || 'N/A').trim() || 'N/A';
+                const r = String(parseFloat(row.gstPercent !== undefined && row.gstPercent !== '' ? row.gstPercent : (row.gst !== undefined && row.gst !== '' ? row.gst : (row.gstRate !== undefined ? row.gstRate : (row.taxRate !== undefined ? row.taxRate : (master.gst || 0))))) || 0);
+                return h === hsnKey && r === rateKey;
+            }));
+        } else if (kind === 'p1_b2b_party') {
+            const custGst = String(arg || '').trim().toUpperCase();
+            list = gstSales.filter(s => s.documentType !== 'return' && getGst(s, true) === custGst);
+            const first = list[0];
+            title = first ? `${first.customerName || 'Customer'} (${custGst})` : `B2B ${custGst}`;
+        } else if (kind === 'p1_b2cs_rate') {
+            const [posKey, supTypeKey, rateKey] = String(arg || '').split('|');
+            title = `B2CS ${posKey || ''} (${rateKey || 0}% GST)`;
+            const bRow = ((report.portal1 && report.portal1.b2csRateWise) || []).find(r => r.pos === posKey && r.supplyType === supTypeKey && String(r.rate) === String(rateKey));
+            const idSet = new Set((bRow && bRow.ids) || []);
+            list = gstSales.filter(s => idSet.has(String(s.id)));
+        } else if (kind === 'warn_gstr1') {
+            title = 'Invalid Customer GSTIN Bills';
+            const idSet = new Set((report.warnings && report.warnings.gstr1BadGst && report.warnings.gstr1BadGst.ids) || []);
+            list = gstSales.filter(s => idSet.has(String(s.id)));
+        } else if (kind === 'warn_gstr2b') {
+            title = 'Missing / Invalid Supplier GSTIN';
+            docType = 'purchase';
+            const idSet = new Set((report.warnings && report.warnings.gstr2bMissingGst && report.warnings.gstr2bMissingGst.ids) || []);
+            list = gstPurchases.filter(p => idSet.has(String(p.id)));
+        } else if (kind === 'ng_sales') {
+            title = 'Non-GST Sales (View Only)';
+            list = allSales.filter(s => s.status !== 'Cancelled' && s.invoiceType === 'Non-GST');
+        } else if (kind === 'ng_purch') {
+            title = 'Non-GST Purchases (View Only)';
+            docType = 'purchase';
+            list = allPurchases.filter(p => p.invoiceType === 'Non-GST');
+        }
+        list = list.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        if (!document.getElementById('sheet-gst-drilldown')) {
+            const shell = `<div id="sheet-gst-drilldown" class="bottom-sheet" data-no-swipe="true" style="top:16px;bottom:16px;left:16px;right:16px;width:auto;height:calc(100% - 32px);max-height:none;border-radius:12px;display:flex;flex-direction:column;padding:0;box-shadow:0 12px 40px rgba(0,0,0,0.3);background:var(--md-surface,#ffffff);backdrop-filter:none !important;-webkit-backdrop-filter:none !important;overflow:hidden;">
+                <div style="background:var(--md-surface,#ffffff);position:sticky;top:0;z-index:10;flex-shrink:0;padding:12px 16px 0 16px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+                        <strong id="gst-drill-title" style="font-size:16px;font-weight:600;color:var(--md-on-surface,#1e293b);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">GST Bills</strong>
+                        <span class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;flex-shrink:0;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-gst-drilldown')">close</span>
+                    </div>
+                    <div id="gst-drill-summary" style="display:flex;justify-content:space-between;align-items:center;padding:8px 16px;margin:0 -16px 10px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);font-size:12px;"></div>
+                    <div class="search-container" style="position:relative;margin-bottom:10px;flex-shrink:0;">
+                        <span class="material-symbols-outlined" style="position:absolute;left:12px;top:12px;color:var(--md-outline);">search</span>
+                        <input type="text" id="gst-drill-search" placeholder="Search party, bill no, GSTIN..." enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="width:100%;padding:12px 38px 12px 12px;border:none;font-size:16px;background:transparent;outline:none;box-sizing:border-box;">
+                        <span id="gst-drill-clear" class="material-symbols-outlined tap-target hidden" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--md-outline);font-size:18px;padding:6px;cursor:pointer;">close</span>
+                    </div>
+                </div>
+                <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface,#ffffff);position:relative;padding:0;">
+                    <ul id="gst-drill-results" style="margin:0;padding:0 0 16px 0;border:none;list-style:none;display:flex;flex-direction:column;"></ul>
+                </div>
+            </div>`;
+            document.body.insertAdjacentHTML('beforeend', shell);
+        }
+        const fmt = (n) => `₹${(parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+        const isSale = docType === 'sales';
+        const netTotal = list.reduce((acc, d) => {
+            if (d.status === 'Cancelled') return acc;
+            const mult = d.documentType === 'return' ? -1 : 1;
+            return acc + (Math.abs(parseFloat(d.grandTotal) || 0) * mult);
+        }, 0);
+        const netTax = list.reduce((acc, d) => {
+            if (d.status === 'Cancelled') return acc;
+            const mult = d.documentType === 'return' ? -1 : 1;
+            return acc + (getTax(d) * mult);
+        }, 0);
+        document.getElementById('gst-drill-title').textContent = title;
+        document.getElementById('gst-drill-summary').innerHTML = `<span style="font-weight:600;color:var(--md-text-muted);">${list.length} ${list.length === 1 ? 'Bill' : 'Bills'} &middot; ${esc(report.periodLabel || report.month)}</span><strong style="color:var(--md-primary);font-variant-numeric:tabular-nums;">Tax: ${fmt(netTax)} &middot; ${fmt(netTotal)}</strong>`;
+        const renderRows = (rows) => {
+            const ul = document.getElementById('gst-drill-results');
+            if (!ul) return;
+            if (!rows.length) {
+                ul.innerHTML = `<li style="padding:36px 16px;text-align:center;color:var(--md-text-muted);font-size:13px;">No matching bills found.</li>`;
+                return;
+            }
+            ul.innerHTML = rows.map(d => {
+                const pName = (isSale ? d.customerName : d.supplierName) || 'Party';
+                const pGst = getGst(d, isSale);
+                const billNo = (d.invoiceNo || d.poNo || d.orderNo || 'Bill').trim();
+                const isRet = d.documentType === 'return';
+                const isCan = d.status === 'Cancelled';
+                const tax = getTax(d);
+                const total = Math.abs(parseFloat(d.grandTotal) || 0);
+                const safeId = String(d.id || '').replace(/'/g, "\\'");
+                const badge = isCan ? `<span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(186,26,26,0.12);color:var(--md-error);">Cancelled</span>` : (isRet ? `<span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(217,119,6,0.14);color:#d97706;">${isSale ? 'Credit Note' : 'Debit Note'}</span>` : `<span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(0,97,164,0.1);color:var(--md-primary);">${esc(d.invoiceType || 'GST')}</span>`);
+                return `<li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('${docType}', '${safeId}')" style="display:flex;flex-direction:column;gap:4px;padding:13px 16px;margin:0;border-bottom:1px solid var(--md-outline-variant);cursor:pointer;">
+                    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+                        <div style="flex:1;min-width:0;font-size:14.5px;font-weight:700;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pName)}</div>
+                        <strong style="flex-shrink:0;font-size:14.5px;font-weight:800;color:${isRet || isCan ? 'var(--md-error)' : 'var(--md-on-surface)'};font-variant-numeric:tabular-nums;">${isRet ? '-' : ''}${fmt(total)}</strong>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <span style="font-size:12px;font-weight:600;color:var(--md-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(billNo)} &middot; ${esc(fmtDate(d.date))}${pGst ? ' &middot; ' + esc(pGst) : ''}</span>
+                        ${badge}
+                    </div>
+                    <div style="font-size:11.5px;color:var(--md-text-muted);font-variant-numeric:tabular-nums;">GST: <strong style="color:var(--md-primary);">${isRet ? '-' : ''}${fmt(tax)}</strong></div>
+                </li>`;
+            }).join('');
+        };
+        const sIn = document.getElementById('gst-drill-search');
+        const cBtn = document.getElementById('gst-drill-clear');
+        if (sIn) {
+            sIn.value = '';
+            if (cBtn) cBtn.classList.add('hidden');
+            sIn.oninput = () => {
+                const q = sIn.value.trim();
+                if (cBtn) cBtn.classList.toggle('hidden', !q);
+                const filtered = !q ? list : list.filter(d => {
+                    const hay = `${isSale ? d.customerName : d.supplierName} ${d.invoiceNo || ''} ${d.poNo || ''} ${d.orderNo || ''} ${getGst(d, isSale)} ${fmtDate(d.date)}`;
+                    return window.fuzzyMatch ? window.fuzzyMatch(q, hay) : hay.toLowerCase().includes(q.toLowerCase());
+                });
+                renderRows(filtered);
+            };
+        }
+        if (cBtn) {
+            cBtn.onclick = () => {
+                if (sIn) sIn.value = '';
+                cBtn.classList.add('hidden');
+                renderRows(list);
+            };
+        }
+        renderRows(list);
+        const ov = document.getElementById('sheet-overlay');
+        if (ov) { ov.style.setProperty('backdrop-filter', 'none', 'important'); ov.style.setProperty('-webkit-backdrop-filter', 'none', 'important'); }
+        if (window.UI && typeof UI.openBottomSheet === 'function') UI.openBottomSheet('sheet-gst-drilldown');
+    },
     exportGSTPDF: async (reportData) => {
         try {
-            if (window.Utils) window.Utils.showToast("Generating Document Preview... ⏳");
+            if (!reportData) return;
+            if (window.Utils) window.Utils.showToast("Generating GST Portal Filing PDF (GST Bills Only)... ⏳");
+            const type = reportData.returnType || app.state.gstReturnType || 'gstr3b';
             const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
             const biz = await window.getRecordById('businessProfile', activeFirmId) || {};
             const brandColor = localStorage.getItem('sollo_brand_color') && localStorage.getItem('sollo_brand_color') !== '#000000' ? localStorage.getItem('sollo_brand_color') : '#0061a4';
-
-            const fmt = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            const summaryBody = [
-                [{text: 'GSTR-3B SUMMARY', colSpan: 3, style: 'th', alignment: 'left'}, {}, {}],
-                [{text: 'Description', bold: true, color: '#475569'}, {text: 'Taxable Value (₹)', alignment: 'right', bold: true, color: '#475569'}, {text: 'Tax Amount (₹)', alignment: 'right', bold: true, color: '#475569'}],
-                [{text: 'Total Sales (Output Tax)'}, {text: fmt(reportData.gstr1.totalTaxable), alignment: 'right'}, {text: fmt(reportData.gstr1.totalTax), alignment: 'right'}],
-                [{text: 'Total Purchases (Input Tax / ITC)'}, {text: fmt(reportData.gstr2.totalTaxable), alignment: 'right'}, {text: fmt(reportData.gstr2.totalTax), alignment: 'right'}],
-                [{text: 'NET GST PAYABLE TO GOVT', bold: true, color: '#0f172a'}, {text: ''}, {text: fmt(reportData.gstr3b.netPayable), alignment: 'right', bold: true, color: reportData.gstr3b.netPayable > 0 ? '#dc2626' : '#16a34a'}]
-            ];
-            const gstr1Body = [
-                [{text: 'GSTR-1 (SALES) BREAKDOWN', colSpan: 3, style: 'th', alignment: 'left', fillColor: '#f57f17'}, {}, {}],
-                [{text: 'Category', bold: true, color: '#475569'}, {text: 'Taxable Value (₹)', alignment: 'right', bold: true, color: '#475569'}, {text: 'Tax Amount (₹)', alignment: 'right', bold: true, color: '#475569'}],
-                [{text: 'B2B Sales (Registered)'}, {text: fmt(reportData.gstr1.b2bTaxable), alignment: 'right'}, {text: fmt(reportData.gstr1.b2bTax), alignment: 'right'}],
-                [{text: 'B2C Sales (Unregistered)'}, {text: fmt(reportData.gstr1.b2cTaxable), alignment: 'right'}, {text: fmt(reportData.gstr1.b2cTax), alignment: 'right'}],
-                [{text: 'Nil Rated / Exempt / Non-GST Sales'}, {text: fmt(reportData.gstr1.nilRatedTaxable || 0), alignment: 'right'}, {text: '0.00', alignment: 'right'}]
-            ];
-            const gstr2Body = [
-                [{text: 'GSTR-2 (PURCHASES) BREAKDOWN', colSpan: 3, style: 'th', alignment: 'left', fillColor: '#6a1b9a'}, {}, {}],
-                [{text: 'Category', bold: true, color: '#475569'}, {text: 'Taxable Value (₹)', alignment: 'right', bold: true, color: '#475569'}, {text: 'Tax Amount (₹)', alignment: 'right', bold: true, color: '#475569'}],
-                [{text: 'Total GST Purchases (ITC)'}, {text: fmt(reportData.gstr2.totalTaxable), alignment: 'right'}, {text: fmt(reportData.gstr2.totalTax), alignment: 'right'}],
-                [{text: 'Nil Rated / Exempt / Non-GST Purchases'}, {text: fmt(reportData.gstr2.nilRatedTaxable || 0), alignment: 'right'}, {text: '0.00', alignment: 'right'}]
-            ];
-            const hsnRows = reportData.hsnSummary || [];
-            const hsnTot = reportData.hsnTotals || { qty: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0 };
+            const fmt = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const qtyFmt = (n) => Number((parseFloat(n) || 0).toFixed(2)).toLocaleString('en-IN');
-            const hsnBody = [
-                [{text: 'GSTR-1 TABLE 12 — HSN-WISE SUMMARY', colSpan: 7, style: 'th', alignment: 'left', fillColor: '#0f766e'}, {}, {}, {}, {}, {}, {}],
-                [
-                    {text: 'HSN', bold: true, fontSize: 9, color: '#475569'},
-                    {text: 'UQC', bold: true, fontSize: 9, color: '#475569', alignment: 'center'},
-                    {text: 'Rate', bold: true, fontSize: 9, color: '#475569', alignment: 'right'},
-                    {text: 'Qty', bold: true, fontSize: 9, color: '#475569', alignment: 'right'},
-                    {text: 'Taxable (₹)', bold: true, fontSize: 9, color: '#475569', alignment: 'right'},
-                    {text: 'CGST / SGST (₹)', bold: true, fontSize: 9, color: '#475569', alignment: 'right'},
-                    {text: 'IGST (₹)', bold: true, fontSize: 9, color: '#475569', alignment: 'right'}
-                ]
-            ];
-            if (hsnRows.length === 0) {
-                hsnBody.push([{text: 'No GST sales recorded for this month.', colSpan: 7, alignment: 'center', fontSize: 9, color: '#64748b', margin: [0, 6, 0, 6]}, {}, {}, {}, {}, {}, {}]);
+            const periodLabel = reportData.periodLabel || reportData.month || 'All Time';
+            const safePeriod = String(periodLabel).replace(/[^a-zA-Z0-9_-]+/g, '_');
+            const p3 = reportData.portal3b;
+            const p1 = reportData.portal1;
+            const p2 = reportData.portal2b || { eligible: { count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0 }, reversed: { count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0 }, net: { count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0 }, suppliers: [] };
+            const titles = { gstr1: 'GSTR-1 OUTWARD SUPPLIES', gstr3b: 'GSTR-3B RETURN SUMMARY', gstr2b: 'GSTR-2B INWARD ITC' };
+            const tables = [];
+            if (type === 'gstr3b') {
+                const openItc = p3.openingItc || { igst: 0, cgst: 0, sgst: 0, total: 0 };
+                const t4Body = [
+                    [{ text: 'GSTR-3B TABLE 4 — ELIGIBLE ITC (REGISTERED PURCHASES)', colSpan: 4, style: 'th', alignment: 'left', fillColor: '#6a1b9a' }, {}, {}, {}],
+                    [{ text: 'Details', bold: true, fontSize: 9 }, { text: 'IGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'CGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'SGST (₹)', bold: true, fontSize: 9, alignment: 'right' }],
+                    [{ text: '4(A)(5) All Other ITC', fontSize: 9 }, { text: fmt(p3.t4a.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t4a.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t4a.sgst), fontSize: 9, alignment: 'right' }],
+                    [{ text: '4(B) ITC Reversed (Purchase Returns)', fontSize: 9 }, { text: fmt(p3.t4b.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t4b.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t4b.sgst), fontSize: 9, alignment: 'right' }],
+                    [{ text: '4(C) NET ITC AVAILABLE (CURRENT PERIOD)', bold: true, fontSize: 9 }, { text: fmt(p3.t4c.igst), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(p3.t4c.cgst), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(p3.t4c.sgst), bold: true, fontSize: 9, alignment: 'right' }]
+                ];
+                if (openItc.total > 0) {
+                    t4Body.push(
+                        [{ text: 'Opening Credit Ledger Balance (ITC B/F)', fontSize: 9, color: '#0369a1' }, { text: fmt(openItc.igst), fontSize: 9, alignment: 'right', color: '#0369a1' }, { text: fmt(openItc.cgst), fontSize: 9, alignment: 'right', color: '#0369a1' }, { text: fmt(openItc.sgst), fontSize: 9, alignment: 'right', color: '#0369a1' }],
+                        [{ text: 'TOTAL AVAILABLE ITC (4C + B/F)', bold: true, fontSize: 9 }, { text: fmt(Math.max(0, p3.t4c.igst) + openItc.igst), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(Math.max(0, p3.t4c.cgst) + openItc.cgst), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(Math.max(0, p3.t4c.sgst) + openItc.sgst), bold: true, fontSize: 9, alignment: 'right' }]
+                    );
+                }
+                tables.push(
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', 'auto', 'auto', 'auto', 'auto'], body: [
+                        [{ text: 'GSTR-3B TABLE 3.1 — OUTWARD SUPPLIES (GST BILLS ONLY)', colSpan: 5, style: 'th', alignment: 'left' }, {}, {}, {}, {}],
+                        [{ text: 'Nature of Supplies', bold: true, fontSize: 9 }, { text: 'Taxable (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'IGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'CGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'SGST (₹)', bold: true, fontSize: 9, alignment: 'right' }],
+                        [{ text: '3.1(a) Outward Taxable Supplies (Net)', fontSize: 9 }, { text: fmt(p3.t31a.taxable), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t31a.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t31a.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t31a.sgst), fontSize: 9, alignment: 'right' }],
+                        [{ text: '3.1(c) Nil Rated / Exempt (0% GST)', fontSize: 9 }, { text: fmt(p3.t31c), fontSize: 9, alignment: 'right' }, { text: '0.00', fontSize: 9, alignment: 'right' }, { text: '0.00', fontSize: 9, alignment: 'right' }, { text: '0.00', fontSize: 9, alignment: 'right' }]
+                    ] }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 14] },
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', 'auto', 'auto', 'auto'], body: t4Body }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 14] },
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', 'auto', 'auto', 'auto', 'auto'], body: [
+                        [{ text: 'GSTR-3B TABLE 6.1 — PAYMENT OF TAX (STATUTORY ITC SET-OFF)', colSpan: 5, style: 'th', alignment: 'left', fillColor: '#0f172a' }, {}, {}, {}, {}],
+                        [{ text: 'Tax Head', bold: true, fontSize: 9 }, { text: 'Tax Payable (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'Paid via ITC (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'Cash Challan (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'Closing ITC (₹)', bold: true, fontSize: 9, alignment: 'right' }],
+                        [{ text: 'IGST', bold: true, fontSize: 9 }, { text: fmt(p3.t31a.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t61.paidByItc.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t61.cashPayable.igst), fontSize: 9, alignment: 'right', color: '#dc2626' }, { text: fmt(p3.t61.closingItc.igst), fontSize: 9, alignment: 'right', color: '#16a34a' }],
+                        [{ text: 'CGST', bold: true, fontSize: 9 }, { text: fmt(p3.t31a.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t61.paidByItc.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t61.cashPayable.cgst), fontSize: 9, alignment: 'right', color: '#dc2626' }, { text: fmt(p3.t61.closingItc.cgst), fontSize: 9, alignment: 'right', color: '#16a34a' }],
+                        [{ text: 'SGST', bold: true, fontSize: 9 }, { text: fmt(p3.t31a.sgst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t61.paidByItc.sgst), fontSize: 9, alignment: 'right' }, { text: fmt(p3.t61.cashPayable.sgst), fontSize: 9, alignment: 'right', color: '#dc2626' }, { text: fmt(p3.t61.closingItc.sgst), fontSize: 9, alignment: 'right', color: '#16a34a' }],
+                        [{ text: 'TOTAL', bold: true, fontSize: 9 }, { text: fmt(p3.t31a.totalTax), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(p3.t61.paidByItc.total), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(p3.t61.cashPayable.total), bold: true, fontSize: 9, alignment: 'right', color: '#dc2626' }, { text: fmt(p3.t61.closingItc.total), bold: true, fontSize: 9, alignment: 'right', color: '#16a34a' }]
+                    ] }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 10] }
+                );
+            } else if (type === 'gstr2b') {
+                const supBody = [
+                    [{ text: 'GSTR-2B — SUPPLIER-WISE B2B ITC BREAKDOWN', colSpan: 6, style: 'th', alignment: 'left', fillColor: '#0f172a' }, {}, {}, {}, {}, {}],
+                    [{ text: 'Supplier', bold: true, fontSize: 8.5 }, { text: 'GSTIN', bold: true, fontSize: 8.5 }, { text: 'Bills', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'Taxable (₹)', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'IGST (₹)', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'CGST+SGST (₹)', bold: true, fontSize: 8.5, alignment: 'right' }]
+                ];
+                if (!p2.suppliers || p2.suppliers.length === 0) {
+                    supBody.push([{ text: 'No registered B2B purchases recorded in this period.', colSpan: 6, alignment: 'center', fontSize: 9, color: '#64748b' }, {}, {}, {}, {}, {}]);
+                } else {
+                    p2.suppliers.forEach(s => {
+                        supBody.push([{ text: String(s.name || 'Supplier'), bold: true, fontSize: 8.5 }, { text: String(s.gstin || ''), fontSize: 8 }, { text: String(s.count), fontSize: 8.5, alignment: 'right' }, { text: fmt(s.taxable), fontSize: 8.5, alignment: 'right' }, { text: fmt(s.igst), fontSize: 8.5, alignment: 'right' }, { text: fmt((s.cgst || 0) + (s.sgst || 0)), fontSize: 8.5, alignment: 'right' }]);
+                    });
+                }
+                tables.push(
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto'], body: [
+                        [{ text: 'GSTR-2B — INWARD ITC SUMMARY (REGISTERED B2B PURCHASES)', colSpan: 6, style: 'th', alignment: 'left', fillColor: '#6a1b9a' }, {}, {}, {}, {}, {}],
+                        [{ text: 'Category', bold: true, fontSize: 9 }, { text: 'Bills', bold: true, fontSize: 9, alignment: 'right' }, { text: 'Taxable (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'IGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'CGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'SGST (₹)', bold: true, fontSize: 9, alignment: 'right' }],
+                        [{ text: 'Part A — Eligible B2B ITC', fontSize: 9 }, { text: String(p2.eligible.count), fontSize: 9, alignment: 'right' }, { text: fmt(p2.eligible.taxable), fontSize: 9, alignment: 'right' }, { text: fmt(p2.eligible.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p2.eligible.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p2.eligible.sgst), fontSize: 9, alignment: 'right' }],
+                        [{ text: 'Part B — ITC Reversed (Returns)', fontSize: 9 }, { text: String(p2.reversed.count), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p2.reversed.taxable), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p2.reversed.igst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p2.reversed.cgst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p2.reversed.sgst), fontSize: 9, alignment: 'right' }],
+                        [{ text: 'NET ELIGIBLE ITC', bold: true, fontSize: 9 }, { text: String(p2.net.count), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(p2.net.taxable), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(p2.net.igst), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(p2.net.cgst), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(p2.net.sgst), bold: true, fontSize: 9, alignment: 'right' }]
+                    ] }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 14] },
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto'], body: supBody }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 10] }
+                );
             } else {
-                hsnRows.forEach(r => {
+                const invRange = p1.docs.invNos.length ? `${p1.docs.invNos[0]} - ${p1.docs.invNos[p1.docs.invNos.length - 1]}` : '-';
+                const cnRange = p1.docs.cnNos.length ? `${p1.docs.cnNos[0]} - ${p1.docs.cnNos[p1.docs.cnNos.length - 1]}` : '-';
+                const b2bPartyBody = [
+                    [{ text: 'GSTR-1 TABLE 4A — B2B PARTY-WISE BREAKDOWN', colSpan: 6, style: 'th', alignment: 'left', fillColor: '#0061a4' }, {}, {}, {}, {}, {}],
+                    [{ text: 'Customer', bold: true, fontSize: 8.5 }, { text: 'GSTIN', bold: true, fontSize: 8.5 }, { text: 'Bills', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'Taxable (₹)', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'IGST (₹)', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'CGST+SGST (₹)', bold: true, fontSize: 8.5, alignment: 'right' }]
+                ];
+                if (!p1.b2bParties || p1.b2bParties.length === 0) {
+                    b2bPartyBody.push([{ text: 'No registered B2B invoices recorded in this period.', colSpan: 6, alignment: 'center', fontSize: 9, color: '#64748b' }, {}, {}, {}, {}, {}]);
+                } else {
+                    p1.b2bParties.forEach(c => {
+                        b2bPartyBody.push([{ text: String(c.name || 'Customer'), bold: true, fontSize: 8.5 }, { text: String(c.gstin || ''), fontSize: 8 }, { text: String(c.count), fontSize: 8.5, alignment: 'right' }, { text: fmt(c.taxable), fontSize: 8.5, alignment: 'right' }, { text: fmt(c.igst), fontSize: 8.5, alignment: 'right' }, { text: fmt((c.cgst || 0) + (c.sgst || 0)), fontSize: 8.5, alignment: 'right' }]);
+                    });
+                }
+                const b2csBody = [
+                    [{ text: 'GSTR-1 TABLE 7 — B2CS RATE-WISE & PLACE OF SUPPLY', colSpan: 7, style: 'th', alignment: 'left', fillColor: '#0369a1' }, {}, {}, {}, {}, {}, {}],
+                    [{ text: 'Place of Supply', bold: true, fontSize: 8.5 }, { text: 'Type', bold: true, fontSize: 8.5 }, { text: 'Rate', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'Bills', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'Taxable (₹)', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'IGST (₹)', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'CGST+SGST (₹)', bold: true, fontSize: 8.5, alignment: 'right' }]
+                ];
+                if (!p1.b2csRateWise || p1.b2csRateWise.length === 0) {
+                    b2csBody.push([{ text: 'No B2CS taxable supplies recorded in this period.', colSpan: 7, alignment: 'center', fontSize: 9, color: '#64748b' }, {}, {}, {}, {}, {}, {}]);
+                } else {
+                    p1.b2csRateWise.forEach(r => {
+                        b2csBody.push([{ text: String(r.pos || 'Local'), bold: true, fontSize: 8.5 }, { text: String(r.supplyType || 'Intra-State'), fontSize: 8 }, { text: `${r.rate}%`, fontSize: 8.5, alignment: 'right' }, { text: String(r.count || 0), fontSize: 8.5, alignment: 'right' }, { text: fmt(r.taxable), fontSize: 8.5, alignment: 'right' }, { text: fmt(r.igst), fontSize: 8.5, alignment: 'right' }, { text: fmt((r.cgst || 0) + (r.sgst || 0)), fontSize: 8.5, alignment: 'right' }]);
+                    });
+                }
+                const hsnRows = reportData.hsnSummary || [];
+                const hsnTot = reportData.hsnTotals || { qty: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0 };
+                const hsnBody = [
+                    [{ text: 'GSTR-1 TABLE 12 — HSN-WISE SUMMARY', colSpan: 7, style: 'th', alignment: 'left', fillColor: '#0f766e' }, {}, {}, {}, {}, {}, {}],
+                    [{ text: 'HSN', bold: true, fontSize: 8.5 }, { text: 'UQC', bold: true, fontSize: 8.5, alignment: 'center' }, { text: 'Rate', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'Qty', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'Taxable (₹)', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'CGST / SGST (₹)', bold: true, fontSize: 8.5, alignment: 'right' }, { text: 'IGST (₹)', bold: true, fontSize: 8.5, alignment: 'right' }]
+                ];
+                if (hsnRows.length === 0) {
+                    hsnBody.push([{ text: 'No GST sales recorded for this period.', colSpan: 7, alignment: 'center', fontSize: 9, color: '#64748b' }, {}, {}, {}, {}, {}, {}]);
+                } else {
+                    hsnRows.forEach(r => {
+                        hsnBody.push([
+                            { text: String(r.hsn || 'N/A'), bold: true, fontSize: 8.5 }, { text: String(r.uqc || 'NOS'), fontSize: 8.5, alignment: 'center' },
+                            { text: `${r.gstRate}%`, fontSize: 8.5, alignment: 'right' }, { text: qtyFmt(r.qty), fontSize: 8.5, alignment: 'right' },
+                            { text: fmt(r.taxable), fontSize: 8.5, alignment: 'right' }, { text: `${fmt(r.cgst)} / ${fmt(r.sgst)}`, fontSize: 8, alignment: 'right' }, { text: fmt(r.igst), fontSize: 8.5, alignment: 'right' }
+                        ]);
+                    });
                     hsnBody.push([
-                        {text: String(r.hsn || 'N/A'), bold: true, fontSize: 9},
-                        {text: String(r.uqc || 'NOS'), fontSize: 9, alignment: 'center'},
-                        {text: `${r.gstRate}%`, fontSize: 9, alignment: 'right'},
-                        {text: qtyFmt(r.qty), fontSize: 9, alignment: 'right'},
-                        {text: fmt(r.taxable), fontSize: 9, alignment: 'right'},
-                        {text: `${fmt(r.cgst)} / ${fmt(r.sgst)}`, fontSize: 8.5, alignment: 'right'},
-                        {text: fmt(r.igst), fontSize: 9, alignment: 'right'}
+                        { text: `TOTAL (${hsnRows.length} HSN)`, colSpan: 3, bold: true, fontSize: 8.5 }, {}, {},
+                        { text: qtyFmt(hsnTot.qty), bold: true, fontSize: 8.5, alignment: 'right' }, { text: fmt(hsnTot.taxable), bold: true, fontSize: 8.5, alignment: 'right' },
+                        { text: `${fmt(hsnTot.cgst)} / ${fmt(hsnTot.sgst)}`, bold: true, fontSize: 8, alignment: 'right' }, { text: fmt(hsnTot.igst), bold: true, fontSize: 8.5, alignment: 'right' }
                     ]);
-                });
-                hsnBody.push([
-                    {text: `TOTAL (${hsnRows.length} HSN)`, colSpan: 3, bold: true, fontSize: 9, color: '#0f172a'}, {}, {},
-                    {text: qtyFmt(hsnTot.qty), bold: true, fontSize: 9, alignment: 'right'},
-                    {text: fmt(hsnTot.taxable), bold: true, fontSize: 9, alignment: 'right'},
-                    {text: `${fmt(hsnTot.cgst)} / ${fmt(hsnTot.sgst)}`, bold: true, fontSize: 8.5, alignment: 'right'},
-                    {text: fmt(hsnTot.igst), bold: true, fontSize: 9, alignment: 'right'}
-                ]);
+                }
+                tables.push(
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto'], body: [
+                        [{ text: 'GSTR-1 — OUTWARD SUPPLIES SUMMARY (GST BILLS ONLY)', colSpan: 6, style: 'th', alignment: 'left', fillColor: '#d97706' }, {}, {}, {}, {}, {}],
+                        [{ text: 'Portal Table', bold: true, fontSize: 9 }, { text: 'Bills', bold: true, fontSize: 9, alignment: 'right' }, { text: 'Taxable (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'IGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'CGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'SGST (₹)', bold: true, fontSize: 9, alignment: 'right' }],
+                        [{ text: '4A — B2B Invoices', fontSize: 9 }, { text: String(p1.b2b.count), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2b.taxable), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2b.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2b.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2b.sgst), fontSize: 9, alignment: 'right' }],
+                        [{ text: '7 — B2CS (Unreg.)', fontSize: 9 }, { text: String(p1.b2cs.count), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2cs.taxable), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2cs.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2cs.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2cs.sgst), fontSize: 9, alignment: 'right' }],
+                        [{ text: '9B — CDNR (Reg. Ret)', fontSize: 9 }, { text: String(p1.cdnr.count), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnr.taxable), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnr.igst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnr.cgst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnr.sgst), fontSize: 9, alignment: 'right' }],
+                        [{ text: '9B — CDNUR (Unreg. Ret)', fontSize: 9 }, { text: String(p1.cdnur.count), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnur.taxable), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnur.igst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnur.cgst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnur.sgst), fontSize: 9, alignment: 'right' }],
+                        [{ text: '8 — Nil / Exempt (0%)', fontSize: 9 }, { text: '-', fontSize: 9, alignment: 'right' }, { text: fmt(p1.nilRated), fontSize: 9, alignment: 'right' }, { text: '0.00', fontSize: 9, alignment: 'right' }, { text: '0.00', fontSize: 9, alignment: 'right' }, { text: '0.00', fontSize: 9, alignment: 'right' }]
+                    ] }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 14] },
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto'], body: b2bPartyBody }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 14] },
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'], body: b2csBody }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 14] },
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['*', '*', 'auto', 'auto'], body: [
+                        [{ text: 'GSTR-1 TABLE 13 — DOCUMENTS ISSUED', colSpan: 4, style: 'th', alignment: 'left', fillColor: '#334155' }, {}, {}, {}],
+                        [{ text: 'Document Type', bold: true, fontSize: 9 }, { text: 'Serial Range', bold: true, fontSize: 9 }, { text: 'Cancelled', bold: true, fontSize: 9, alignment: 'right' }, { text: 'Net Issued', bold: true, fontSize: 9, alignment: 'right' }],
+                        [{ text: 'Invoices for Outward Supply', fontSize: 9 }, { text: invRange, fontSize: 9 }, { text: String(p1.docs.invCancelled), fontSize: 9, alignment: 'right' }, { text: String(p1.docs.invNos.length), fontSize: 9, alignment: 'right' }],
+                        [{ text: 'Credit Notes (Sales Returns)', fontSize: 9 }, { text: cnRange, fontSize: 9 }, { text: String(p1.docs.cnCancelled), fontSize: 9, alignment: 'right' }, { text: String(p1.docs.cnNos.length), fontSize: 9, alignment: 'right' }]
+                    ] }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 14] },
+                    { table: { headerRows: 2, dontBreakRows: true, widths: ['auto', 'auto', 'auto', 'auto', '*', '*', 'auto'], body: hsnBody }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 10] }
+                );
             }
             const docDefinition = {
                 pageSize: 'A4',
-                pageMargins: [40, 50, 40, 40],
-                defaultStyle: { font: 'Roboto', fontSize: 11, color: '#1e293b' },
-                styles: {
-                    header: { fontSize: 24, bold: true, color: '#0f172a', letterSpacing: 1 },
-                    subHeader: { fontSize: 20, bold: true, color: brandColor, alignment: 'right', letterSpacing: 1, textTransform: 'uppercase' },
-                    th: { bold: true, fillColor: brandColor, color: '#ffffff', margin: [0, 6, 0, 6] }
-                },
-                background: function () { return { canvas: [ { type: 'rect', x: 0, y: 0, w: 595.28, h: 8, color: brandColor } ] }; },
+                pageMargins: [32, 42, 32, 36],
+                defaultStyle: { font: 'Roboto', fontSize: 10, color: '#1e293b' },
+                styles: { header: { fontSize: 18, bold: true, color: '#0f172a' }, subHeader: { fontSize: 14, bold: true, color: brandColor, alignment: 'right' }, th: { bold: true, fillColor: brandColor, color: '#ffffff', fontSize: 9.5, margin: [0, 4, 0, 4] } },
+                background: function () { return { canvas: [{ type: 'rect', x: 0, y: 0, w: 595.28, h: 6, color: brandColor }] }; },
                 content: [
                     {
                         columns: [
-                            { width: '*', stack: [ (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [140, 60], margin: [0, 0, 0, 12] } : null, { text: biz.name || 'Company Name', style: 'header' } ].filter(Boolean) },
-                            { width: 220, stack: [ { text: 'MONTHLY GST REPORT', style: 'subHeader' }, { text: 'Month: ' + reportData.month, alignment: 'right', fontSize: 12, bold: true, color: '#64748b', margin: [0, 2, 0, 16] } ] }
-                        ], margin: [0, 0, 0, 32]
+                            { width: '*', stack: [(biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [120, 48], margin: [0, 0, 0, 6] } : null, { text: biz.name || 'Company Name', style: 'header' }, biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 9.5, bold: true, color: '#475569' } : null].filter(Boolean) },
+                            { width: 220, stack: [{ text: titles[type] || 'GST PORTAL FILING REPORT', style: 'subHeader' }, { text: 'Period: ' + periodLabel, alignment: 'right', fontSize: 10, bold: true, color: '#475569', margin: [0, 2, 0, 0] }, { text: 'GST Bills Only (Non-GST Excluded)', alignment: 'right', fontSize: 8.5, color: '#16a34a', bold: true, margin: [0, 2, 0, 0] }] }
+                        ], margin: [0, 0, 0, 18]
                     },
-                    { table: { headerRows: 1, dontBreakRows: true, widths: ['*', 'auto', 'auto'], body: summaryBody }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 24] },
-                    { table: { headerRows: 1, dontBreakRows: true, widths: ['*', 'auto', 'auto'], body: gstr1Body }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 24] },
-                    { table: { headerRows: 1, dontBreakRows: true, widths: ['*', 'auto', 'auto'], body: gstr2Body }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 24] },
-                    { table: { headerRows: 2, dontBreakRows: true, widths: ['auto', 'auto', 'auto', 'auto', '*', '*', 'auto'], body: hsnBody }, layout: 'lightHorizontalLines', margin: [0, 0, 0, 16] }
+                    ...tables
                 ]
             };
-
-            window.Utils.processVectorPDF(docDefinition, `GST_Report_${reportData.month}.pdf`, `Here is the Monthly GST Report for ${reportData.month}.`);
+            window.Utils.processVectorPDF(docDefinition, `${type.toUpperCase()}_${safePeriod}.pdf`, `${titles[type] || 'GST Report'} (GST Bills Only) for ${periodLabel}.`);
         } catch (error) { console.error("PDF Error:", error); if (window.Utils) window.Utils.alertModal(error.message, "Engine Failed"); }
     },
 
@@ -13719,7 +14369,7 @@ document.addEventListener('DOMContentLoaded', () => {
 setInterval(() => {
     if (document.hidden) return;
     try {
-        const zombies = document.querySelectorAll('#split-overlay, #manual-restore-overlay, #in-app-pdf-viewer, #split-tender-modal');
+        const zombies = document.querySelectorAll('#split-overlay, #manual-restore-overlay, #in-app-pdf-viewer, #in-app-excel-viewer, #split-tender-modal');
         zombies.forEach(el => {
             if (el.style.display === 'none' || el.style.opacity === '0' || el.classList.contains('closing')) {
                 el.remove();

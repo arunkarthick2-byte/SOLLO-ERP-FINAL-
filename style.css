@@ -10865,7 +10865,8 @@ html body .ded-ledger-table thead th:not(#_):not(#__):not(#___) {
     text-align: left !important;
     vertical-align: middle !important;
 }
-html body .ded-ledger-table thead th.number-col:not(#_):not(#__):not(#___) {
+html body .ded-ledger-table thead th.number-col:not(#_):not(#__):not(#___),
+html body .ded-ledger-table thead th.num:not(#_):not(#__):not(#___) {
     text-align: right !important;
 }
 html body .ded-ledger-table tbody td:not(#_):not(#__):not(#___) {
@@ -10897,7 +10898,8 @@ html body .ded-ledger-table tbody tr:nth-child(even):not(.total-row) td:not(#_):
 html body .ded-ledger-table tbody tr.ded-clickable-row:not(#_):not(#__):not(#___) {
     cursor: pointer !important;
 }
-html body .ded-ledger-table tbody td.number-col:not(#_):not(#__):not(#___) {
+html body .ded-ledger-table tbody td.number-col:not(#_):not(#__):not(#___),
+html body .ded-ledger-table tbody td.num:not(#_):not(#__):not(#___) {
     text-align: right !important;
     white-space: nowrap !important;
     font-variant-numeric: tabular-nums !important;
@@ -12703,8 +12705,10 @@ html body #activity-rate-card-report #rc-product-search-wrap.rc-edge-product-fil
     border-radius: 0 !important;
 }
 html body #activity-gst-report .gst-month-bar:not(#_):not(#__) {
-    margin: 0 -16px 12px -16px !important;
-    padding: 0 16px !important;
+    margin: 0 !important;
+    padding: 10px 16px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
     gap: 6px !important;
     cursor: pointer !important;
 }
@@ -12925,7 +12929,8 @@ html body #form-account > div:has(> button[type="submit"]) > button[type="submit
     margin: 0 !important;
 }
 html body #activity-report-viewer > .activity-content:not(#_):not(#__):not(#___):not(#____),
-html body #activity-item-ledger > .activity-content:not(#_):not(#__):not(#___):not(#____) {
+html body #activity-item-ledger > .activity-content:not(#_):not(#__):not(#___):not(#____),
+html body #activity-gst-report > .activity-content:not(#_):not(#__):not(#___):not(#____) {
     padding-top: 0 !important;
 }
 html body .sticky-glass-top:not(#_):not(#__):not(#___):not(#____),
@@ -12963,7 +12968,8 @@ html body #activity-report-viewer .sticky-glass-top .search-bar:not(#_):not(#__)
 html body #activity-report-viewer .sticky-glass-top .search-bar:focus-within:not(#_):not(#__):not(#___):not(#____),
 html body #activity-master-view .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
 html body #activity-expense-ledger .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
-html body #activity-silent-customers-report .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____) {
+html body #activity-silent-customers-report .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
+html body #activity-gst-report .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____) {
     background: transparent !important;
     border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
     border-bottom: none !important;
@@ -12972,7 +12978,8 @@ html body.dark-mode #activity-report-viewer .sticky-glass-top .search-bar:not(#_
 html body.dark-mode #activity-report-viewer .sticky-glass-top .search-bar:focus-within:not(#_):not(#__):not(#___):not(#____),
 html body.dark-mode #activity-master-view .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
 html body.dark-mode #activity-expense-ledger .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
-html body.dark-mode #activity-silent-customers-report .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____) {
+html body.dark-mode #activity-silent-customers-report .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
+html body.dark-mode #activity-gst-report .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____) {
     background: transparent !important;
     border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
     border-bottom: none !important;
@@ -13081,4 +13088,60 @@ html body.dark-mode #setting-overdue-days:not(#_):not(#__):not(#___):not(#____) 
     background-image: none !important;
     background-color: rgba(96, 165, 250, 0.16) !important;
     color: #60a5fa !important;
+}
+#in-app-excel-viewer > div:first-child {
+    padding-top: calc(12px + env(safe-area-inset-top)) !important;
+}
+html body.dark-mode #in-app-excel-viewer:not(#_):not(#__):not(#___),
+html body.dark-mode #in-app-excel-viewer #excel-preview-content:not(#_):not(#__):not(#___) {
+    background-color: #000000 !important;
+}
+html body.dark-mode #in-app-excel-viewer > div:first-child:not(#_):not(#__):not(#___) {
+    background: #121212 !important;
+    color: #f1f5f9 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+html body.dark-mode #in-app-excel-viewer > div:first-child > div:first-child > div:first-child:not(#_):not(#__):not(#___) {
+    color: #f1f5f9 !important;
+}
+html body.dark-mode #in-app-excel-viewer #excel-action-print:not(#_):not(#__):not(#___),
+html body.dark-mode #in-app-excel-viewer #excel-action-download:not(#_):not(#__):not(#___),
+html body.dark-mode #in-app-excel-viewer #excel-action-share:not(#_):not(#__):not(#___) {
+    color: #cbd5e1 !important;
+}
+html body.dark-mode #in-app-excel-viewer #excel-action-close:not(#_):not(#__):not(#___) {
+    color: #f87171 !important;
+}
+html body.dark-mode #in-app-excel-viewer #excel-sheet-tabs:not(#_):not(#__):not(#___) {
+    background: #0a0a0a !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+html body.dark-mode #in-app-excel-viewer #excel-sheet-tabs button:not(#_):not(#__):not(#___) {
+    border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html body.dark-mode #in-app-excel-viewer #excel-sheet-tabs button:not([style*="#0061a4"]):not([style*="rgb(0, 97, 164)"]):not(#_):not(#__):not(#___) {
+    background: #18181b !important;
+    color: #cbd5e1 !important;
+}
+html body.dark-mode #in-app-excel-viewer #excel-preview-content > div:not(#_):not(#__):not(#___) {
+    background: #121212 !important;
+    box-shadow: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+html body.dark-mode #in-app-excel-viewer table:not(#_):not(#__):not(#___) {
+    color: #e2e8f0 !important;
+}
+html body.dark-mode #in-app-excel-viewer tr:not(#_):not(#__):not(#___) {
+    background: #121212 !important;
+    color: #e2e8f0 !important;
+}
+html body.dark-mode #in-app-excel-viewer tr:nth-child(even):not(#_):not(#__):not(#___) {
+    background: #18181b !important;
+}
+html body.dark-mode #in-app-excel-viewer tr:first-child:not(#_):not(#__):not(#___) {
+    background: #1e293b !important;
+    color: #ffffff !important;
+}
+html body.dark-mode #in-app-excel-viewer td:not(#_):not(#__):not(#___) {
+    border-color: rgba(255, 255, 255, 0.10) !important;
 }

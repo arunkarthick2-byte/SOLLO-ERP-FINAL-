@@ -626,14 +626,19 @@
                     <strong class="report-section-title">
 8. GST Reports</strong>
                     <div class="report-section-list">
-                        <div class="m3-card tap-target report-btn" data-action="gstreport">
-                            <div class="icon-circle" style="background: rgba(0, 97, 164, 0.1); color: var(--md-primary); width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">request_quote</span></div>
-                            <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">GSTR-1 & GSTR-3B</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Sales Summary & Net Payable</small></div>
+                        <div class="m3-card tap-target report-btn" data-action="gstr1">
+                            <div class="icon-circle" style="background: rgba(217, 119, 6, 0.12); color: #d97706; width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">receipt_long</span></div>
+                            <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">GSTR-1 (Outward Supplies)</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">B2B, B2CS, CDNR, HSN &amp; Docs Issued</small></div>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
-                        <div class="m3-card tap-target report-btn" data-action="universal" data-type="gstr2_purchases">
-                            <div class="icon-circle" style="background: rgba(245, 127, 23, 0.1); color: #f57f17; width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">find_in_page</span></div>
-                            <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">GSTR-2 (Purchase Summary)</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Total Input Tax Credit (ITC)</small></div>
+                        <div class="m3-card tap-target report-btn" data-action="gstr3b">
+                            <div class="icon-circle" style="background: rgba(0, 97, 164, 0.12); color: var(--md-primary); width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">request_quote</span></div>
+                            <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">GSTR-3B (Return Summary)</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Tables 3.1, 4 ITC &amp; 6.1 Cash Challan</small></div>
+                            <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
+                        </div>
+                        <div class="m3-card tap-target report-btn" data-action="gstr2b">
+                            <div class="icon-circle" style="background: rgba(15, 118, 110, 0.12); color: #0f766e; width: 40px; height: 40px;"><span class="material-symbols-outlined" style="font-size: 20px;">fact_check</span></div>
+                            <div style="flex: 1;"><strong style="font-size:15px; color: var(--md-on-surface);">GSTR-2B (Inward ITC)</strong><small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Eligible ITC &amp; Supplier Reconciliation</small></div>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>
                         <div class="m3-card tap-target report-btn" data-action="partytax" style="display:flex; align-items:center; gap: 16px; padding: 16px; margin: 0;">
@@ -5025,107 +5030,32 @@ Data & Security</strong>
         </div>
             </div>
     <div id="activity-gst-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Monthly GST Report</span>
-            <span id="btn-export-gst" class="material-symbols-outlined tap-target" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+        <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 24px 16px; overflow-y: auto;">
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="flex-shrink: 0; padding: 4px;">arrow_back</span>
+                    <span id="gst-activity-title" style="flex: 1; min-width: 0; font-size: 16px; font-weight: 600; letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;">GSTR-3B (Return Summary)</span>
+                    <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                        <span id="btn-export-gst-excel" class="material-symbols-outlined tap-target" title="Export Excel (GST Only)" style="color: var(--md-success); padding: 4px;">table_view</span>
+                        <span id="btn-export-gst" class="material-symbols-outlined tap-target" title="Export PDF (GST Only)" style="color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                    </div>
+                </div>
+                <div class="search-bar gst-month-bar" onclick="if(window.app) window.app.openGSTPeriodFilter()">
+                    <span class="material-symbols-outlined" style="color: var(--md-primary); margin-right: 6px; font-size: 20px;">calendar_month</span>
+                    <span class="gst-month-label">Filing Period</span>
+                    <span id="gst-period-display" style="flex: 1; text-align: right; font-size: 13px; font-weight: 600; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 4px;">This Month</span>
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 20px; flex-shrink: 0;">tune</span>
+                </div>
+            </div>
+            <div id="gst-view-filter" class="erp-segmented-track" style="margin: 10px 0 6px 0;">
+                <div class="erp-segment-btn active" data-mode="gst" onclick="if(window.app) window.app.setGSTViewFilter('gst')">GST Only</div>
+                <div class="erp-segment-btn" data-mode="all" onclick="if(window.app) window.app.setGSTViewFilter('all')">All Bills</div>
+                <div class="erp-segment-btn" data-mode="nongst" onclick="if(window.app) window.app.setGSTViewFilter('nongst')">Non-GST</div>
+            </div>
+            <div style="font-size: 11px; color: var(--md-text-muted); text-align: center; margin: 2px 0 6px 0;">Exported PDF &amp; Excel always include <strong>GST bills only</strong> (Portal Filing Ready)</div>
+            <div id="gst-portal-body"></div>
         </div>
-        <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar gst-month-bar" onclick="const el=document.getElementById('gst-month-selector'); if(el) el.click();">
-                <span class="material-symbols-outlined" style="color: var(--md-primary); margin-right: 6px; font-size: 20px;">calendar_month</span>
-                <label for="gst-month-selector" class="gst-month-label">Tax Period</label>
-                <input type="month" id="gst-month-selector" onchange="app.refreshGSTReport()" onclick="event.stopPropagation();">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 20px; flex-shrink: 0;">expand_more</span>
-            </div>
-            <div class="ded-section-title">GSTR-3B — Net Tax Liability</div>
-            <div class="ded-table-card">
-                <div class="ded-scroll-wrap">
-                    <table class="ded-ledger-table">
-                        <thead>
-                            <tr>
-                                <th>Description</th>
-                                <th class="number-col">Taxable Value</th>
-                                <th class="number-col">Tax Amount</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td><strong>Output Tax (Sales)</strong></td>
-                                <td class="number-col" id="gst-out-taxable">&#8377;0.00</td>
-                                <td class="number-col" id="gst-out-tax" style="color: var(--md-error);">&#8377;0.00</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Input Tax (Purchases / ITC)</strong></td>
-                                <td class="number-col" id="gst-in-taxable">&#8377;0.00</td>
-                                <td class="number-col" id="gst-in-tax" style="color: var(--md-success);">&#8377;0.00</td>
-                            </tr>
-                            <tr class="total-row">
-                                <td colspan="2">NET PAYABLE TO GOVT</td>
-                                <td class="number-col" id="gst-net-payable">&#8377;0.00</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="ded-section-title">GSTR-1 — Sales Breakdown</div>
-            <div class="ded-table-card">
-                <div class="ded-scroll-wrap">
-                    <table class="ded-ledger-table">
-                        <thead>
-                            <tr>
-                                <th>Category</th>
-                                <th class="number-col">Taxable Value</th>
-                                <th class="number-col">Tax Collected</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td><strong>B2B Sales (Registered)</strong></td>
-                                <td class="number-col" id="gst-b2b-taxable">&#8377;0.00</td>
-                                <td class="number-col" id="gst-b2b-tax">&#8377;0.00</td>
-                            </tr>
-                            <tr>
-                                <td><strong>B2C Sales (Unregistered)</strong></td>
-                                <td class="number-col" id="gst-b2c-taxable">&#8377;0.00</td>
-                                <td class="number-col" id="gst-b2c-tax">&#8377;0.00</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Nil / Exempt / Non-GST</strong></td>
-                                <td class="number-col" id="gst-gstr1-nil">&#8377;0.00</td>
-                                <td class="number-col">&#8377;0.00</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="ded-section-title">GSTR-2 — Purchases &amp; ITC Breakdown</div>
-            <div class="ded-table-card">
-                <div class="ded-scroll-wrap">
-                    <table class="ded-ledger-table">
-                        <thead>
-                            <tr>
-                                <th>Category</th>
-                                <th class="number-col">Taxable Value</th>
-                                <th class="number-col">ITC Claimable</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td><strong>GST Purchases (Eligible ITC)</strong></td>
-                                <td class="number-col" id="gst-gstr2-taxable">&#8377;0.00</td>
-                                <td class="number-col" id="gst-gstr2-tax" style="color: var(--md-success);">&#8377;0.00</td>
-                            </tr>
-                            <tr>
-                                <td><strong>Nil / Exempt / Non-GST</strong></td>
-                                <td class="number-col" id="gst-gstr2-nil">&#8377;0.00</td>
-                                <td class="number-col">&#8377;0.00</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-            </div>
+    </div>
 
     <div id="activity-advanced-reports" class="activity-screen hidden">
         <div class="activity-header" style="justify-content: center; position: relative;">

@@ -1009,81 +1009,145 @@ const importDatabase = async (parsedData) => {
 // ==========================================
 // 9. GST REPORTS AGGREGATION ENGINE
 // ==========================================
-async function generateGSTReport(yearMonth, firmId) {
-    // ENTERPRISE FIX: Array Fallback Shields prevent the CA Report from crashing if tables are empty!
+async function generateGSTReport(periodSpec, firmId) {
     const sales = (await getAllRecords('sales', 'firmId', firmId).catch(() => [])) || [];
     const purchases = (await getAllRecords('purchases', 'firmId', firmId).catch(() => [])) || [];
     const ledgers = (await getAllRecords('ledgers', 'firmId', firmId).catch(() => [])) || [];
     const itemsMaster = (await getAllRecords('items', 'firmId', firmId).catch(() => [])) || [];
+    const bizProfile = (await getRecordById('businessProfile', firmId).catch(() => null)) || {};
+    const bizState = String(bizProfile.state || '').trim() || 'Local State';
     const itemById = {};
     itemsMaster.forEach(it => { if (it && it.id !== undefined) itemById[String(it.id)] = it; });
     const hsnMap = {};
-
-    // Filter specific month, and EXCLUDE DRAFTS (With Blank-Date Crash Protection)
-    // ENTERPRISE FIX: Strip Cancelled orders so they don't artificially inflate CA Tax filings!
-    const monthSales = sales.filter(s => (s.date || '').startsWith(yearMonth) && s.status !== 'Open' && s.status !== 'Cancelled');
-    const monthPurchases = purchases.filter(p => (p.date || '').startsWith(yearMonth) && p.status !== 'Open' && p.status !== 'Cancelled');
-
+    const b2csMap = {};
+    const b2bPartyMap = {};
+    const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+    const warnings = { gstr1BadGst: { count: 0, ids: [] }, gstr2bMissingGst: { count: 0, blockedItc: 0, ids: [] } };
+    let fromDate = '', toDate = '', periodLabel = '';
+    const openItcRaw = (periodSpec && typeof periodSpec === 'object' && periodSpec.openingItc) ? periodSpec.openingItc : {};
+    const openingItc = {
+        igst: Math.max(0, parseFloat(openItcRaw.igst) || 0),
+        cgst: Math.max(0, parseFloat(openItcRaw.cgst) || 0),
+        sgst: Math.max(0, parseFloat(openItcRaw.sgst) || 0)
+    };
+    openingItc.total = openingItc.igst + openingItc.cgst + openingItc.sgst;
+    if (typeof periodSpec === 'string') {
+        periodLabel = periodSpec;
+        const [yy, mm] = periodSpec.split('-').map(Number);
+        if (yy && mm) {
+            const lastDay = new Date(yy, mm, 0).getDate();
+            fromDate = `${yy}-${String(mm).padStart(2, '0')}-01`;
+            toDate = `${yy}-${String(mm).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+        }
+    } else if (periodSpec && typeof periodSpec === 'object') {
+        fromDate = periodSpec.from || '';
+        toDate = periodSpec.to || '';
+        periodLabel = periodSpec.label || (fromDate && toDate ? `${fromDate} to ${toDate}` : 'All Time');
+    }
+    const inRange = (dt) => {
+        const d = String(dt || '').slice(0, 10);
+        if (!d) return !fromDate && !toDate;
+        if (fromDate && d < fromDate) return false;
+        if (toDate && d > toDate) return false;
+        return true;
+    };
+    const allPeriodSales = sales.filter(s => inRange(s.date) && s.status !== 'Open');
+    const cancelledGstSales = allPeriodSales.filter(s => s.status === 'Cancelled' && s.invoiceType !== 'Non-GST');
+    const monthSales = allPeriodSales.filter(s => s.status !== 'Cancelled');
+    const monthPurchases = purchases.filter(p => inRange(p.date) && p.status !== 'Open' && p.status !== 'Cancelled');
+    const mkBucket = () => ({ count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0 });
+    const addB = (b, taxable, igst, cgst, sgst, mult = 1, countInc = 1) => {
+        b.count += countInc;
+        b.taxable += taxable * mult;
+        b.igst += igst * mult;
+        b.cgst += cgst * mult;
+        b.sgst += sgst * mult;
+        b.totalTax += (igst + cgst + sgst) * mult;
+    };
+    const getTaxable = (doc) => {
+        let rawSub = Math.abs(parseFloat(doc.subtotal) || 0);
+        if (!rawSub && Array.isArray(doc.items)) {
+            doc.items.forEach(it => { rawSub += Math.abs((parseFloat(it.qty) || 0) * (parseFloat(it.rate) || 0)); });
+        }
+        let discAmt = doc.discountType === '%' ? (rawSub * ((parseFloat(doc.discount) || 0) / 100)) : (parseFloat(doc.discount) || 0);
+        if (discAmt > rawSub) discAmt = rawSub;
+        const isPostTax = (doc.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
+        return { rawSub, discAmt, isPostTax, taxable: isPostTax ? rawSub : (rawSub - discAmt) };
+    };
+    const getTaxSplit = (doc) => {
+        const totalGst = Math.abs(parseFloat(doc.totalGst) || 0);
+        const ig = Math.abs(parseFloat(doc.igstTotal) || 0);
+        const cg = Math.abs(parseFloat(doc.cgstTotal) || 0);
+        const sg = Math.abs(parseFloat(doc.sgstTotal) || 0);
+        if (ig + cg + sg > 0.009) return { igst: ig, cgst: cg, sgst: sg, isIgst: ig > 0 && cg === 0 };
+        const isIgst = !!(doc.isIGST || doc.gstType === 'IGST');
+        return isIgst ? { igst: totalGst, cgst: 0, sgst: 0, isIgst: true } : { igst: 0, cgst: totalGst / 2, sgst: totalGst / 2, isIgst: false };
+    };
     let gstr1 = { b2bTaxable: 0, b2bTax: 0, b2cTaxable: 0, b2cTax: 0, nilRatedTaxable: 0, totalTaxable: 0, totalTax: 0 };
-    let gstr2 = { totalTaxable: 0, totalTax: 0, nilRatedTaxable: 0 }; 
-
-    // Calculate GSTR-1 (Outward Supplies / Sales)
+    let gstr2 = { totalTaxable: 0, totalTax: 0, nilRatedTaxable: 0 };
+    const portal1 = { b2b: mkBucket(), b2cs: mkBucket(), cdnr: mkBucket(), cdnur: mkBucket(), nilRated: 0, b2bParties: [], b2csRateWise: [], docs: { invNos: [], cnNos: [], invCancelled: 0, cnCancelled: 0 } };
+    const portal3b = { t31a: mkBucket(), t31c: 0, t4a: mkBucket(), t4b: mkBucket(), t4c: mkBucket(), openingItc };
+    const portal2b = { eligible: mkBucket(), reversed: mkBucket(), urd: mkBucket(), suppliers: [] };
+    const supMap = {};
+    const nonGst = { salesCount: 0, salesTotal: 0, salesReturns: 0, purchCount: 0, purchTotal: 0, purchReturns: 0 };
+    cancelledGstSales.forEach(s => {
+        if (s.documentType === 'return') portal1.docs.cnCancelled += 1;
+        else portal1.docs.invCancelled += 1;
+    });
     monthSales.forEach(s => {
-        let isReturn = s.documentType === 'return';
-        let mult = isReturn ? -1 : 1; // Subtract returns from total sales
-        
-        // 🚨 LEGAL COMPLIANCE FIX: Track Non-GST/Exempt Sales for GSTR-1 Table 8 & GSTR-3B Table 3.1.c!
+        const isReturn = s.documentType === 'return';
+        const mult = isReturn ? -1 : 1;
+        const { rawSub, discAmt, isPostTax, taxable } = getTaxable(s);
         if (s.invoiceType === 'Non-GST') {
-            let rawSub = Math.abs(parseFloat(s.subtotal) || 0);
-            let discAmt = s.discountType === '%' ? (rawSub * ((parseFloat(s.discount) || 0) / 100)) : (parseFloat(s.discount) || 0);
-            if (discAmt > rawSub) discAmt = rawSub;
-            let exactTaxable = (s.subtotal !== undefined && s.subtotal !== '') ? (rawSub - discAmt) : NaN;
-            // 🚨 BUG FIX: Removed '|| exactTaxable === 0' to allow Free Samples & 100% Discounts!
-            if (isNaN(exactTaxable)) { 
-                let rawSubtotal = 0;
-                (s.items || []).forEach(item => { rawSubtotal += (parseFloat(item.qty) || 0) * (parseFloat(item.rate) || 0); });
-                let discountAmt = s.discountType === '%' ? (rawSubtotal * ((parseFloat(s.discount) || 0) / 100)) : (parseFloat(s.discount) || 0);
-                if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
-                exactTaxable = rawSubtotal - discountAmt;
-            }
-            
-            gstr1.nilRatedTaxable += (exactTaxable * mult);
-            return; // Safely exit before adding to standard GST pools
+            nonGst.salesCount += 1;
+            nonGst.salesTotal += taxable * mult;
+            if (isReturn) nonGst.salesReturns += taxable;
+            return;
         }
-        
-        // Double-deducting here artificially deflates GSTR-1 and causes portal rejections.
-                // 🚨 CRITICAL FIX: Subtotal is Gross! We MUST deduct the discount to get the true Taxable Value!
-        let rawSubtotal = Math.abs(parseFloat(s.subtotal) || 0);
-        let discountAmt = s.discountType === '%' ? (rawSubtotal * ((parseFloat(s.discount) || 0) / 100)) : (parseFloat(s.discount) || 0);
-        if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
-        
-        const isPostTax = (s.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
-        let taxable = (isPostTax ? rawSubtotal : (rawSubtotal - discountAmt)) * mult;
-        let tax = Math.abs(parseFloat(s.totalGst) || 0) * mult;
-
-
-        gstr1.totalTaxable += taxable;
-        gstr1.totalTax += tax;
-
-        // Determine B2B vs B2C
-        // ENTERPRISE FIX: The Retroactive Tax Corruption Shield!
-        // Prioritize the frozen snapshot on the invoice. Do NOT retroactively alter past GST returns if a customer is edited today!
-        let snapshotGst = s.customerGst || s.gstin || '';
-        if (!snapshotGst) {
-            let customer = ledgers.find(l => String(l.id) === String(s.customerId));
-            snapshotGst = customer && customer.gst ? customer.gst : '';
+        const split = getTaxSplit(s);
+        const tax = split.igst + split.cgst + split.sgst;
+        if (s.invoiceNo) {
+            if (isReturn) portal1.docs.cnNos.push(String(s.invoiceNo));
+            else portal1.docs.invNos.push(String(s.invoiceNo));
         }
-        
-        // CRITICAL TAX FIX: A valid GSTIN must be exactly 15 characters!
-        if (snapshotGst && snapshotGst.trim().length === 15) {
-            gstr1.b2bTaxable += taxable;
-            gstr1.b2bTax += tax;
+        gstr1.totalTaxable += taxable * mult;
+        gstr1.totalTax += tax * mult;
+        if (tax <= 0.001) {
+            portal3b.t31c += taxable * mult;
+            portal1.nilRated += taxable * mult;
+            gstr1.nilRatedTaxable += taxable * mult;
         } else {
-            gstr1.b2cTaxable += taxable;
-            gstr1.b2cTax += tax;
+            addB(portal3b.t31a, taxable, split.igst, split.cgst, split.sgst, mult, isReturn ? 0 : 1);
         }
-        const discRatio = isPostTax ? 1 : (rawSubtotal > 0 ? ((rawSubtotal - discountAmt) / rawSubtotal) : 1);
-        const isIgstBill = !!(s.isIGST || s.gstType === 'IGST' || ((parseFloat(s.igstTotal) || 0) > 0 && !(parseFloat(s.cgstTotal) || 0)));
+        const customer = ledgers.find(l => String(l.id) === String(s.customerId));
+        let snapshotGst = s.customerGst || s.gstin || (customer && customer.gst ? customer.gst : '');
+        const cleanCustGst = String(snapshotGst || '').trim().toUpperCase();
+        const isReg = cleanCustGst.length === 15;
+        if (cleanCustGst && !gstinRegex.test(cleanCustGst)) {
+            warnings.gstr1BadGst.count += 1;
+            warnings.gstr1BadGst.ids.push(String(s.id));
+        }
+        const posState = String(s.placeOfSupply || s.customerState || (customer && customer.state) || bizState).trim() || bizState;
+        const supplyType = split.isIgst ? 'Inter-State' : 'Intra-State';
+        if (isReg) {
+            gstr1.b2bTaxable += taxable * mult;
+            gstr1.b2bTax += tax * mult;
+            if (isReturn) addB(portal1.cdnr, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+            else {
+                addB(portal1.b2b, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                const custName = s.customerName || (customer && customer.name) || 'Customer';
+                if (!b2bPartyMap[cleanCustGst]) b2bPartyMap[cleanCustGst] = { name: custName, gstin: cleanCustGst, count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0, ids: [] };
+                addB(b2bPartyMap[cleanCustGst], taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                b2bPartyMap[cleanCustGst].ids.push(String(s.id));
+            }
+        } else {
+            gstr1.b2cTaxable += taxable * mult;
+            gstr1.b2cTax += tax * mult;
+            if (isReturn) addB(portal1.cdnur, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+            else addB(portal1.b2cs, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+        }
+        const discRatio = isPostTax ? 1 : (rawSub > 0 ? ((rawSub - discAmt) / rawSub) : 1);
+        const seenB2csKeys = new Set();
         (s.items || []).forEach(row => {
             const master = itemById[String(row.itemId)] || {};
             const hsnCode = String(row.hsn || master.hsn || 'N/A').trim() || 'N/A';
@@ -1094,87 +1158,113 @@ async function generateGSTReport(yearMonth, firmId) {
             const lineTaxable = (Math.abs(qty) * rate * discRatio) * mult;
             const lineTax = lineTaxable * (gstRate / 100);
             const key = `${hsnCode}|${gstRate}|${uqc}`;
-            if (!hsnMap[key]) {
-                hsnMap[key] = { hsn: hsnCode, uqc, gstRate, qty: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0 };
-            }
+            if (!hsnMap[key]) hsnMap[key] = { hsn: hsnCode, uqc, gstRate, qty: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0 };
             hsnMap[key].qty += qty;
             hsnMap[key].taxable += lineTaxable;
-            if (isIgstBill) { hsnMap[key].igst += lineTax; }
+            if (split.isIgst) { hsnMap[key].igst += lineTax; }
             else { hsnMap[key].cgst += (lineTax / 2); hsnMap[key].sgst += (lineTax / 2); }
             hsnMap[key].totalTax += lineTax;
+            if (!isReg && gstRate > 0) {
+                const bKey = `${posState}|${supplyType}|${gstRate}`;
+                if (!b2csMap[bKey]) b2csMap[bKey] = { pos: posState, supplyType, rate: gstRate, count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0, ids: [] };
+                if (!seenB2csKeys.has(bKey)) {
+                    seenB2csKeys.add(bKey);
+                    b2csMap[bKey].count += (isReturn ? 0 : 1);
+                    b2csMap[bKey].ids.push(String(s.id));
+                }
+                b2csMap[bKey].taxable += lineTaxable;
+                if (split.isIgst) { b2csMap[bKey].igst += lineTax; }
+                else { b2csMap[bKey].cgst += (lineTax / 2); b2csMap[bKey].sgst += (lineTax / 2); }
+                b2csMap[bKey].totalTax += lineTax;
+            }
         });
     });
-
-    // Calculate GSTR-2 (Inward Supplies / Purchases / ITC)
     monthPurchases.forEach(p => {
-        let isReturn = p.documentType === 'return';
-        let mult = isReturn ? -1 : 1;
-        
-        // 🚨 LEGAL COMPLIANCE FIX: Track Non-GST/Exempt Purchases for reporting!
+        const isReturn = p.documentType === 'return';
+        const mult = isReturn ? -1 : 1;
+        const { taxable } = getTaxable(p);
         if (p.invoiceType === 'Non-GST') {
-            let rawSub = Math.abs(parseFloat(p.subtotal) || 0);
-            let discAmt = p.discountType === '%' ? (rawSub * ((parseFloat(p.discount) || 0) / 100)) : (parseFloat(p.discount) || 0);
-            if (discAmt > rawSub) discAmt = rawSub;
-            let exactTaxable = (p.subtotal !== undefined && p.subtotal !== '') ? (rawSub - discAmt) : NaN;
-            // 🚨 BUG FIX: Removed '|| exactTaxable === 0' to allow Free Samples & 100% Discounts!
-            if (isNaN(exactTaxable)) { 
-                let rawSubtotal = 0;
-                (p.items || []).forEach(item => { rawSubtotal += (parseFloat(item.qty) || 0) * (parseFloat(item.rate) || 0); });
-                let discountAmt = p.discountType === '%' ? (rawSubtotal * ((parseFloat(p.discount) || 0) / 100)) : (parseFloat(p.discount) || 0);
-                if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
-                exactTaxable = rawSubtotal - discountAmt;
-            }
-            
-            gstr2.nilRatedTaxable += (exactTaxable * mult);
-            return; // Safely exit before adding to ITC
+            nonGst.purchCount += 1;
+            nonGst.purchTotal += taxable * mult;
+            if (isReturn) nonGst.purchReturns += taxable;
+            return;
         }
-
-        // ENTERPRISE FIX: Mathematical Net Impact Shield!
-        // Ensures Returns (Debit Notes) correctly reduce the ITC pool without causing CSV validation crashes.
-        // 🚨 CRITICAL FIX: Deduct the discount so GSTR-2 Taxable Value matches the true bill!
-        let rawSubtotal = Math.abs(parseFloat(p.subtotal) || 0);
-        let discountAmt = p.discountType === '%' ? (rawSubtotal * ((parseFloat(p.discount) || 0) / 100)) : (parseFloat(p.discount) || 0);
-        if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
-        
-        const isPostTax = (p.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
-        let taxable = isPostTax ? rawSubtotal : (rawSubtotal - discountAmt);
-        let tax = Math.abs(parseFloat(p.totalGst) || 0);
-
-        // ENTERPRISE FIX: The Fraudulent ITC Shield!
-        // Only claim Input Tax Credit (ITC) if the supplier has a valid 15-digit GSTIN!
-        // Claiming tax from Unregistered Dealers (URD) will inflate GSTR-2 and cause portal rejection!
-        // ENTERPRISE FIX: Protect GSTR-2 ITC from retroactive supplier edits!
+        const split = getTaxSplit(p);
+        const tax = split.igst + split.cgst + split.sgst;
         let snapshotGst = p.supplierGst || p.gstin || '';
-        if (!snapshotGst) {
-            let supplier = ledgers.find(l => String(l.id) === String(p.supplierId));
-            snapshotGst = supplier && supplier.gst ? supplier.gst : '';
-        }
-        
-        if (snapshotGst && snapshotGst.trim().length === 15) {
-            // Apply the multiplier to the final addition to keep the logic clean
-            gstr2.totalTaxable += (taxable * mult);
-            gstr2.totalTax += (tax * mult);
+        const supObj = ledgers.find(l => String(l.id) === String(p.supplierId));
+        if (!snapshotGst && supObj && supObj.gst) snapshotGst = supObj.gst;
+        const cleanGst = String(snapshotGst || '').trim().toUpperCase();
+        const isValidGst = cleanGst.length === 15 && gstinRegex.test(cleanGst);
+        if (cleanGst.length === 15) {
+            if (!isValidGst && tax > 0.001) {
+                warnings.gstr2bMissingGst.count += 1;
+                warnings.gstr2bMissingGst.blockedItc += Math.max(0, tax * mult);
+                warnings.gstr2bMissingGst.ids.push(String(p.id));
+            }
+            gstr2.totalTaxable += taxable * mult;
+            gstr2.totalTax += tax * mult;
+            if (isReturn) {
+                addB(portal3b.t4b, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                addB(portal2b.reversed, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+            } else {
+                addB(portal3b.t4a, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                addB(portal2b.eligible, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+            }
+            const supName = p.supplierName || (supObj && supObj.name) || 'Supplier';
+            if (!supMap[cleanGst]) supMap[cleanGst] = { name: supName, gstin: cleanGst, count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0 };
+            addB(supMap[cleanGst], taxable, split.igst, split.cgst, split.sgst, mult, 1);
+        } else {
+            if (tax > 0.001) {
+                warnings.gstr2bMissingGst.count += 1;
+                warnings.gstr2bMissingGst.blockedItc += Math.max(0, tax * mult);
+                warnings.gstr2bMissingGst.ids.push(String(p.id));
+            }
+            addB(portal2b.urd, taxable, split.igst, split.cgst, split.sgst, mult, 1);
         }
     });
-
-    // Calculate GSTR-3B (Net Summary)
-    let gstr3b = {
+    portal3b.t4c = {
+        count: portal3b.t4a.count,
+        taxable: portal3b.t4a.taxable - portal3b.t4b.taxable,
+        igst: portal3b.t4a.igst - portal3b.t4b.igst,
+        cgst: portal3b.t4a.cgst - portal3b.t4b.cgst,
+        sgst: portal3b.t4a.sgst - portal3b.t4b.sgst,
+        totalTax: portal3b.t4a.totalTax - portal3b.t4b.totalTax
+    };
+    portal2b.net = portal3b.t4c;
+    portal2b.suppliers = Object.values(supMap).sort((a, b) => b.totalTax - a.totalTax);
+    portal1.b2bParties = Object.values(b2bPartyMap).sort((a, b) => b.taxable - a.taxable);
+    portal1.b2csRateWise = Object.values(b2csMap).sort((a, b) => a.pos.localeCompare(b.pos) || (a.rate - b.rate));
+    let remOutI = Math.max(0, portal3b.t31a.igst), remOutC = Math.max(0, portal3b.t31a.cgst), remOutS = Math.max(0, portal3b.t31a.sgst);
+    let remItcI = Math.max(0, portal3b.t4c.igst + openingItc.igst);
+    let remItcC = Math.max(0, portal3b.t4c.cgst + openingItc.cgst);
+    let remItcS = Math.max(0, portal3b.t4c.sgst + openingItc.sgst);
+    const paidByItc = { igst: 0, cgst: 0, sgst: 0 };
+    let u = Math.min(remItcI, remOutI); remItcI -= u; remOutI -= u; paidByItc.igst += u;
+    u = Math.min(remItcI, remOutC); remItcI -= u; remOutC -= u; paidByItc.cgst += u;
+    u = Math.min(remItcI, remOutS); remItcI -= u; remOutS -= u; paidByItc.sgst += u;
+    u = Math.min(remItcC, remOutC); remItcC -= u; remOutC -= u; paidByItc.cgst += u;
+    u = Math.min(remItcC, remOutI); remItcC -= u; remOutI -= u; paidByItc.igst += u;
+    u = Math.min(remItcS, remOutS); remItcS -= u; remOutS -= u; paidByItc.sgst += u;
+    u = Math.min(remItcS, remOutI); remItcS -= u; remOutI -= u; paidByItc.igst += u;
+    portal3b.t61 = {
+        paidByItc: { ...paidByItc, total: paidByItc.igst + paidByItc.cgst + paidByItc.sgst },
+        cashPayable: { igst: remOutI, cgst: remOutC, sgst: remOutS, total: remOutI + remOutC + remOutS },
+        closingItc: { igst: remItcI, cgst: remItcC, sgst: remItcS, total: remItcI + remItcC + remItcS }
+    };
+    portal1.docs.invNos.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    portal1.docs.cnNos.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const gstr3b = {
         outputTax: gstr1.totalTax,
         inputTax: gstr2.totalTax,
-        netPayable: gstr1.totalTax - gstr2.totalTax
+        netPayable: portal3b.t61.cashPayable.total > 0 ? portal3b.t61.cashPayable.total : -portal3b.t61.closingItc.total
     };
-
     const hsnSummary = Object.values(hsnMap).sort((a, b) => String(a.hsn).localeCompare(String(b.hsn)) || (a.gstRate - b.gstRate));
     const hsnTotals = hsnSummary.reduce((acc, r) => {
-        acc.qty += r.qty;
-        acc.taxable += r.taxable;
-        acc.cgst += r.cgst;
-        acc.sgst += r.sgst;
-        acc.igst += r.igst;
-        acc.totalTax += r.totalTax;
+        acc.qty += r.qty; acc.taxable += r.taxable; acc.cgst += r.cgst; acc.sgst += r.sgst; acc.igst += r.igst; acc.totalTax += r.totalTax;
         return acc;
     }, { qty: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0 });
-    return { month: yearMonth, gstr1, gstr2, gstr3b, hsnSummary, hsnTotals, rawSales: monthSales, rawPurchases: monthPurchases };
+    return { month: periodLabel, fromDate, toDate, gstr1, gstr2, gstr3b, portal3b, portal1, portal2b, nonGst, hsnSummary, hsnTotals, warnings, rawSales: monthSales.filter(s => s.invoiceType !== 'Non-GST'), rawPurchases: monthPurchases.filter(p => p.invoiceType !== 'Non-GST') };
 }
 // ==========================================
 // ENTERPRISE UPGRADE: COLD STORAGE ARCHIVE ENGINE

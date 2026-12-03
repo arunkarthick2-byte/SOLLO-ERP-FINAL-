@@ -5903,8 +5903,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     case 'fyclose':
                         if (window.app) window.app.closeFinancialYear();
                         break;
+                    case 'gstr1':
+                        if (window.app) window.app.openGSTReport('gstr1');
+                        break;
+                    case 'gstr3b':
                     case 'gstreport':
-                        if (window.app) window.app.openGSTReport();
+                        if (window.app) window.app.openGSTReport('gstr3b');
+                        break;
+                    case 'gstr2b':
+                        if (window.app) window.app.openGSTReport('gstr2b');
                         break;
                     case 'partytax':
                         if (window.app) window.app.openPartyTaxReport();
@@ -6484,7 +6491,15 @@ const closeTopmostView = () => {
     window.isHardwareSwiping = true;
     setTimeout(() => { window.isHardwareSwiping = false; }, 400);
 
-    // 0. Catch In-App PDF Viewer, Restore Overlay, or AI Analytics Modal
+    // 0. Catch In-App Excel Viewer, PDF Viewer, Restore Overlay, or AI Analytics Modal
+    const excelViewer = document.getElementById('in-app-excel-viewer');
+    if (excelViewer) {
+        const closeExcelBtn = document.getElementById('excel-action-close');
+        if (closeExcelBtn) closeExcelBtn.click();
+        else excelViewer.remove();
+        document.body.style.overflow = '';
+        return true;
+    }
     const pdfViewer = document.getElementById('in-app-pdf-viewer');
     if (pdfViewer) {
         const closeBtn = document.getElementById('btn-close-pdf-loaded') || document.getElementById('btn-close-pdf-loading');
@@ -6670,7 +6685,7 @@ document.addEventListener('click', (e) => {
             bttTicking = false;
             const target = bttLastTarget;
             if (!target || !target.isConnected) return;
-            if (target.closest && (target.closest('#in-app-pdf-viewer') || target.closest('#custom-numpad') || target.closest('#app-lock-screen'))) return;
+            if (target.closest && (target.closest('#in-app-pdf-viewer') || target.closest('#in-app-excel-viewer') || target.closest('#custom-numpad') || target.closest('#app-lock-screen'))) return;
             const btn = getBtn();
             const isLongList = target.scrollHeight > Math.max(target.clientHeight * 2.8, 1600);
             if (isLongList && target.scrollTop > 650) {
@@ -6806,7 +6821,7 @@ if (window.navigation) {
             if (!event.canIntercept) return;
             const dashBanner = document.getElementById('return-to-dash-banner');
             const isDashBannerActive = dashBanner && dashBanner.style.display !== 'none' && document.getElementById('tab-workspace') && !document.getElementById('tab-workspace').classList.contains('hidden');
-            const isAnythingOpen = isDashBannerActive || Array.from(document.querySelectorAll('.sub-modal-overlay[id^="popup-"]')).some(el => el.style.display === 'flex') || document.querySelectorAll('.bottom-sheet.open, .bottom-sheet.active, .activity-screen.open, .activity-screen.active, #activity-khata-viewer.open, #activity-account-viewer.open, #custom-numpad.active, #custom-numpad.open, #in-app-pdf-viewer, #manual-restore-overlay, [id^="ai-analytics-modal-"], #sollo-month-picker-overlay, #sollo-item-date-modal, #sollo-pdf-date-modal, #sheet-party-due-aging, #sheet-pin-setup.pin-modal-open, #split-tender-modal.open, .flatpickr-calendar.open, #enterprise-dialog:not(.hidden), #enterprise-confirm:not(.hidden), #enterprise-swipe:not(.hidden)').length > 0;
+            const isAnythingOpen = isDashBannerActive || Array.from(document.querySelectorAll('.sub-modal-overlay[id^="popup-"]')).some(el => el.style.display === 'flex') || document.querySelectorAll('.bottom-sheet.open, .bottom-sheet.active, .activity-screen.open, .activity-screen.active, #activity-khata-viewer.open, #activity-account-viewer.open, #custom-numpad.active, #custom-numpad.open, #in-app-pdf-viewer, #in-app-excel-viewer, #manual-restore-overlay, [id^="ai-analytics-modal-"], #sollo-month-picker-overlay, #sollo-item-date-modal, #sollo-pdf-date-modal, #sheet-party-due-aging, #sheet-pin-setup.pin-modal-open, #split-tender-modal.open, .flatpickr-calendar.open, #enterprise-dialog:not(.hidden), #enterprise-confirm:not(.hidden), #enterprise-swipe:not(.hidden)').length > 0;
             if (isAnythingOpen) {
                 event.intercept({
                     async handler() {

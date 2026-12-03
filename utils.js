@@ -3333,103 +3333,246 @@ const pdf = window.currentActivePDF;
     exportGSTExcel: async (reportData) => {
         try {
             if (typeof XLSX === 'undefined') return window.Utils.showToast("Excel Engine loading... Please try again in 2 seconds.");
-
+            if (!reportData) return window.Utils.showToast("No GST report data to export.");
             const wb = XLSX.utils.book_new();
-
-            // SHEET 1: Summary Data
-            const summaryData = [
-                ["SOLLO ERP - MONTHLY GST REPORT"],
-                ["Month", reportData.month],
-                [],
-                ["GSTR-3B SUMMARY"],
-                ["Description", "Taxable Value", "Tax Amount"],
-                ["Total Sales (Output Tax)", reportData.gstr1.totalTaxable, reportData.gstr1.totalTax],
-                ["Total Purchases (Input Tax / ITC)", reportData.gstr2.totalTaxable, reportData.gstr2.totalTax],
-                ["NET GST PAYABLE TO GOVT", "", reportData.gstr3b.netPayable],
-                [],
-                ["GSTR-1 (SALES) BREAKDOWN"],
-                ["Category", "Taxable Value", "Tax Amount"],
-                ["B2B Sales (Registered)", reportData.gstr1.b2bTaxable, reportData.gstr1.b2bTax],
-                ["B2C Sales (Unregistered)", reportData.gstr1.b2cTaxable, reportData.gstr1.b2cTax],
-                ["Nil Rated / Exempt / Non-GST Sales", reportData.gstr1.nilRatedTaxable || 0, 0],
-                [],
-                ["GSTR-2 (PURCHASES) BREAKDOWN"],
-                ["Category", "Taxable Value", "Tax Amount"],
-                ["Total GST Purchases (ITC)", reportData.gstr2.totalTaxable, reportData.gstr2.totalTax],
-                ["Nil Rated / Exempt / Non-GST Purchases", reportData.gstr2.nilRatedTaxable || 0, 0]
-            ];
-            const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
-            XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
-
-            // SHEET 2: B2B Detailed Sales for CA Portal
-            const b2bData = [
-                ["Date", "Invoice No", "Customer Name", "Customer GSTIN", "Taxable Value", "GST Amount", "Total Invoice Value"]
-            ];
-            
-            // ENTERPRISE FIX: Passed the firmId to prevent a Full Table Scan RAM Crash during heavy Excel exports!
-            const activeFirmId = (typeof app !== 'undefined' && app.state) ? app.state.firmId : 'firm1';
-            // ENTERPRISE FIX: Added window. prefix and || [] shield to prevent Excel Engine crashes!
-            const ledgers = (await window.getAllRecords('ledgers', 'firmId', activeFirmId).catch(() => [])) || [];
-            // 🚀 ENTERPRISE UPGRADE: Asynchronous Yield Engine
-            for (let i = 0; i < reportData.rawSales.length; i++) {
-                let s = reportData.rawSales[i];
-                if (s.invoiceType !== 'Non-GST') {
-                    
-                    // 🚨 ENTERPRISE FIX: Use the historical snapshot from the invoice first!
-                    let gstin = s.customerGst || s.gstin || '';
-                    if (!gstin) {
-                        let cust = ledgers.find(l => String(l.id) === String(s.customerId));
-                        gstin = cust && cust.gst ? cust.gst : '';
-                    }
-                    
-                    // CRITICAL TAX FIX: Match db.js! A valid GSTIN must be exactly 15 characters to enter the B2B Sheet!
-                    if (gstin && gstin.trim().length === 15) {
-                        // ENTERPRISE FIX: Deduct discount from Gross Subtotal so B2B Excel matches GSTR-1!
-                        let rawSubtotal = Math.abs(parseFloat(s.subtotal) || 0);
-                        if (!rawSubtotal) {
-                            (s.items || []).forEach(item => { rawSubtotal += Math.abs((parseFloat(item.qty) || 0) * (parseFloat(item.rate) || 0)); });
-                        }
-                        let discountAmt = s.discountType === '%' ? (rawSubtotal * ((parseFloat(s.discount) || 0) / 100)) : (parseFloat(s.discount) || 0);
-                        if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
-                        let exactTaxable = rawSubtotal - discountAmt;
-                        
-                        // 🚨 ENTERPRISE FIX: The Double-Negative Shield
-                        let taxable = Math.abs(exactTaxable) * (s.documentType === 'return' ? -1 : 1);
-                        let tax = Math.abs(parseFloat(s.totalGst) || 0) * (s.documentType === 'return' ? -1 : 1);
-                        let total = Math.abs(parseFloat(s.grandTotal) || 0) * (s.documentType === 'return' ? -1 : 1);
-                        b2bData.push([s.date, s.invoiceNo, s.customerName || '', String(gstin).toUpperCase(), taxable, tax, total]);
-                    }
+            const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+            const returnType = String(reportData.returnType || (typeof app !== 'undefined' && app.state && app.state.gstReturnType) || 'gstr3b').toLowerCase();
+            const activeFirmId = (typeof app !== 'undefined' && app.state && app.state.firmId) ? app.state.firmId : 'firm1';
+            const firm = (window.getRecordById ? await window.getRecordById('businessProfile', activeFirmId).catch(() => null) : null) || { name: 'SOLLO ENTERPRISE', gst: '' };
+            const ledgers = (window.getAllRecords ? await window.getAllRecords('ledgers', 'firmId', activeFirmId).catch(() => []) : []) || [];
+            const periodLabel = reportData.periodLabel || reportData.month || 'All_Time';
+            const safePeriod = String(periodLabel).replace(/[^a-zA-Z0-9_-]+/g, '_');
+            const p1 = reportData.portal1 || {};
+            const p3 = reportData.portal3b || {};
+            const p2 = reportData.portal2b || {};
+            const hsnList = Array.isArray(reportData.hsnSummary) ? reportData.hsnSummary : [];
+            const hsnTot = reportData.hsnTotals || { qty: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0 };
+            const getDocAmounts = (doc) => {
+                let rawSub = Math.abs(parseFloat(doc.subtotal) || 0);
+                if (!rawSub && Array.isArray(doc.items)) {
+                    doc.items.forEach(it => { rawSub += Math.abs((parseFloat(it.qty) || 0) * (parseFloat(it.rate) || 0)); });
                 }
-                // Yield to main thread every 50 records so the loading spinner doesn't freeze!
-                if (i % 50 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+                let discAmt = doc.discountType === '%' ? (rawSub * ((parseFloat(doc.discount) || 0) / 100)) : (parseFloat(doc.discount) || 0);
+                if (discAmt > rawSub) discAmt = rawSub;
+                const isPostTax = (doc.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
+                const taxable = isPostTax ? rawSub : (rawSub - discAmt);
+                const totalGst = Math.abs(parseFloat(doc.totalGst) || 0);
+                const ig = Math.abs(parseFloat(doc.igstTotal) || 0);
+                const cg = Math.abs(parseFloat(doc.cgstTotal) || 0);
+                const sg = Math.abs(parseFloat(doc.sgstTotal) || 0);
+                let igst = 0, cgst = 0, sgst = 0;
+                if (ig + cg + sg > 0.009) { igst = ig; cgst = cg; sgst = sg; }
+                else if (doc.isIGST || doc.gstType === 'IGST') { igst = totalGst; }
+                else { cgst = totalGst / 2; sgst = totalGst / 2; }
+                const grand = Math.abs(parseFloat(doc.grandTotal) || (taxable + igst + cgst + sgst));
+                return { taxable, igst, cgst, sgst, totalTax: igst + cgst + sgst, grand };
+            };
+            if (returnType === 'gstr1') {
+                const b2b = p1.b2b || {}; const b2cs = p1.b2cs || {}; const cdnr = p1.cdnr || {}; const cdnur = p1.cdnur || {};
+                const docs = p1.docs || { invNos: [], cnNos: [], invCancelled: 0, cnCancelled: 0 };
+                const invNos = docs.invNos || []; const cnNos = docs.cnNos || [];
+                const g1Summary = [
+                    [(firm.name || 'SOLLO ENTERPRISE').toUpperCase(), "GSTR-1 PORTAL FILING SUMMARY (GST BILLS ONLY)"],
+                    ["GSTIN", firm.gst || "UNREGISTERED", "Filing Period", periodLabel],
+                    ["Table / Section", "Count", "Taxable Value", "IGST", "CGST", "SGST", "Total Tax"],
+                    ["4A - B2B Supplies (Registered)", b2b.count || 0, r2(b2b.taxable), r2(b2b.igst), r2(b2b.cgst), r2(b2b.sgst), r2(b2b.totalTax)],
+                    ["7 - B2CS Supplies (Unregistered)", b2cs.count || 0, r2(b2cs.taxable), r2(b2cs.igst), r2(b2cs.cgst), r2(b2cs.sgst), r2(b2cs.totalTax)],
+                    ["9B - CDNR (Credit Notes - Reg.)", cdnr.count || 0, r2(cdnr.taxable), r2(cdnr.igst), r2(cdnr.cgst), r2(cdnr.sgst), r2(cdnr.totalTax)],
+                    ["9B - CDNUR (Credit Notes - Unreg.)", cdnur.count || 0, r2(cdnur.taxable), r2(cdnur.igst), r2(cdnur.cgst), r2(cdnur.sgst), r2(cdnur.totalTax)],
+                    ["8 - Nil Rated / Exempt (0%)", "", r2(p1.nilRated), 0, 0, 0, 0],
+                    ["TABLE 13 - DOCUMENTS ISSUED", "Sr. No. From", "Sr. No. To", "Total Issued", "Cancelled", "Net Issued", ""],
+                    ["Invoices for Outward Supply", invNos[0] || "-", invNos[invNos.length - 1] || "-", invNos.length + (docs.invCancelled || 0), docs.invCancelled || 0, invNos.length, ""],
+                    ["Credit Notes", cnNos[0] || "-", cnNos[cnNos.length - 1] || "-", cnNos.length + (docs.cnCancelled || 0), docs.cnCancelled || 0, cnNos.length, ""]
+                ];
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(g1Summary), "GSTR1_Summary");
+                const b2bRows = [["Date", "Invoice No", "Customer Name", "Customer GSTIN", "Place of Supply", "Taxable Value", "IGST", "CGST", "SGST", "Total Tax", "Invoice Value"]];
+                const cdnrRows = [["Date", "Note No", "Customer Name", "Customer GSTIN", "Place of Supply", "Taxable Value", "IGST", "CGST", "SGST", "Total Tax", "Note Value"]];
+                const rawSales = Array.isArray(reportData.rawSales) ? reportData.rawSales : [];
+                for (let i = 0; i < rawSales.length; i++) {
+                    const s = rawSales[i];
+                    if (s.invoiceType === 'Non-GST') continue;
+                    let gstin = s.customerGst || s.gstin || '';
+                    const cust = ledgers.find(l => String(l.id) === String(s.customerId));
+                    if (!gstin && cust && cust.gst) gstin = cust.gst;
+                    const cleanGst = String(gstin || '').trim().toUpperCase();
+                    if (cleanGst.length === 15) {
+                        const a = getDocAmounts(s);
+                        const pos = s.placeOfSupply || (cust && cust.state) || cleanGst.slice(0, 2);
+                        const row = [s.date || '', s.invoiceNo || '', s.customerName || (cust && cust.name) || '', cleanGst, pos, r2(a.taxable), r2(a.igst), r2(a.cgst), r2(a.sgst), r2(a.totalTax), r2(a.grand)];
+                        if (s.documentType === 'return') cdnrRows.push(row);
+                        else b2bRows.push(row);
+                    }
+                    if (i % 50 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(b2bRows), "B2B_4A");
+                const b2csRows = [["Place of Supply", "Supply Type", "GST Rate %", "Bills", "Taxable Value", "IGST", "CGST", "SGST", "Total Tax"]];
+                (p1.b2csRateWise || []).forEach(r => {
+                    b2csRows.push([r.pos || 'Local', r.supplyType || 'Intra-State', r2(r.rate), r.count || 0, r2(r.taxable), r2(r.igst), r2(r.cgst), r2(r.sgst), r2(r.totalTax)]);
+                });
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(b2csRows), "B2CS_7");
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cdnrRows), "CDNR_9B");
+                const hsnRows = [["HSN Code", "UQC", "Total Qty", "GST Rate %", "Taxable Value", "IGST", "CGST", "SGST", "Total Tax"]];
+                hsnList.forEach(h => {
+                    hsnRows.push([h.hsn || 'N/A', h.uqc || 'NOS', r2(h.qty), r2(h.gstRate), r2(h.taxable), r2(h.igst), r2(h.cgst), r2(h.sgst), r2(h.totalTax)]);
+                });
+                hsnRows.push(["TOTAL", "", r2(hsnTot.qty), "", r2(hsnTot.taxable), r2(hsnTot.igst), r2(hsnTot.cgst), r2(hsnTot.sgst), r2(hsnTot.totalTax)]);
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hsnRows), "HSN_12");
+            } else if (returnType === 'gstr2b') {
+                const el = p2.eligible || {}; const rev = p2.reversed || {}; const net = p2.net || {}; const urd = p2.urd || {};
+                const g2Summary = [
+                    [(firm.name || 'SOLLO ENTERPRISE').toUpperCase(), "GSTR-2B INWARD ITC SUMMARY (GST BILLS ONLY)"],
+                    ["GSTIN", firm.gst || "UNREGISTERED", "Filing Period", periodLabel],
+                    ["Particulars", "Bills", "Taxable Value", "IGST", "CGST", "SGST", "Total ITC"],
+                    ["Eligible ITC (B2B Inward)", el.count || 0, r2(el.taxable), r2(el.igst), r2(el.cgst), r2(el.sgst), r2(el.totalTax)],
+                    ["ITC Reversed (Purchase Returns)", rev.count || 0, r2(rev.taxable), r2(rev.igst), r2(rev.cgst), r2(rev.sgst), r2(rev.totalTax)],
+                    ["Net Eligible ITC Available", net.count || 0, r2(net.taxable), r2(net.igst), r2(net.cgst), r2(net.sgst), r2(net.totalTax)],
+                    ["Unregistered / Missing GSTIN (No ITC)", urd.count || 0, r2(urd.taxable), r2(urd.igst), r2(urd.cgst), r2(urd.sgst), r2(urd.totalTax)]
+                ];
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(g2Summary), "GSTR2B_Summary");
+                const supRows = [["Supplier Name", "Supplier GSTIN", "Bills", "Taxable Value", "IGST", "CGST", "SGST", "Total ITC"]];
+                (p2.suppliers || []).forEach(sp => {
+                    supRows.push([sp.name || 'Supplier', sp.gstin || '', sp.count || 0, r2(sp.taxable), r2(sp.igst), r2(sp.cgst), r2(sp.sgst), r2(sp.totalTax)]);
+                });
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(supRows), "Supplier_Wise");
+                const billRows = [["Date", "Bill No", "Type", "Supplier Name", "Supplier GSTIN", "Taxable Value", "IGST", "CGST", "SGST", "Total Tax", "Bill Value"]];
+                const rawPurch = Array.isArray(reportData.rawPurchases) ? reportData.rawPurchases : [];
+                for (let i = 0; i < rawPurch.length; i++) {
+                    const p = rawPurch[i];
+                    if (p.invoiceType === 'Non-GST') continue;
+                    let gstin = p.supplierGst || p.gstin || '';
+                    const sup = ledgers.find(l => String(l.id) === String(p.supplierId));
+                    if (!gstin && sup && sup.gst) gstin = sup.gst;
+                    const cleanGst = String(gstin || '').trim().toUpperCase();
+                    const a = getDocAmounts(p);
+                    const mult = p.documentType === 'return' ? -1 : 1;
+                    billRows.push([p.date || '', p.invoiceNo || p.billNo || '', p.documentType === 'return' ? 'Debit Note / Return' : 'Purchase Invoice', p.supplierName || (sup && sup.name) || '', cleanGst || 'MISSING', r2(a.taxable * mult), r2(a.igst * mult), r2(a.cgst * mult), r2(a.sgst * mult), r2(a.totalTax * mult), r2(a.grand * mult)]);
+                    if (i % 50 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(billRows), "Inward_Bills");
+            } else {
+                const t31a = p3.t31a || {}; const t4a = p3.t4a || {}; const t4b = p3.t4b || {}; const t4c = p3.t4c || {};
+                const openItc = p3.openingItc || { igst: 0, cgst: 0, sgst: 0, total: 0 };
+                const t61 = p3.t61 || { paidByItc: {}, cashPayable: {}, closingItc: {} };
+                const paid = t61.paidByItc || {}; const cash = t61.cashPayable || {}; const close = t61.closingItc || {};
+                const g3Summary = [
+                    [(firm.name || 'SOLLO ENTERPRISE').toUpperCase(), "GSTR-3B PORTAL FILING SUMMARY (GST BILLS ONLY)"],
+                    ["GSTIN", firm.gst || "UNREGISTERED", "Filing Period", periodLabel],
+                    ["TABLE 3.1 - OUTWARD SUPPLIES", "Taxable Value", "IGST", "CGST", "SGST"],
+                    ["3.1(a) Outward Taxable Supplies", r2(t31a.taxable), r2(t31a.igst), r2(t31a.cgst), r2(t31a.sgst)],
+                    ["3.1(c) Nil Rated / Exempted (0%)", r2(p3.t31c), 0, 0, 0],
+                    ["3.1(d) Inward Reverse Charge (RCM)", 0, 0, 0, 0],
+                    ["TABLE 4 - ELIGIBLE ITC", "IGST", "CGST", "SGST", "Total"],
+                    ["4(A)(5) All Other ITC (Inward B2B)", r2(t4a.igst), r2(t4a.cgst), r2(t4a.sgst), r2(t4a.totalTax)],
+                    ["4(B) ITC Reversed (Purchase Returns)", r2(t4b.igst), r2(t4b.cgst), r2(t4b.sgst), r2(t4b.totalTax)],
+                    ["4(C) Net Current Period ITC", r2(t4c.igst), r2(t4c.cgst), r2(t4c.sgst), r2(t4c.totalTax)],
+                    ["Opening ITC Carry-Forward (B/F)", r2(openItc.igst), r2(openItc.cgst), r2(openItc.sgst), r2(openItc.total)],
+                    ["TABLE 6.1 - PAYMENT OF TAX (STATUTORY SET-OFF)", "Tax Payable", "Paid via ITC", "Cash Payable", "Closing ITC C/F"],
+                    ["IGST", r2(t31a.igst), r2(paid.igst), r2(cash.igst), r2(close.igst)],
+                    ["CGST", r2(t31a.cgst), r2(paid.cgst), r2(cash.cgst), r2(close.cgst)],
+                    ["SGST", r2(t31a.sgst), r2(paid.sgst), r2(cash.sgst), r2(close.sgst)],
+                    ["TOTAL", r2(t31a.totalTax), r2(paid.total), r2(cash.total), r2(close.total)]
+                ];
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(g3Summary), "GSTR3B_Summary");
+                const hsnRows = [["HSN Code", "UQC", "Total Qty", "GST Rate %", "Taxable Value", "IGST", "CGST", "SGST", "Total Tax"]];
+                hsnList.forEach(h => {
+                    hsnRows.push([h.hsn || 'N/A', h.uqc || 'NOS', r2(h.qty), r2(h.gstRate), r2(h.taxable), r2(h.igst), r2(h.cgst), r2(h.sgst), r2(h.totalTax)]);
+                });
+                hsnRows.push(["TOTAL", "", r2(hsnTot.qty), "", r2(hsnTot.taxable), r2(hsnTot.igst), r2(hsnTot.cgst), r2(hsnTot.sgst), r2(hsnTot.totalTax)]);
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(hsnRows), "HSN_Summary");
             }
-            const wsB2B = XLSX.utils.aoa_to_sheet(b2bData);
-            XLSX.utils.book_append_sheet(wb, wsB2B, "B2B Sales");
-
-            // Generate and Download Excel File
+            const fileName = `${returnType.toUpperCase()}_${safePeriod}.xlsx`;
             const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
             const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-            const file = new File([blob], `GST_Report_${reportData.month}.xlsx`, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                try {
-                    await navigator.share({ title: "SOLLO GST Excel", text: "Here is your Excel GST Report.", files: [file] });
-                } catch (e) { console.log("Share cancelled by user."); }
-            } else {
+            const file = new File([blob], fileName, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+            const esc = (v) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(String(v == null ? '' : v)) : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const triggerDownload = () => {
                 const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
+                const a = document.createElement('a');
                 a.href = url;
-                a.download = file.name;
-                document.body.appendChild(a); // Mobile WebKit safety
+                a.download = fileName;
+                document.body.appendChild(a);
                 a.click();
-                
-                // STRICT ERP LOGIC: Give Android 1 second to intercept the download before destroying the memory!
                 setTimeout(() => {
                     URL.revokeObjectURL(url);
                     if (a.parentNode) document.body.removeChild(a);
-                }, 1000);
-            }
-            if (window.Utils) window.Utils.showToast("✅ Excel Report Generated!");
+                }, 1500);
+                if (window.Utils) window.Utils.showToast(`✅ Downloaded ${fileName}`);
+            };
+            const existing = document.getElementById('in-app-excel-viewer');
+            if (existing) existing.remove();
+            const viewer = document.createElement('div');
+            viewer.id = 'in-app-excel-viewer';
+            viewer.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background-color:#e8eaed; z-index:999999; display:flex; flex-direction:column;';
+            viewer.innerHTML = `<div style="background:#ffffff; color:#0f172a; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; flex-shrink:0; box-shadow:0 1px 3px rgba(0,0,0,0.05);"><div style="min-width:0; padding-right:8px;"><div style="font-weight:700; font-size:16px; color:#0f172a;">Excel Preview</div><div style="font-size:11px; color:#16a34a; font-weight:700; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(fileName)}</div></div><div style="display:flex; gap:14px; align-items:center; color:#475569; flex-shrink:0;"><span id="excel-action-print" class="material-symbols-outlined tap-target" title="Print Sheet" style="font-size:22px; cursor:pointer;">print</span><span id="excel-action-download" class="material-symbols-outlined tap-target" title="Download Excel" style="font-size:22px; cursor:pointer;">download</span><span id="excel-action-share" class="material-symbols-outlined tap-target" title="Share Excel" style="font-size:22px; cursor:pointer;">share</span><span id="excel-action-close" class="material-symbols-outlined tap-target" title="Close" style="font-size:26px; color:#ba1a1a; cursor:pointer;">close</span></div></div><div id="excel-sheet-tabs" style="background:#f8fafc; padding:8px 12px; display:flex; gap:8px; overflow-x:auto; border-bottom:1px solid #e2e8f0; flex-shrink:0;"></div><div id="excel-preview-content" style="flex:1; overflow:auto; padding:12px; -webkit-overflow-scrolling:touch;"></div>`;
+            document.body.appendChild(viewer);
+            const tabsEl = viewer.querySelector('#excel-sheet-tabs');
+            const contentEl = viewer.querySelector('#excel-preview-content');
+            let activeSheet = wb.SheetNames[0] || '';
+            const buildSheetHTML = (sheetName) => {
+                const ws = wb.Sheets[sheetName];
+                const rows = ws ? XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) : [];
+                if (!rows.length) return '<div style="padding:24px; text-align:center; color:#64748b; background:#ffffff; border-radius:8px;">No rows in this sheet.</div>';
+                const maxCols = rows.reduce((m, r) => Math.max(m, Array.isArray(r) ? r.length : 0), 1);
+                let html = '<div style="background:#ffffff; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.08); overflow:hidden; display:inline-block; min-width:100%;"><table style="border-collapse:collapse; width:100%; font-size:12px; font-family:system-ui,-apple-system,sans-serif; color:#0f172a;">';
+                rows.forEach((row, rIdx) => {
+                    const cells = Array.isArray(row) ? row : [];
+                    const first = String(cells[0] == null ? '' : cells[0]).trim();
+                    const isTitle = rIdx === 0 && cells.filter(c => String(c).trim() !== '').length <= 2;
+                    const isTotal = /^TOTAL$/i.test(first) || first.includes('NET ITC') || first.includes('Total Available');
+                    const isHeader = !isTitle && !isTotal && cells.filter(c => String(c).trim() !== '').length >= 3 && cells.every(c => isNaN(Number(c)) || String(c).trim() === '');
+                    const rowBg = isTitle ? '#0f172a' : isHeader ? '#e0f2fe' : isTotal ? '#f1f5f9' : (rIdx % 2 === 1 ? '#f8fafc' : '#ffffff');
+                    const rowColor = isTitle ? '#ffffff' : '#0f172a';
+                    const rowWeight = (isTitle || isHeader || isTotal) ? '700' : '400';
+                    html += `<tr style="background:${rowBg}; color:${rowColor}; font-weight:${rowWeight};">`;
+                    for (let c = 0; c < maxCols; c++) {
+                        const rawVal = cells[c] == null ? '' : cells[c];
+                        const isNum = typeof rawVal === 'number' || (String(rawVal).trim() !== '' && !isNaN(Number(rawVal)) && !/^0\d+/.test(String(rawVal).trim()) && String(rawVal).trim().length <= 12);
+                        html += `<td style="border:1px solid #e2e8f0; padding:7px 10px; white-space:nowrap; text-align:${isNum ? 'right' : 'left'};">${esc(rawVal)}</td>`;
+                    }
+                    html += '</tr>';
+                });
+                html += '</table></div>';
+                return html;
+            };
+            const renderSheet = (sheetName) => {
+                activeSheet = sheetName;
+                tabsEl.innerHTML = wb.SheetNames.map(name => {
+                    const active = name === activeSheet;
+                    return `<button type="button" data-sheet="${esc(name)}" style="padding:6px 12px; border-radius:999px; border:1px solid ${active ? '#0061a4' : '#cbd5e1'}; background:${active ? '#0061a4' : '#ffffff'}; color:${active ? '#ffffff' : '#334155'}; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; flex-shrink:0;">${esc(name)}</button>`;
+                }).join('');
+                tabsEl.querySelectorAll('button').forEach(btn => {
+                    btn.onclick = () => renderSheet(btn.getAttribute('data-sheet'));
+                });
+                contentEl.innerHTML = buildSheetHTML(activeSheet);
+            };
+            renderSheet(activeSheet);
+            viewer.querySelector('#excel-action-close').onclick = () => viewer.remove();
+            viewer.querySelector('#excel-action-download').onclick = () => triggerDownload();
+            viewer.querySelector('#excel-action-share').onclick = async () => {
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try {
+                        await navigator.share({ title: `SOLLO ${returnType.toUpperCase()} Excel`, text: `${returnType.toUpperCase()} Portal Filing Excel for ${periodLabel}.`, files: [file] });
+                    } catch (e) {
+                        if (e && e.name !== 'AbortError') triggerDownload();
+                    }
+                } else {
+                    triggerDownload();
+                }
+            };
+            viewer.querySelector('#excel-action-print').onclick = () => {
+                const iframe = document.createElement('iframe');
+                iframe.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0;';
+                document.body.appendChild(iframe);
+                const doc = iframe.contentWindow.document;
+                doc.open();
+                doc.write(`<!DOCTYPE html><html><head><title>${esc(fileName)} - ${esc(activeSheet)}</title><style>body{font-family:system-ui,-apple-system,sans-serif;margin:16px;color:#0f172a;}h3{margin:0 0 10px 0;font-size:15px;}table{border-collapse:collapse;width:100%;font-size:11px;}td{border:1px solid #cbd5e1;padding:5px 7px;}</style></head><body><h3>${esc(fileName)} (${esc(activeSheet)})</h3>${buildSheetHTML(activeSheet)}</body></html>`);
+                doc.close();
+                const cleanupIframe = () => { if (iframe.parentNode) document.body.removeChild(iframe); };
+                iframe.contentWindow.onafterprint = cleanupIframe;
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+                setTimeout(cleanupIframe, 15000);
+            };
         } catch (e) {
             console.error(e);
             window.Utils.showToast("Excel Export failed.");
@@ -4638,8 +4781,9 @@ document.addEventListener('DOMContentLoaded', () => {
         mutations.forEach((mutation) => {
             if (mutation.addedNodes) {
                 mutation.addedNodes.forEach((node) => {
-                    if (node.id === 'in-app-pdf-viewer') {
+                    if (node.id === 'in-app-pdf-viewer' || node.id === 'in-app-excel-viewer') {
                         toggleZoom(true);
+                        document.body.style.overflow = 'hidden';
                         if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
                     } else if (node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal') {
                         if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
@@ -4648,10 +4792,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (mutation.removedNodes) {
                 mutation.removedNodes.forEach((node) => {
-                    if (node.id === 'in-app-pdf-viewer' || node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal' || (node.id && node.id.startsWith('ai-analytics-modal-'))) {
-                        if (node.id === 'in-app-pdf-viewer') toggleZoom(false);
+                    if (node.id === 'in-app-pdf-viewer' || node.id === 'in-app-excel-viewer' || node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal' || (node.id && node.id.startsWith('ai-analytics-modal-'))) {
+                        if (node.id === 'in-app-pdf-viewer' || node.id === 'in-app-excel-viewer') toggleZoom(false);
                         if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
-                        if (!document.querySelector('.bottom-sheet.open, #in-app-pdf-viewer, #sollo-pdf-date-modal, #sollo-item-date-modal, [id^="ai-analytics-modal-"]')) {
+                        if (!document.querySelector('.bottom-sheet.open, #in-app-pdf-viewer, #in-app-excel-viewer, #sollo-pdf-date-modal, #sollo-item-date-modal, [id^="ai-analytics-modal-"]')) {
                             document.body.style.overflow = '';
                         }
                     }
