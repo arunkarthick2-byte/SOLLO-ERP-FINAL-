@@ -651,6 +651,8 @@ const UI = {
     },
 
     switchTab: (tabId, title, navElement, direction = null) => {
+        const bttTab = document.getElementById('sollo-back-to-top');
+        if (bttTab) bttTab.classList.remove('visible');
         const doSwitch = () => {
             document.querySelectorAll('.screen-section').forEach(el => {
                 el.classList.remove('active-screen');
@@ -729,7 +731,10 @@ const UI = {
     openActivity: (activityId) => {
         const a = document.getElementById(activityId);
         if(!a) return;
-
+        const bttBtn = document.getElementById('sollo-back-to-top');
+        if (bttBtn) bttBtn.classList.remove('visible');
+        const mainScrollEl = document.querySelector('.main-content');
+        if (mainScrollEl) a.dataset.prevMainScroll = String(mainScrollEl.scrollTop);
         // 🚨 STABILITY FIX: The Ghost Scroll Shield!
         // Prevent newly opened forms from starting halfway scrolled down!
         const scrollArea = a.querySelector('.activity-content');
@@ -789,9 +794,11 @@ const UI = {
                     if (!isNaN(z) && z > highestZ) highestZ = z;
                 });
                 a.style.zIndex = highestZ + 10;
-                a.classList.remove('hidden'); 
-                a.style.display = 'flex'; 
+                try { if (window.history && window.history.pushState) window.history.pushState({ internalRoute: true }, ''); } catch (e) {}
+                a.classList.remove('hidden');
+                a.style.display = 'flex';
                 a.classList.add('open'); // Force open instantly for the camera snapshot
+                if (window.evaluateSmartZoom) setTimeout(window.evaluateSmartZoom, 100);
                 
                 if (activityId === 'activity-sales-form') UI.state.activeActivity = 'sales';
                 else if (activityId === 'activity-purchase-form') UI.state.activeActivity = 'purchase';
@@ -850,15 +857,22 @@ const UI = {
         const a = document.getElementById(activityId);
         if(!a) { window.softwareBackLock = false; return; }
 
+        const bttClose = document.getElementById('sollo-back-to-top');
+        if (bttClose) bttClose.classList.remove('visible');
+        const savedMainScroll = a.dataset.prevMainScroll !== undefined ? parseInt(a.dataset.prevMainScroll, 10) : null;
+        const restoreMainScroll = () => {
+            const mc = document.querySelector('.main-content');
+            if (mc && savedMainScroll !== null && !isNaN(savedMainScroll)) mc.scrollTop = savedMainScroll;
+        };
         const applyClose = async () => {
-            a.classList.remove('open'); 
-            
+            a.classList.remove('open');
             // Wait for the exact native CSS transition to finish!
             await UI.awaitAnim(a, 350);
-            
             a.classList.add('hidden');
             a.style.display = '';
-            a.style.zIndex = ''; 
+            a.style.zIndex = '';
+            restoreMainScroll();
+            requestAnimationFrame(restoreMainScroll);
             window.softwareBackLock = false;
             
             if (activityId === 'activity-sales-form' || activityId === 'activity-purchase-form') {
@@ -885,7 +899,7 @@ const UI = {
             
             // Capture the current scroll position of the list BEFORE the animation starts
             const scrollContainer = document.querySelector('.main-content');
-            const currentScroll = scrollContainer ? scrollContainer.scrollTop : 0;
+            const currentScroll = (savedMainScroll !== null && !isNaN(savedMainScroll)) ? savedMainScroll : (scrollContainer ? scrollContainer.scrollTop : 0);
             
             // 1. Give the tag ONLY to the screen for the "Before" snapshot
             a.style.viewTransitionName = 'app-morph';
@@ -922,15 +936,23 @@ const UI = {
                 if ((activityId === 'activity-payment-in-form' || activityId === 'activity-payment-out-form') && window.app && window.app.state) {
                     window.app.state.currentReceiptId = null;
                 }
+                if (activityId !== 'activity-sales-form' && activityId !== 'activity-purchase-form') {
+                    if (window.app && window.app.state.currentEditId && UI.state.activeActivity) {
+                        window.app.populateEditForm(UI.state.activeActivity, window.app.state.currentEditId);
+                    }
+                }
             });
             
             transition.finished.then(() => {
                 if (card.isConnected) card.style.viewTransitionName = '';
                 UI.state.lastOpenedCard = null;
+                restoreMainScroll();
+                requestAnimationFrame(restoreMainScroll);
             }).catch(() => {
                 if (card.isConnected) card.style.viewTransitionName = '';
                 a.style.viewTransitionName = '';
                 UI.state.lastOpenedCard = null;
+                restoreMainScroll();
                 window.softwareBackLock = false;
             });
         } else {
@@ -3928,6 +3950,8 @@ const UI = {
     // 6. BOTTOM SHEETS & PRODUCT CRUD
     // ==========================================
     openBottomSheet: (sheetId) => {
+        const bttSheet = document.getElementById('sollo-back-to-top');
+        if (bttSheet) bttSheet.classList.remove('visible');
         const sheet = document.getElementById(sheetId);
         const overlay = document.getElementById('sheet-overlay');
         
@@ -6685,7 +6709,7 @@ document.addEventListener('click', (e) => {
             bttTicking = false;
             const target = bttLastTarget;
             if (!target || !target.isConnected) return;
-            if (target.closest && (target.closest('#in-app-pdf-viewer') || target.closest('#in-app-excel-viewer') || target.closest('#custom-numpad') || target.closest('#app-lock-screen'))) return;
+            if (target.closest && (target.closest('#in-app-pdf-viewer') || target.closest('#in-app-excel-viewer') || target.closest('#activity-gst-report') || target.closest('#custom-numpad') || target.closest('#app-lock-screen'))) return;
             const btn = getBtn();
             const isLongList = target.scrollHeight > Math.max(target.clientHeight * 2.8, 1600);
             if (isLongList && target.scrollTop > 650) {
@@ -6713,7 +6737,9 @@ document.addEventListener('click', (e) => {
         const btn = document.getElementById('sollo-back-to-top');
         if (btn && btn.classList.contains('visible')) {
             setTimeout(() => {
-                if (!activeScroller || !activeScroller.isConnected || activeScroller.offsetParent === null || activeScroller.scrollTop <= 650) {
+                const topOverlayOpen = document.querySelector('.activity-screen.open, .bottom-sheet.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer');
+                const buriedMain = topOverlayOpen && activeScroller && !topOverlayOpen.contains(activeScroller);
+                if (!activeScroller || !activeScroller.isConnected || activeScroller.offsetParent === null || activeScroller.scrollTop <= 650 || buriedMain) {
                     btn.classList.remove('visible');
                 }
             }, 150);

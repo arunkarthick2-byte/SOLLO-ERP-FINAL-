@@ -9288,7 +9288,7 @@ if (data.id && splitConfirmed) {
                 if (openItc.total > 0) {
                     t4Body.push(
                         [{ text: 'Opening Credit Ledger Balance (ITC B/F)', fontSize: 9, color: '#0369a1' }, { text: fmt(openItc.igst), fontSize: 9, alignment: 'right', color: '#0369a1' }, { text: fmt(openItc.cgst), fontSize: 9, alignment: 'right', color: '#0369a1' }, { text: fmt(openItc.sgst), fontSize: 9, alignment: 'right', color: '#0369a1' }],
-                        [{ text: 'TOTAL AVAILABLE ITC (4C + B/F)', bold: true, fontSize: 9 }, { text: fmt(Math.max(0, p3.t4c.igst) + openItc.igst), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(Math.max(0, p3.t4c.cgst) + openItc.cgst), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(Math.max(0, p3.t4c.sgst) + openItc.sgst), bold: true, fontSize: 9, alignment: 'right' }]
+                        [{ text: 'TOTAL AVAILABLE ITC (4C + B/F)', bold: true, fontSize: 9 }, { text: fmt(Math.max(0, p3.t4c.igst + openItc.igst)), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(Math.max(0, p3.t4c.cgst + openItc.cgst)), bold: true, fontSize: 9, alignment: 'right' }, { text: fmt(Math.max(0, p3.t4c.sgst + openItc.sgst)), bold: true, fontSize: 9, alignment: 'right' }]
                     );
                 }
                 tables.push(
@@ -9475,7 +9475,8 @@ if (data.id && splitConfirmed) {
                 let rawSubtotal = Math.abs(parseFloat(s.subtotal) || 0);
                 let discountAmt = s.discountType === '%' ? (rawSubtotal * ((parseFloat(s.discount) || 0) / 100)) : (parseFloat(s.discount) || 0);
                 if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
-                const taxable = (rawSubtotal - discountAmt) * mult;
+                const isPostTax = (s.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
+                const taxable = (isPostTax ? rawSubtotal : (rawSubtotal - discountAmt)) * mult;
                 const tax = (s.invoiceType === 'Non-GST' ? 0 : Math.abs(parseFloat(s.totalGst) || 0)) * mult;
                 const grand = Math.abs(parseFloat(s.grandTotal) || 0) * mult;
                 const isNonGst = s.invoiceType === 'Non-GST';
