@@ -630,6 +630,27 @@ const UI = {
             }, 920);
         }
     },
+    showDeleted: () => {
+        const el = document.getElementById('success-animation');
+        if (!el) return;
+        if (!document.getElementById('sollo-gpay-style')) {
+            const st = document.createElement('style');
+            st.id = 'sollo-gpay-style';
+            st.textContent = '@keyframes solloGpayPop{0%{transform:scale(0.45);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}@keyframes solloGpayRing{0%{transform:scale(0.85);opacity:0.75}100%{transform:scale(1.55);opacity:0}}@keyframes solloGpayTick{100%{stroke-dashoffset:0}}@keyframes solloGpayLabel{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}';
+            document.head.appendChild(st);
+        }
+        clearTimeout(UI._successFadeTimer);
+        clearTimeout(UI._successHideTimer);
+        if (navigator.vibrate) { try { navigator.vibrate([25, 35, 25]); } catch (e) {} }
+        const isDark = document.body.classList.contains('dark-mode');
+        el.style.cssText = `position:fixed;inset:0;width:100vw;height:100vh;background:${isDark ? '#0f1115' : '#ffffff'};z-index:2000001;display:flex;justify-content:center;align-items:center;pointer-events:none;opacity:1;transition:opacity 0.22s ease;`;
+        el.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:16px;"><div style="position:relative;width:92px;height:92px;display:flex;align-items:center;justify-content:center;"><span style="position:absolute;inset:0;border-radius:50%;border:3px solid #ef4444;opacity:0;animation:solloGpayRing 0.65s cubic-bezier(0.22,1,0.36,1) 0.1s forwards;"></span><div style="width:84px;height:84px;border-radius:50%;background:linear-gradient(135deg,#ef4444,#b91c1c);box-shadow:0 12px 28px rgba(185,28,28,0.35);display:flex;align-items:center;justify-content:center;animation:solloGpayPop 0.36s cubic-bezier(0.34,1.56,0.64,1) forwards;"><span class="material-symbols-outlined" style="font-size:40px;color:#ffffff;">delete</span></div></div><div style="font-size:18px;font-weight:800;letter-spacing:-0.2px;color:${isDark ? '#f8fafc' : '#0f172a'};opacity:0;animation:solloGpayLabel 0.28s ease 0.2s forwards;">Deleted</div></div>`;
+        el.classList.remove('hidden');
+        UI._successFadeTimer = setTimeout(() => {
+            el.style.opacity = '0';
+            UI._successHideTimer = setTimeout(() => el.classList.add('hidden'), 220);
+        }, 920);
+    },
 
     hideSplash: () => {
         const splash = document.getElementById('splash-screen');
@@ -985,6 +1006,20 @@ const UI = {
         UI.state.currentMasterTitle = title;
         
         document.getElementById('master-view-title').innerText = title;
+        const actionBtn = document.getElementById('btn-master-action');
+        if (actionBtn) {
+            if (type === 'trash') {
+                actionBtn.innerText = 'Empty All';
+                actionBtn.style.color = 'var(--md-error)';
+                actionBtn.style.fontWeight = '800';
+                actionBtn.style.fontSize = '13.5px';
+                actionBtn.onclick = () => { if (window.app && window.app.emptyRecycleBin) window.app.emptyRecycleBin(); };
+                actionBtn.classList.remove('hidden');
+            } else {
+                actionBtn.onclick = null;
+                actionBtn.classList.add('hidden');
+            }
+        }
         UI.openActivity('activity-master-view');
         
         const container = document.getElementById('master-list-container');
@@ -1067,10 +1102,7 @@ const UI = {
             searchInput.placeholder = 'Search';
         }
         
-        const actionBtn = document.getElementById('btn-master-action');
-        if (actionBtn) {
-            actionBtn.classList.add('hidden'); // Removed clunky Receivables button from UI
-        }
+        // actionBtn visibility handled at top of openMasterView
 
         // UPGRADE: Show 3-Dot menu only for Products, Customers, and Suppliers
         const moreOptionsBtn = document.getElementById('master-more-options');
@@ -1926,7 +1958,8 @@ const UI = {
                     // 🚨 ENTERPRISE UX: DASHBOARD SYNCED PULSING DOT
                     let isOverdue = false;
                     let exactDays = 0;
-                    if (balance >= 100 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && !isReturn) {
+                    const isMutedCust = (UI.state.rawData.ledgers || []).some(l => l && String(l.id) === String(s.customerId) && l.muteOverdue === true);
+                    if (!isMutedCust && balance > 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && !isReturn) {
                         const baseDate = s.shippedDate ? s.shippedDate : s.date;
                         if (baseDate) {
                             const parts = baseDate.split('-'); 
@@ -2031,7 +2064,7 @@ const UI = {
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return' && (floatingPools[p.invoiceType === 'Non-GST' ? `${p.supplierId}_Non` : `${p.supplierId}_GST`] || 0) > 0.01;
                 else if (activeFilter === 'Overdue') {
                     matchFilter = false;
-                    if (balance >= 100 && p.status !== 'Open' && p.status !== 'Unpaid' && p.status !== 'Completed' && p.status !== 'Cancelled' && p.documentType !== 'return') {
+                    if (balance > 0.01 && p.status !== 'Open' && p.status !== 'Unpaid' && p.status !== 'Completed' && p.status !== 'Cancelled' && p.documentType !== 'return') {
                         const baseDate = p.shippedDate ? p.shippedDate : p.date;
                         if (baseDate) {
                             const parts = baseDate.split('-');
@@ -2570,6 +2603,19 @@ const UI = {
             }
             else if (activeTab === 'trash') {
                 const trashData = UI.state.rawData.trash || [];
+                const emptyAllBtn = document.getElementById('btn-master-action');
+                if (emptyAllBtn) emptyAllBtn.classList.toggle('hidden', trashData.length === 0);
+                const trashBadge = document.getElementById('sum-masters');
+                if (trashBadge) {
+                    if (trashData.length > 0) {
+                        trashBadge.style.display = 'block';
+                        trashBadge.innerText = `${trashData.length} Item${trashData.length === 1 ? '' : 's'}`;
+                        trashBadge.style.color = 'var(--md-error)';
+                        trashBadge.style.background = 'rgba(186, 26, 26, 0.12)';
+                    } else {
+                        trashBadge.style.display = 'none';
+                    }
+                }
                 data = trashData.filter(t => {
                     const trashText = `${t.name || ''} ${t.desc || ''} ${t.invoiceNo || ''} ${t.poNo || ''} ${t.expenseNo || ''} ${t.customerName || ''} ${t.supplierName || ''} ${t.category || ''} ${t.amount || ''}`;
                     return !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, trashText) : trashText.toLowerCase().includes(searchTerm));
@@ -7230,7 +7276,7 @@ window.quickUpdateStatus = async function(storeName, docId, newStatus) {
     // 🚨 CRITICAL FIX: Use 'await' to guarantee the math finishes instead of guessing with a timer!
     if (window.app && typeof window.app.refreshAll === 'function') await window.app.refreshAll(true); 
     
-    const updatedDoc = await window.getRecordById(storeName, docId); const finalSt = (updatedDoc && updatedDoc.status) ? updatedDoc.status : newStatus; const toastLabel = (finalSt === 'Shipped' && storeName === 'purchases') ? 'Received' : (finalSt === 'Shipped' ? 'Dispatched' : finalSt); if (window.Utils) window.Utils.showToast(`✅ Marked as ${toastLabel}`);
+    const updatedDoc = await window.getRecordById(storeName, docId); const finalSt = (updatedDoc && updatedDoc.status) ? updatedDoc.status : newStatus; const toastLabel = (finalSt === 'Shipped' && storeName === 'purchases') ? 'Received' : (finalSt === 'Shipped' ? 'Dispatched' : finalSt); if (window.UI && typeof window.UI.showSuccess === 'function') window.UI.showSuccess(); if (window.Utils) window.Utils.showToast(`✅ Marked as ${toastLabel}`);
     
     // 🚨 AUTO-HEAL: Refresh the screen instantly and reliably!
     if (window.openInvoiceOverview) window.openInvoiceOverview(storeName === 'sales' ? 'sales' : 'purchase', docId);

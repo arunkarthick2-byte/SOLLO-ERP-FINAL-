@@ -2758,6 +2758,8 @@ const app = {
             window.UI.applyFilters('timeline');
             window.UI._dashDirty = true;
             window.UI.renderDashboard(true);
+            if (typeof window.UI.updateSettingsHealth === 'function') window.UI.updateSettingsHealth();
+            if (typeof window.UI.renderBankBalances === 'function') window.UI.renderBankBalances();
         }
         if (typeof app.updateHomeSilentAlert === 'function') app.updateHomeSilentAlert();
         
@@ -2897,6 +2899,7 @@ const app = {
             // Force RAM wipe and Dashboard Refresh
             if (window.AppCache) window.AppCache.items = null;
             await app.refreshAll();
+            if (window.UI && typeof window.UI.showSuccess === 'function') window.UI.showSuccess();
             if (window.Utils) window.Utils.showToast("✅ Stock & Capital Mathematically Fixed!");
         } catch (e) {
             console.error(e);
@@ -3349,6 +3352,7 @@ const app = {
 
                 // STRICT ERP LOGIC: Attach the firmId so it doesn't bleed into other companies!
                 await saveRecord(storeName, { id: Utils.generateId(), firmId: app.state.firmId, name: newName });
+                if (window.UI && typeof window.UI.showSuccess === 'function') window.UI.showSuccess();
                 window.Utils.showToast("Added successfully! ✅");
                 
                 app.manageSimpleMaster(storeName, title); 
@@ -3366,11 +3370,12 @@ const app = {
     },
 
     deleteSimpleMaster: async (storeName, id, title) => {
-        const isConfirmed = await window.Utils.confirmModal("Are you sure you want to delete this?", "Delete", true);
+        const isConfirmed = await window.Utils.swipeConfirmModal("Are you sure you want to delete this?");
         if (!isConfirmed) return;
         
         const deleted = await deleteRecordById(storeName, id);
         if (deleted === false) return;
+        if (window.UI && typeof window.UI.showDeleted === 'function') window.UI.showDeleted();
         window.Utils.showToast("Deleted successfully! 🗑️");
         
         app.manageSimpleMaster(storeName, title);
@@ -7119,7 +7124,7 @@ if (data.id && splitConfirmed) {
     // 7. ORPHAN PROTECTION & DELETION ENGINE
     // ==========================================
     cancelDocument: async (type, id) => {
-        const isConfirmed = await window.Utils.confirmModal("Are you sure you want to cancel this document? This will reverse its inventory impact and mark it as void.", "Cancel Document", true);
+        const isConfirmed = await window.Utils.swipeConfirmModal("Cancel this document? This will reverse its inventory impact and mark it as void.");
         if (!isConfirmed) return;
 
         const storeName = type === 'sales' ? 'sales' : 'purchases';
@@ -7180,6 +7185,7 @@ if (data.id && splitConfirmed) {
             await app.autoCompleteInvoices(partyId, storeName);
         }
 
+        if (window.UI && typeof window.UI.showDeleted === 'function') window.UI.showDeleted();
         if (window.Utils) window.Utils.showToast("✅ Document Cancelled Successfully");
         
         if (window.UI) window.UI.closeActivity('activity-invoice-overview');
@@ -7412,8 +7418,12 @@ if (data.id && splitConfirmed) {
                 const docStore = (party && String(party.type).toLowerCase() === 'customer') ? 'sales' : 'purchases';
                 await app.autoCompleteInvoices(record.ledgerId, docStore);
             }
+        } else if ((type === 'sales' || type === 'purchase') && record.documentType === 'return' && typeof app.autoCompleteInvoices === 'function') {
+            const pId = type === 'sales' ? record.customerId : record.supplierId;
+            if (pId) await app.autoCompleteInvoices(pId, storeName);
         }
 
+        if (window.UI && typeof window.UI.showDeleted === 'function') window.UI.showDeleted();
         if (type === 'sales' || type === 'purchase') {
             UI.closeActivity(`activity-${type}-form`);
             // 🚨 GHOST SHIELD: Close the Overview screen if we just deleted the invoice we are looking at!
@@ -7535,6 +7545,7 @@ if (data.id && splitConfirmed) {
                     await app.autoCompleteInvoices(record.supplierId, 'purchases');
                 }
             }
+            if (window.UI && typeof window.UI.showSuccess === 'function') window.UI.showSuccess();
             if (window.Utils) window.Utils.showToast("Record Restored Successfully! ♻️");
             await app.refreshAll();
         } else {
@@ -7543,7 +7554,7 @@ if (data.id && splitConfirmed) {
     },
 
     permanentlyDeleteRecord: async (id) => {
-        const isConfirmed = await window.Utils.confirmModal("Are you sure you want to permanently delete this item? This action cannot be undone.", "Delete", true);
+        const isConfirmed = await window.Utils.swipeConfirmModal("Permanently delete this item? This action cannot be undone.");
         if (!isConfirmed) return;
 
         // STRICT ERP LOGIC: Delete directly from the IndexedDB Trash Vault
@@ -7551,11 +7562,34 @@ if (data.id && splitConfirmed) {
         
         if (record) {
             await deleteRecordById('trash', id);
-            
+            if (window.UI && typeof window.UI.showDeleted === 'function') window.UI.showDeleted();
             if (window.Utils) window.Utils.showToast("Record Permanently Deleted! 🗑️");
             app.refreshAll();
         } else {
             if (window.Utils) window.Utils.showToast("⚠️ Record not found in Recycle Bin.");
+        }
+    },
+    emptyRecycleBin: async () => {
+        const activeFirmId = app.state.firmId;
+        const allTrash = await getAllRecords('trash');
+        const firmTrash = (allTrash || []).filter(r => !r.firmId || String(r.firmId) === String(activeFirmId));
+        if (firmTrash.length === 0) {
+            if (window.Utils) window.Utils.showToast("Recycle Bin is already empty.");
+            return;
+        }
+        const isConfirmed = await window.Utils.swipeConfirmModal(`Permanently delete all ${firmTrash.length} item${firmTrash.length === 1 ? '' : 's'} in Recycle Bin? This cannot be undone.`);
+        if (!isConfirmed) return;
+        const deletes = firmTrash.map(r => ({ store: 'trash', id: r.id }));
+        if (typeof window.executeAtomicBatch === 'function') {
+            await window.executeAtomicBatch([], deletes);
+        } else {
+            for (const r of firmTrash) await deleteRecordById('trash', r.id);
+        }
+        if (window.UI && typeof window.UI.showDeleted === 'function') window.UI.showDeleted();
+        if (window.Utils) window.Utils.showToast(`Emptied ${firmTrash.length} item${firmTrash.length === 1 ? '' : 's'} from Recycle Bin`);
+        await app.refreshAll();
+        if (window.UI && window.UI.state && window.UI.state.currentMasterType === 'trash') {
+            window.UI.openMasterView('trash', 'Recycle Bin');
         }
     },
 
@@ -8738,6 +8772,7 @@ if (data.id && splitConfirmed) {
                     sgst: Math.max(0, parseFloat(sh.querySelector('#gst-open-sgst').value) || 0)
                 };
                 localStorage.setItem(`sollo_gst_open_itc_${app.state.firmId || 'firm1'}`, JSON.stringify(payload));
+                if (window.UI && typeof window.UI.showSuccess === 'function') window.UI.showSuccess();
                 if (window.UI) UI.closeBottomSheet('sheet-gst-open-itc');
                 await app.refreshGSTReport();
             };
