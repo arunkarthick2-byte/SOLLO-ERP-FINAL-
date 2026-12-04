@@ -12898,12 +12898,13 @@ html body #form-account > div:has(> button[type="submit"]):not(#_):not(#__) {
     bottom: 0 !important;
     left: 0 !important;
     right: 0 !important;
+    width: 100% !important;
     max-width: 600px !important;
     margin: 0 auto !important;
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) 16px !important;
+    padding: 0 !important;
     background: #ffffff !important;
-    border-top: 1px solid rgba(15, 23, 42, 0.10) !important;
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05) !important;
+    border-top: none !important;
+    box-shadow: none !important;
     z-index: 100 !important;
 }
 html body.dark-mode #form-payment-in > div:has(> button[type="submit"]):not(#_):not(#__),
@@ -12913,8 +12914,14 @@ html body.dark-mode #form-product > div:has(> button[type="submit"]):not(#_):not
 html body.dark-mode #form-expense > div:has(> button[type="submit"]):not(#_):not(#__),
 html body.dark-mode #form-account > div:has(> button[type="submit"]):not(#_):not(#__) {
     background: #000000 !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.45) !important;
+}
+html body.sollo-keypad-open #form-payment-in > div:has(> button[type="submit"]):not(#_):not(#__),
+html body.sollo-keypad-open #form-payment-out > div:has(> button[type="submit"]):not(#_):not(#__),
+html body.sollo-keypad-open #form-ledger > div:has(> button[type="submit"]):not(#_):not(#__),
+html body.sollo-keypad-open #form-product > div:has(> button[type="submit"]):not(#_):not(#__),
+html body.sollo-keypad-open #form-expense > div:has(> button[type="submit"]):not(#_):not(#__),
+html body.sollo-keypad-open #form-account > div:has(> button[type="submit"]):not(#_):not(#__) {
+    display: none !important;
 }
 html body #form-payment-in > div:has(> button[type="submit"]) > button[type="submit"]:not(#_):not(#__),
 html body #form-payment-out > div:has(> button[type="submit"]) > button[type="submit"]:not(#_):not(#__),
@@ -12922,11 +12929,39 @@ html body #form-ledger > div:has(> button[type="submit"]) > button[type="submit"
 html body #form-product > div:has(> button[type="submit"]) > button[type="submit"]:not(#_):not(#__),
 html body #form-expense > div:has(> button[type="submit"]) > button[type="submit"]:not(#_):not(#__),
 html body #form-account > div:has(> button[type="submit"]) > button[type="submit"]:not(#_):not(#__) {
-    height: 48px !important;
-    min-height: 48px !important;
-    border-radius: 24px !important;
+    width: 100% !important;
+    height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+    min-height: 56px !important;
+    padding: 0 16px env(safe-area-inset-bottom, 0px) 16px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1 !important;
+    border-radius: 0 !important;
     font-size: 15px !important;
     margin: 0 !important;
+    box-shadow: none !important;
+}
+html body .thumb-action-bar > button[type="submit"]:not(#_):not(#__),
+html body .form-sticky-footer > button[type="submit"]:not(#_):not(#__) {
+    height: 56px !important;
+    min-height: 56px !important;
+    padding: 0 16px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1 !important;
+    font-size: 15px !important;
+}
+html body #btn-save-sales:not(#_):not(#__),
+html body #btn-save-purchase:not(#_):not(#__) {
+    padding: 0 24px !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1 !important;
 }
 html body #activity-report-viewer > .activity-content:not(#_):not(#__):not(#___):not(#____),
 html body #activity-item-ledger > .activity-content:not(#_):not(#__):not(#___):not(#____),

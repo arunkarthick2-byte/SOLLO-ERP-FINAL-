@@ -184,12 +184,10 @@ const UI = {
         // (beforeunload exit guard is handled in app.js with open-form check)
 
         window.isFormDirty = false;
-        document.addEventListener('submit', (e) => { 
-            // 🚨 ENTERPRISE FIX: The Double-Billing Shield!
-            // Instantly locks the submit button so impatient users on slow phones cannot accidentally create duplicate invoices!
+        document.addEventListener('submit', (e) => {
+            if (e.defaultPrevented && e.target && e.target.dataset && e.target.dataset.submitting !== '1') return;
             const submitBtn = e.target.querySelector('button[type="submit"]');
             if (submitBtn) {
-                // If the button is already locked, physically block the form from submitting a second time
                 if (submitBtn.classList.contains('btn-loading')) {
                     e.preventDefault();
                     return;
@@ -197,20 +195,18 @@ const UI = {
                 if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
                     document.activeElement.blur();
                 }
-                
-                // Lock the button and add a sleek loading spinner
                 const originalText = submitBtn.innerHTML;
-                submitBtn.setAttribute('data-original-text', originalText); // 🚨 FIX: Save the text so we can restore it later!
-                submitBtn.style.width = submitBtn.offsetWidth + 'px'; // Lock width so the button doesn't shrink
+                submitBtn.setAttribute('data-original-text', originalText);
+                submitBtn.style.width = submitBtn.offsetWidth + 'px';
                 submitBtn.classList.add('btn-loading');
                 submitBtn.innerHTML = `<svg style="width: 20px; height: 20px; animation: spin 1s linear infinite; color: white;" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-opacity="0.25"></circle><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
-                
-                // Failsafe restored: Safely unlock the button if a silent error or deadlock occurs
                 setTimeout(() => {
                     if (submitBtn.classList.contains('btn-loading')) {
+                        submitBtn.disabled = false;
                         submitBtn.classList.remove('btn-loading');
-                        submitBtn.innerHTML = submitBtn.getAttribute('data-original-text');
+                        submitBtn.innerHTML = submitBtn.getAttribute('data-original-text') || originalText;
                         submitBtn.style.width = '';
+                        submitBtn.style.opacity = '1';
                     }
                 }, 10000);
             }
@@ -257,22 +253,25 @@ const UI = {
         inputElement.classList.add('numpad-focused');
         
         UI.state.activeNumpadInput = inputElement;
-        UI.state.numpadJustOpened = true; // 🚨 Track that the numpad just opened!
+        UI.state.numpadJustOpened = true;
         document.getElementById('numpad-label').innerText = labelText || "Enter Value";
         document.getElementById('custom-numpad').classList.add('active');
-        
+        document.body.classList.add('sollo-keypad-open');
         setTimeout(() => {
             inputElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 300);
     },
-
     closeNumpad: () => {
         document.getElementById('custom-numpad').classList.remove('active');
         if (UI.state.activeNumpadInput) {
-            UI.state.activeNumpadInput.classList.remove('numpad-focused'); // Remove the blue glow
+            UI.state.activeNumpadInput.classList.remove('numpad-focused');
             UI.state.activeNumpadInput.blur();
         }
         UI.state.activeNumpadInput = null;
+        const active = document.activeElement;
+        if (!active || !['INPUT', 'TEXTAREA'].includes(active.tagName)) {
+            document.body.classList.remove('sollo-keypad-open');
+        }
     },
 
     numpadPress: (key) => {
@@ -4392,7 +4391,7 @@ const UI = {
                     const ng = isNaN(rawNon) ? 0 : rawNon;
                     
                     return `
-                    <div class="m3-card tap-target" onclick="document.getElementById('adj-product-id').value='${i.id}'; document.getElementById('adj-product-display').innerText='${safeName} (GST: ${g} | Non: ${ng})'; document.getElementById('adj-product-display').style.color='var(--md-on-surface)'; UI.closeBottomSheet('sheet-smart-search');" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 8px; display: flex; align-items: center; gap: 12px; cursor: pointer;">
+                    <div class="m3-card tap-target" onclick="const _aid=document.getElementById('adj-product-id'); if(_aid){_aid.value='${i.id}'; _aid.dispatchEvent(new Event('input',{bubbles:true}));} document.getElementById('adj-product-display').innerText='${safeName} (GST: ${g} | Non: ${ng})'; document.getElementById('adj-product-display').style.color='var(--md-on-surface)'; UI.closeBottomSheet('sheet-smart-search');" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 8px; display: flex; align-items: center; gap: 12px; cursor: pointer;">
                         <div class="icon-circle" style="width: 40px; height: 40px; background: var(--md-surface-variant); color: var(--md-primary);"><span class="material-symbols-outlined" style="font-size: 20px;">inventory_2</span></div>
                         <div style="flex: 1; min-width: 0;"><strong style="font-size: 15px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${UI.highlightText(i.name, query)}</strong><small style="color: var(--md-text-muted);">GST: ${g} | Non-GST: ${ng}</small></div>
                     </div>`;
@@ -4450,7 +4449,10 @@ const UI = {
         const inputId = document.getElementById(`${typeId}-id`);
         const display = document.getElementById(`${typeId}-display`);
         
-        if(inputId) inputId.value = id;
+        if(inputId) {
+            inputId.value = id;
+            inputId.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         if(display) {
             display.innerText = name;
             display.style.color = 'var(--md-on-surface)';
@@ -6288,8 +6290,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 focusable[index + 1].focus(); // Jump to next input
                 // Auto-highlight removed for a cleaner native experience
             } else {
-                // If it's a standalone input (like Add Unit) or the final input, let the 'Enter' key work normally!
-                e.target.blur(); // Close the keyboard
+                if (e.target.closest('#form-payment-in, #form-payment-out, #form-expense, #form-product, #form-ledger')) {
+                    e.preventDefault();
+                }
+                e.target.blur();
             }
         }
     });
@@ -8481,6 +8485,40 @@ document.addEventListener('click', function(e) {
         }
         delete el.dataset.zeroRestore;
     });
+    if (!document.getElementById('sollo-edge-save-bar')) {
+        const st = document.createElement('style');
+        st.id = 'sollo-edge-save-bar';
+        st.textContent = '#activity-payment-in-form.open .activity-content,#activity-payment-out-form.open .activity-content,#activity-expense-form.open .activity-content,#activity-product-form.open .activity-content,#activity-ledger-form.open .activity-content,#activity-account-form.open .activity-content,#activity-business-profile.open .activity-content,#sheet-contra-transfer.open,#sheet-stock-adjustment.open{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px)) !important;}#activity-payment-in-form.open button[type="submit"],#activity-payment-out-form.open button[type="submit"],#activity-expense-form.open button[type="submit"],#activity-product-form.open button[type="submit"],#activity-ledger-form.open button[type="submit"],#activity-account-form.open button[type="submit"],#activity-business-profile.open button[type="submit"],#sheet-contra-transfer.open #btn-save-contra,#sheet-stock-adjustment.open button[type="submit"]{position:fixed !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;max-width:100vw !important;margin:0 !important;border-radius:0 !important;border-top-left-radius:0 !important;border-top-right-radius:0 !important;border-bottom-left-radius:0 !important;border-bottom-right-radius:0 !important;min-height:56px !important;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px)) 16px !important;box-sizing:border-box !important;display:flex !important;align-items:center !important;justify-content:center !important;transform:none !important;z-index:45 !important;box-shadow:none !important;border:none !important;border-top:1px solid rgba(0,0,0,0.08) !important;}body.sollo-keypad-open #activity-payment-in-form.open button[type="submit"],body.sollo-keypad-open #activity-payment-out-form.open button[type="submit"],body.sollo-keypad-open #activity-expense-form.open button[type="submit"],body.sollo-keypad-open #activity-product-form.open button[type="submit"],body.sollo-keypad-open #activity-ledger-form.open button[type="submit"],body.sollo-keypad-open #activity-account-form.open button[type="submit"],body.sollo-keypad-open #activity-business-profile.open button[type="submit"],body.sollo-keypad-open #sheet-contra-transfer.open #btn-save-contra,body.sollo-keypad-open #sheet-stock-adjustment.open button[type="submit"]{display:none !important;}';
+        document.head.appendChild(st);
+    }
+    const forceEdgeSaveBtns = () => {
+        document.querySelectorAll('#activity-payment-in-form button[type="submit"],#activity-payment-out-form button[type="submit"],#activity-expense-form button[type="submit"],#activity-product-form button[type="submit"],#activity-ledger-form button[type="submit"],#activity-account-form button[type="submit"],#activity-business-profile button[type="submit"],#btn-save-contra,#sheet-stock-adjustment button[type="submit"]').forEach(btn => {
+            btn.style.setProperty('border-radius', '0px', 'important');
+            btn.style.setProperty('margin', '0px', 'important');
+            btn.style.setProperty('width', '100vw', 'important');
+            btn.style.setProperty('max-width', '100vw', 'important');
+        });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', forceEdgeSaveBtns);
+    else forceEdgeSaveBtns();
+    const nonKbTypes = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'date', 'range', 'color'];
+    const isKbField = (el) => {
+        if (!el || el.disabled || el.hasAttribute('readonly')) return false;
+        if (el.tagName === 'TEXTAREA') return true;
+        return el.tagName === 'INPUT' && !nonKbTypes.includes((el.type || 'text').toLowerCase());
+    };
+    document.addEventListener('focusin', (e) => {
+        if (isKbField(e.target)) document.body.classList.add('sollo-keypad-open');
+    });
+    document.addEventListener('focusout', () => {
+        setTimeout(() => {
+            const np = document.getElementById('custom-numpad');
+            const npOpen = np && np.classList.contains('active');
+            if (!npOpen && !isKbField(document.activeElement)) {
+                document.body.classList.remove('sollo-keypad-open');
+            }
+        }, 60);
+    });
     if (window.visualViewport) {
         let prevH = window.visualViewport.height;
         window.visualViewport.addEventListener('resize', () => {
@@ -8488,6 +8526,7 @@ document.addEventListener('click', function(e) {
             const active = document.activeElement;
             if (curH - prevH > 120 && active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
                 active.blur();
+                document.body.classList.remove('sollo-keypad-open');
             }
             prevH = curH;
         });

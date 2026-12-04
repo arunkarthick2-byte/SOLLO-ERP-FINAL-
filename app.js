@@ -122,17 +122,12 @@ window.addEventListener('beforeunload', (event) => {
 // --- ENTERPRISE UI: REAL-TIME FORM VALIDATION LOCK ---
 // Watches every keystroke and prevents clicking "Save" until required fields are filled!
 let formValidationTimer = null;
-document.addEventListener('input', (e) => {
-    const form = e.target.closest('form');
+const runFormValidationVisual = (e) => {
+    const form = e.target && e.target.closest ? e.target.closest('form') : null;
     if (!form) return;
-    
     const submitBtn = form.querySelector('button[type="submit"]');
     if (!submitBtn) return;
-
-    // 🚨 ENTERPRISE UPGRADE: KEYBOARD CPU DEBOUNCER!
-    // Prevents the phone from freezing and recalculating the whole form 100 times while typing fast.
     if (formValidationTimer) clearTimeout(formValidationTimer);
-    
     formValidationTimer = setTimeout(() => {
         let isValid = true;
         for (let i = 0; i < form.elements.length; i++) {
@@ -141,20 +136,17 @@ document.addEventListener('input', (e) => {
                 break;
             }
         }
-
         if (isValid) {
             submitBtn.style.opacity = '1';
             submitBtn.style.filter = 'grayscale(0%)';
-            submitBtn.style.transform = 'scale(1)';
         } else {
-            // We keep it visually faded, but we DO NOT physically disable it. 
-            // This allows the browser to automatically scroll the user to the missing required field when clicked!
             submitBtn.style.opacity = '0.7';
             submitBtn.style.filter = 'grayscale(100%)';
-            submitBtn.style.transform = 'scale(0.98)';
         }
-    }, 150); // Wait exactly 150ms for the user to stop typing before running heavy math!
-});
+    }, 150);
+};
+document.addEventListener('input', runFormValidationVisual);
+document.addEventListener('change', runFormValidationVisual);
 
 // Force validation check the moment any form is opened
 document.addEventListener('click', (e) => {
@@ -5189,68 +5181,53 @@ const app = {
                     e.preventDefault();
                     if (form.dataset.submitting === '1') return;
                     form.dataset.submitting = '1';
-                    
-                    // NEW: Lock the submit button to prevent duplicate entries
+                    let saveSucceeded = false;
                     const submitBtn = document.getElementById(`btn-save-${type}`);
-                    // FIXED: Use innerHTML to preserve the SVG Checkmark icon!
                     const originalText = submitBtn ? submitBtn.innerHTML : `Save ${type === 'sales' ? 'Invoice' : 'Purchase'} <span class="material-symbols-outlined" style="font-size: 18px; margin-left: 6px;">done_all</span>`;
-                    
                     if (submitBtn) {
                         submitBtn.disabled = true;
-                        // Let ui.js handle the "Saving..." SVG injection so the two scripts don't fight!
                     }
-
                     try {
                         const partyKey = type === 'sales' ? 'customer' : 'supplier';
                     const partyId = document.getElementById(`${type}-${partyKey}-id`).value;
                     if (!partyId) {
-                        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
-                        await window.Utils.alertModal(`Please select a ${partyKey}.`, "Action Required");
+                        if (window.Utils) window.Utils.alertModal(`Please select a ${partyKey}.`, "Action Required");
                         return;
                     }
-
-                    // STRICT ERP LOGIC: Block Future Dates to protect PnL and Aging Reports!
                     const docDate = document.getElementById(`${type}-date`).value;
                     if (docDate) {
-                        const selectedDate = window.Utils.safeDate(docDate); // ENTERPRISE FIX: Protect Apple/iOS
+                        const selectedDate = window.Utils.safeDate(docDate);
                         const today = new Date();
-                        today.setDate(today.getDate() + 1); // Allow up to 1 day for timezone safety
+                        today.setDate(today.getDate() + 1);
                         if (selectedDate > today) {
-                            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
-                            await window.Utils.alertModal("You cannot save a document with a future date. Please correct the date to protect your financial reports.", "Invalid Date");
+                            if (window.Utils) window.Utils.alertModal("You cannot save a document with a future date. Please correct the date to protect your financial reports.", "Invalid Date");
                             return;
                         }
                     }
-
+                    const checkFreight = parseFloat((document.getElementById(`${type}-freight`) || {}).value) || 0;
+                    if (checkFreight < 0) {
+                        if (window.Utils) window.Utils.alertModal("Freight / Shipping charge cannot be negative.", "Invalid Freight");
+                        return;
+                    }
                     const items = [];
                     const rows = document.querySelectorAll(`#${type}-items-body .item-entry-card`);
                     if (rows.length === 0) {
-                        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.classList.remove('btn-loading'); submitBtn.style.width = ''; }
-                        if (window.Utils) await window.Utils.alertModal("Please add at least one item.", "Action Required");
+                        if (window.Utils) window.Utils.alertModal("Please add at least one item.", "Action Required");
                         return;
                     }
-
                     rows.forEach(tr => {
                         const qtyInput = tr.querySelector('.row-qty');
                         let qty = parseFloat(qtyInput.value) || 0;
                         const rateInput = tr.querySelector('.row-rate');
                         let rate = parseFloat(rateInput.value) || 0;
-
-                        // ENTERPRISE FIX: The Negative Quantity Exploit Shield!
-                        // Prevents users from typing negative numbers to artificially shrink their taxable revenue and illegally inflate stock!
                         if (qty < 0) {
                             if (window.Utils) window.Utils.alertModal("Quantity cannot be negative. To refund an item, please use a proper Credit/Debit Note!", "Invalid Quantity");
                             throw new Error("Invalid negative or zero quantity detected.");
                         }
-                        
-                        // ENTERPRISE FIX: The Negative Rate (Price) Shield!
                         if (rate < 0) {
                             if (window.Utils) window.Utils.alertModal("Item Rate (Price) cannot be a negative number!", "Invalid Rate");
                             throw new Error("Invalid negative rate detected.");
                         }
-                        
-                        // ENTERPRISE FIX: The Infinite Return Guard!
-                        // Prevents users from manually bypassing the UI to return more items than originally purchased.
                         if (qtyInput.hasAttribute('max')) {
                             const maxAllowable = parseFloat(qtyInput.getAttribute('max'));
                             if (qty > maxAllowable) {
@@ -5258,9 +5235,7 @@ const app = {
                                 throw new Error("Return quantity exceeds original purchase.");
                             }
                         }
-                        
-                        if (qty <= 0) return; // FIX: Prevent saving empty "0 qty" items from Returns or accidental inputs
-
+                        if (qty <= 0) return;
                         items.push({
                             itemId: tr.querySelector('.row-item-id').value,
                             name: tr.querySelector('.row-item-name').value,
@@ -5272,42 +5247,31 @@ const app = {
                             buyPrice: parseFloat(tr.querySelector('.row-item-buyprice').value) || 0
                         });
                     });
-                    
                     if (items.length === 0) {
-                        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
-                        if (window.Utils) await window.Utils.alertModal("Please add at least one item with a quantity greater than 0.", "Action Required");
+                        if (window.Utils) window.Utils.alertModal("Please add at least one item with a quantity greater than 0.", "Action Required");
                         return;
                     }
-
                     const isReturn = app.state.currentDocType === 'return';
-                    
-                    // 🚨 SAFETY NET: Zero-Price Warning!
                     const hasZeroPrice = items.some(i => i.rate === 0);
                     if (hasZeroPrice && !isReturn) {
                         const confirmZero = await window.Utils.confirmModal("One or more items have a price of ₹0.00. Are you sure you want to bill them for free?", "Confirm Free Item", false);
                         if (!confirmZero) {
-                            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
                             return;
                         }
                     }
                     const discTypeEl = document.getElementById(`${type}-discount-type`);
                     const accEl = document.getElementById(`${type}-account-id`);
-
-                    // FIX: Prevent Duplicate Numbers, but safetly IGNORE blank numbers!
-                    const proposedDocNo = type === 'sales' ? document.getElementById('sales-invoice-no').value : document.getElementById('purchase-po-no').value;
-                    // ENTERPRISE FIX: Drastically reduce Save Lag by only loading the active firm's docs into RAM!
+                    const proposedDocNo = (type === 'sales' ? document.getElementById('sales-invoice-no').value : document.getElementById('purchase-po-no').value).trim();
                     const allExistingDocs = await getAllRecords(type === 'sales' ? 'sales' : 'purchases', 'firmId', app.state.firmId);
-                    
-                    if (proposedDocNo && proposedDocNo.trim() !== '') {
-                        const isDuplicate = allExistingDocs.some(d => 
-                            d.firmId === app.state.firmId && 
+                    if (proposedDocNo !== '') {
+                        const isDuplicate = allExistingDocs.some(d =>
+                            d.firmId === app.state.firmId &&
                             (type === 'sales' ? true : d.supplierId === partyId) &&
-                            (d.invoiceNo === proposedDocNo || d.poNo === proposedDocNo) && 
+                            (String(d.invoiceNo || '').trim() === proposedDocNo || String(d.poNo || '').trim() === proposedDocNo) &&
                             d.id !== app.state.currentEditId
                         );
                         if (isDuplicate) {
-                            if (submitBtn) { submitBtn.disabled = false; submitBtn.classList.remove("btn-loading"); submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; }
-                            if (window.Utils) await window.Utils.alertModal(`Document number "${proposedDocNo}" already exists! Please use a unique number.`, "Duplicate Found");
+                            if (window.Utils) window.Utils.alertModal(`Document number "${proposedDocNo}" already exists! Please use a unique number.`, "Duplicate Found");
                             return;
                         }
                     }
@@ -5562,6 +5526,10 @@ if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId)
         document.getElementById('split-confirm-btn').onclick = () => {
             const c = parseFloat(document.getElementById('split-cash').value) || 0;
             const b = parseFloat(document.getElementById('split-bank').value) || 0;
+            if (c < 0 || b < 0) {
+                if (window.Utils) window.Utils.alertModal("Cash and Bank amounts cannot be negative.", "Invalid Amount");
+                return;
+            }
             const bAcc = document.getElementById('split-bank-account') ? document.getElementById('split-bank-account').value : 'cash';
             cleanup();
             resolve({ cash: c, bank: b, bankAcc: bAcc, credit: Math.max(0, total - (c + b)) });
@@ -5688,18 +5656,26 @@ if (data.id && splitConfirmed) {
                         }
                     } finally {
                         delete form.dataset.submitting;
-                        // STRICT ERP LOGIC 3: THE ANIMATION SHIELD
                         if (submitBtn) {
-                            setTimeout(() => {
+                            if (!saveSucceeded) {
                                 submitBtn.disabled = false;
                                 submitBtn.style.opacity = "1";
                                 submitBtn.style.pointerEvents = "auto";
-                                // 🚨 FIX: Let the 1.2s green checkmark play! Only restore text if the save failed.
-                                if (submitBtn.classList.contains('btn-loading')) {
-                                    submitBtn.innerHTML = originalText;
-                                    submitBtn.classList.remove('btn-loading');
-                                }
-                            }, 400); 
+                                submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                                submitBtn.style.width = '';
+                                submitBtn.classList.remove('btn-loading');
+                            } else {
+                                setTimeout(() => {
+                                    submitBtn.disabled = false;
+                                    submitBtn.style.opacity = "1";
+                                    submitBtn.style.pointerEvents = "auto";
+                                    if (submitBtn.classList.contains('btn-loading')) {
+                                        submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                                        submitBtn.style.width = '';
+                                        submitBtn.classList.remove('btn-loading');
+                                    }
+                                }, 400);
+                            }
                         }
                     }
                 });
@@ -5715,68 +5691,63 @@ if (data.id && splitConfirmed) {
                 e.preventDefault();
                 if (form.dataset.submitting === '1') return;
                 form.dataset.submitting = '1';
-                
+                let saveSucceeded = false;
                 const submitBtn = form.querySelector('button[type="submit"]');
                 const originalText = submitBtn ? submitBtn.innerHTML : 'Save';
                 if (submitBtn) {
                     submitBtn.disabled = true;
-                    // 🚨 FIX: Let ui.js handle the SVG spinner animation!
                 }
-
                 try {
                     const formData = new FormData(form);
-                    
                     let storeName = `${type}s`;
                     if (type === 'product') storeName = 'items';
                     else if (type === 'account') storeName = 'accounts';
-
-                    // 🚨 ENTERPRISE FIX: Use dedicated master ID to prevent overwriting nested invoices!
                     let data = { id: app.state.currentMasterId || Utils.generateId(), firmId: app.state.firmId };
-                    
                     if (app.state.currentMasterId) {
                         const existingRecord = await getRecordById(storeName, app.state.currentMasterId);
                         if (existingRecord) data = { ...existingRecord };
                     }
-                    
-                    formData.forEach((value, key) => { 
-                    // ENTERPRISE FIX: Removed 'category' so the dropdown Exact-Match doesn't break on acronyms like "EMI" or "GST"!
-                    if (typeof value === 'string' && (key === 'name' || key === 'city')) {
-                        // Converts "acme corp" into "Acme Corp" automatically
-                        data[key] = value.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
-                    } else {
-                        data[key] = value; 
-                    }
+                    formData.forEach((value, key) => {
+                        if (typeof value === 'string' && (key === 'name' || key === 'city')) {
+                            const cleaned = value.trim().replace(/\s+/g, ' ');
+                            data[key] = cleaned ? cleaned.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') : '';
+                        } else {
+                            data[key] = typeof value === 'string' ? value.trim() : value;
+                        }
                     });
-
-                    // ENTERPRISE FIX: Duplicate Document Number Protection for Expenses
+                    if ((type === 'product' || type === 'ledger' || type === 'account') && !data.name) {
+                        if (window.Utils) window.Utils.alertModal(`Please enter a valid ${type === 'ledger' ? 'party' : type} name.`, "Name Required");
+                        return;
+                    }
                     if (type === 'expense' && data.expenseNo) {
                         const allExistingExpenses = await getAllRecords('expenses', 'firmId', app.state.firmId);
-                        const isDuplicate = allExistingExpenses.some(e => 
-                            e.firmId === app.state.firmId && 
-                            e.expenseNo === data.expenseNo && 
+                        const isDuplicate = allExistingExpenses.some(e =>
+                            e.firmId === app.state.firmId &&
+                            e.expenseNo === data.expenseNo &&
                             e.id !== data.id
                         );
                         if (isDuplicate) {
-                            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
                             if (window.Utils) window.Utils.alertModal(`Error: Expense number "${data.expenseNo}" already exists! Please use a unique number.`, "Duplicate Found");
                             return;
                         }
                     }
-                
                 if (type === 'product') {
                     data.sellPrice = parseFloat(data.sellPrice) || 0;
                     data.buyPrice = parseFloat(data.buyPrice) || 0;
                     data.minStock = parseFloat(data.minStock) || 0;
                     data.gst = parseFloat(data.gst) || 0;
-                    
-                    // STRICT ERP LOGIC: Prevent "Race Condition" Stock Wipeouts!
-                    // If editing an existing product, NEVER overwrite the live stock with the stale UI number. 
+                    if (data.sellPrice < 0 || data.buyPrice < 0 || data.minStock < 0) {
+                        if (window.Utils) window.Utils.alertModal("Prices and Minimum Stock cannot be negative.", "Invalid Product Value");
+                        return;
+                    }
+                    if (data.gst < 0 || data.gst > 100) {
+                        if (window.Utils) window.Utils.alertModal("GST rate must be between 0% and 100%.", "Invalid GST Rate");
+                        return;
+                    }
                     if (app.state.currentMasterId) {
                         const liveRecord = await getRecordById('items', app.state.currentMasterId);
                         data.stockGst = liveRecord ? parseFloat(liveRecord.stockGst) || 0 : 0;
                         data.stockNonGst = liveRecord ? parseFloat(liveRecord.stockNonGst) || 0 : 0;
-                        
-                        // Preserve the original Opening Stock
                         if (liveRecord) {
                             data.openingStock = liveRecord.openingStock || 0;
                             data.openingStockGst = liveRecord.openingStockGst || 0;
@@ -5784,61 +5755,67 @@ if (data.id && splitConfirmed) {
                             if (liveRecord.image) data.image = liveRecord.image;
                         }
                     } else {
-                        // For newly created items, inherit directly from the UI 'stock' field
                         const hasGstInput = data.stockGst !== undefined && data.stockGst !== '';
                         data.stock = parseFloat(data.stock) || 0;
                         data.stockGst = hasGstInput ? (parseFloat(data.stockGst) || 0) : data.stock;
                         data.stockNonGst = parseFloat(data.stockNonGst) || 0;
-                        
-                        // Seed the historical Opening Stock ledger
                         data.openingStock = Math.round((data.stockGst + data.stockNonGst) * 100) / 100;
                         data.openingStockGst = data.stockGst;
                         data.openingStockNonGst = data.stockNonGst;
                     }
-                    
-                    // Dual Engine Safety: Total Stock is always Math(GST + Non-GST)
                     data.stock = Math.round((data.stockGst + data.stockNonGst) * 100) / 100;
-                    
-                    } 
+                    }
                 else if (type === 'ledger') {
                     data.openingBalance = parseFloat(data.openingBalance) || 0;
                     const muteEl = document.getElementById('ledger-mute-overdue');
                     data.muteOverdue = muteEl ? Boolean(muteEl.checked) : false;
+                    if (data.gst) {
+                        data.gst = String(data.gst).replace(/\s+/g, '').toUpperCase();
+                        if (data.gst.length !== 15) {
+                            if (window.Utils) window.Utils.alertModal("GSTIN must be exactly 15 characters (or leave it blank for unregistered parties).", "Invalid GSTIN");
+                            return;
+                        }
+                    }
                     if (data.phone) {
                         let p = String(data.phone).replace(/[^\d]/g, '');
                         if (p.length === 12 && p.startsWith('91')) p = p.slice(2);
                         else if (p.length === 11 && p.startsWith('0')) p = p.slice(1);
                         data.phone = p;
                     }
-                } 
+                }
                 else if (type === 'expense') {
-                    // ENTERPRISE FIX: The Negative Expense Shield!
-                    data.amount = parseFloat(data.amount) || 0;
-                    if (data.amount < 0) {
-                        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
-                        if (window.Utils) window.Utils.alertModal("Error: Expense amount cannot be negative. If you received a refund, please log it as 'Money In' in the Cashbook.", "Invalid Amount");
+                    if (!data.category) {
+                        if (window.Utils) window.Utils.alertModal("Please select an expense category.", "Category Required");
                         return;
+                    }
+                    data.amount = parseFloat(data.amount) || 0;
+                    if (data.amount <= 0) {
+                        if (window.Utils) window.Utils.alertModal("Error: Expense amount must be greater than zero. For refunds, log 'Money In' in the Cashbook.", "Invalid Amount");
+                        return;
+                    }
+                    if (data.date) {
+                        const selectedDate = window.Utils.safeDate(data.date);
+                        const today = new Date();
+                        today.setDate(today.getDate() + 1);
+                        if (selectedDate > today) {
+                            if (window.Utils) window.Utils.alertModal("Error: You cannot log a future-dated expense. Please use today or a past date.", "Invalid Date");
+                            return;
+                        }
                     }
                     const accEl = document.getElementById('expense-account-id');
                     data.accountId = accEl ? accEl.value : 'cash';
-                    
-                    // STRICT ERP LOGIC: Prevent Expenses from silently overdrafting the Cashbook!
                     const allReceipts = await getAllRecords('receipts', 'firmId', app.state.firmId);
                     let currentBal = 0;
                     const accRecord = await getRecordById('accounts', data.accountId);
                     if (accRecord) currentBal = parseFloat(accRecord.openingBalance) || 0;
-                    
                     allReceipts.forEach(r => {
                         if (r.firmId === app.state.firmId && (r.accountId || 'cash') === data.accountId && r.id !== ('exp-rec-' + data.id)) {
                             currentBal += (r.type === 'in' ? parseFloat(r.amount) : -parseFloat(r.amount));
                         }
                     });
-                    
                     if (currentBal - data.amount < 0) {
-                        // 🚨 SOLLO FIX: Replaced native confirm() with our beautiful async modal to prevent iOS/Android thread blocking!
                         const isConfirmed = await window.Utils.confirmModal(`Warning: This account only has ₹${currentBal.toFixed(2)} available. This expense will drop the balance below zero. Continue anyway?`, "Continue", true);
                         if (!isConfirmed) {
-                            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
                             return;
                         }
                     }
@@ -5930,10 +5907,8 @@ if (data.id && splitConfirmed) {
                     await saveRecord('receipts', expenseReceipt);
                 }
                 
-                // 🚨 SOLLO FIX: Trigger the gorgeous green checkmark animation!
+                saveSucceeded = true;
                 if (window.UI) window.UI.showSuccess();
-                
-                // ENTERPRISE FIX: Prevent nested Master forms from closing the Invoice behind them!
                 UI.closeActivity(`activity-${type}-form`);
                 
                 // Only trigger a full UI refresh if we are NOT inside a nested invoice! 
@@ -5965,17 +5940,24 @@ if (data.id && splitConfirmed) {
                     if (window.Utils) await window.Utils.alertModal("An error occurred while saving. Please try again.", "Save Error");
                 } finally {
                     delete form.dataset.submitting;
-                                        if (submitBtn) {
-                        setTimeout(() => {
+                    if (submitBtn) {
+                        if (!saveSucceeded) {
                             submitBtn.disabled = false;
                             submitBtn.style.opacity = "1";
-                            // 🚨 FIX: Let the 1.2s green checkmark play! Only restore text if the save failed.
-                            if (submitBtn.classList.contains('btn-loading')) {
-                                submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
-                                submitBtn.style.width = '';
-                                submitBtn.classList.remove('btn-loading');
-                            }
-                        }, 400);
+                            submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                            submitBtn.style.width = '';
+                            submitBtn.classList.remove('btn-loading');
+                        } else {
+                            setTimeout(() => {
+                                submitBtn.disabled = false;
+                                submitBtn.style.opacity = "1";
+                                if (submitBtn.classList.contains('btn-loading')) {
+                                    submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                                    submitBtn.style.width = '';
+                                    submitBtn.classList.remove('btn-loading');
+                                }
+                            }, 400);
+                        }
                     }
                 }
             });
@@ -5988,30 +5970,34 @@ if (data.id && splitConfirmed) {
                 e.preventDefault();
                 if (adjForm.dataset.submitting === '1') return;
                 adjForm.dataset.submitting = '1';
-
-                // FIXED: Button locking implemented to prevent duplicate stock adjustments
+                let saveSucceeded = false;
                 const submitBtn = adjForm.querySelector('button[type="submit"]');
                 const originalText = submitBtn ? submitBtn.innerHTML : 'Save Adjustment';
                 if (submitBtn) {
                     submitBtn.disabled = true;
-                    // Let ui.js handle the SVG spinner animation!
                 }
-
                 try {
                     const itemId = document.getElementById('adj-product-id').value;
-                    if (!itemId) throw new Error("Please select a product.");
-                    
+                    if (!itemId) {
+                        if (window.Utils) window.Utils.alertModal("Please select a product.", "Action Required");
+                        return;
+                    }
                     const pool = document.getElementById('adj-pool').value;
                     const type = document.getElementById('adj-type').value;
-                    
-                    // ENTERPRISE FIX: The Inverted Stock Exploit Shield!
-                    // Math.abs() forces the quantity to be positive. Prevents users from typing '-50' on a 'Reduce' adjustment to secretly ADD stock!
                     const qty = Math.abs(parseFloat(document.getElementById('adj-qty').value) || 0);
-                    
                     if (qty <= 0) {
-                        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText; submitBtn.style.width = ''; submitBtn.classList.remove('btn-loading'); submitBtn.style.opacity = "1"; }
-                        if (window.Utils) await window.Utils.alertModal("Adjustment quantity must be strictly greater than zero.", "Invalid Quantity");
+                        if (window.Utils) window.Utils.alertModal("Adjustment quantity must be strictly greater than zero.", "Invalid Quantity");
                         return;
+                    }
+                    const adjDateVal = document.getElementById('adj-date') ? document.getElementById('adj-date').value : '';
+                    if (adjDateVal) {
+                        const selectedDate = window.Utils.safeDate(adjDateVal);
+                        const today = new Date();
+                        today.setDate(today.getDate() + 1);
+                        if (selectedDate > today) {
+                            if (window.Utils) window.Utils.alertModal("Error: You cannot log a future-dated stock adjustment. Please use today or a past date.", "Invalid Date");
+                            return;
+                        }
                     }
                     
                     const item = await getRecordById('items', itemId);
@@ -6062,7 +6048,6 @@ if (data.id && splitConfirmed) {
                         date: document.getElementById('adj-date').value,
                         notes: document.getElementById('adj-notes').value
                     };
-                    app.state.currentAdjustmentId = null;
                     
                     let impact = type === 'add' ? qty : -qty;
                     if (pool === 'gst') {
@@ -6087,9 +6072,11 @@ if (data.id && splitConfirmed) {
                     // STRICT ERP LOGIC: Wipe the RAM Cache so the UI instantly shows the new stock!
                     if (window.AppCache) window.AppCache.items = null;
                     
+                    app.state.currentAdjustmentId = null;
+                    saveSucceeded = true;
                     if (window.UI) window.UI.showSuccess();
                     UI.closeBottomSheet('sheet-stock-adjustment');
-                    await app.refreshAll(); // 🚨 CRITICAL FIX: Wait for UI to update!
+                    await app.refreshAll();
                     if (document.getElementById('activity-item-ledger') && document.getElementById('activity-item-ledger').classList.contains('open')) {
                         if (window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm(item.id, item.name);
                     }
@@ -6097,17 +6084,24 @@ if (data.id && splitConfirmed) {
                     if (window.Utils) await window.Utils.alertModal(error.message || "An error occurred while saving.", "Save Error");
                 } finally {
                     delete adjForm.dataset.submitting;
-                                        if (submitBtn) {
-                        setTimeout(() => {
+                    if (submitBtn) {
+                        if (!saveSucceeded) {
                             submitBtn.disabled = false;
                             submitBtn.style.opacity = "1";
-                            // 🚨 FIX: Let the 1.2s green checkmark play! Only restore text if the save failed.
-                            if (submitBtn.classList.contains('btn-loading')) {
-                                submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
-                                submitBtn.style.width = '';
-                                submitBtn.classList.remove('btn-loading');
-                            }
-                        }, 400);
+                            submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                            submitBtn.style.width = '';
+                            submitBtn.classList.remove('btn-loading');
+                        } else {
+                            setTimeout(() => {
+                                submitBtn.disabled = false;
+                                submitBtn.style.opacity = "1";
+                                if (submitBtn.classList.contains('btn-loading')) {
+                                    submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                                    submitBtn.style.width = '';
+                                    submitBtn.classList.remove('btn-loading');
+                                }
+                            }, 400);
+                        }
                     }
                 }
             });
@@ -6120,10 +6114,18 @@ if (data.id && splitConfirmed) {
                 e.preventDefault();
                 if (profileForm.dataset.submitting === '1') return;
                 profileForm.dataset.submitting = '1';
+                let saveSucceeded = false;
+                const submitBtn = profileForm.querySelector('button[type="submit"]');
+                const originalText = submitBtn ? submitBtn.innerHTML : 'Save Profile';
+                if (submitBtn) submitBtn.disabled = true;
                 try {
+                const gstCheck = document.getElementById('profile-gst') ? document.getElementById('profile-gst').value.replace(/\s+/g, '').toUpperCase() : '';
+                if (gstCheck && gstCheck.length !== 15) {
+                    if (window.Utils) window.Utils.alertModal("Business GSTIN must be exactly 15 characters (or leave it blank).", "Invalid GSTIN");
+                    return;
+                }
                 const data = {
                     firmId: app.state.firmId,
-                    // WE NOW PULL THE SAVED TEXT DIRECTLY FROM THE BRAIN!
                     name: document.getElementById('profile-name') ? document.getElementById('profile-name').value.trim() : window.AppState.profileName,
                     phone: (() => {
                         let raw = document.getElementById('profile-phone') ? document.getElementById('profile-phone').value.trim() : window.AppState.profilePhone;
@@ -6183,10 +6185,33 @@ if (data.id && splitConfirmed) {
                 firmRecord.state = data.state;
                 await saveRecord('firms', firmRecord);
 
+                saveSucceeded = true;
                 if (window.UI) window.UI.showSuccess();
                 UI.closeActivity('activity-business-profile');
+                } catch (error) {
+                    console.error("Profile save failed:", error);
+                    if (window.Utils) await window.Utils.alertModal("An error occurred while saving your profile. Please try again.", "Save Error");
                 } finally {
                     delete profileForm.dataset.submitting;
+                    if (submitBtn) {
+                        if (!saveSucceeded) {
+                            submitBtn.disabled = false;
+                            submitBtn.style.opacity = "1";
+                            submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                            submitBtn.style.width = '';
+                            submitBtn.classList.remove('btn-loading');
+                        } else {
+                            setTimeout(() => {
+                                submitBtn.disabled = false;
+                                submitBtn.style.opacity = "1";
+                                if (submitBtn.classList.contains('btn-loading')) {
+                                    submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                                    submitBtn.style.width = '';
+                                    submitBtn.classList.remove('btn-loading');
+                                }
+                            }, 400);
+                        }
+                    }
                 }
             });
         }
@@ -6197,55 +6222,47 @@ if (data.id && splitConfirmed) {
     if (form) {
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (form.dataset.submitting === '1') return;
+            form.dataset.submitting = '1';
+            let saveSucceeded = false;
             const submitBtn = form.querySelector('button[type="submit"]');
-            
-            // 🚨 ENTERPRISE FIX 1: The True Double-Entry Glitch!
-            // The browser's native 'disabled' attribute takes a few milliseconds to paint on mobile.
-            // If they double-tap rapidly, this function runs twice! We must explicitly block execution!
-            if (submitBtn && submitBtn.classList.contains('btn-loading')) {
-                return;
-            }
-            
             const originalText = submitBtn ? submitBtn.innerHTML : 'Save';
             if (submitBtn) {
-                submitBtn.disabled = true; // Let ui.js handle the SVG spinner animation!
-                submitBtn.classList.add('btn-loading'); // Force the lock instantly!
+                submitBtn.disabled = true;
             }
-
                     try {
-                        // ENTERPRISE FIX: Updated IDs so the database correctly grabs the Smart Search selection!
                         const targetPartyId = type === 'in' ? document.getElementById('pay-in-customer-id').value : document.getElementById('pay-out-supplier-id').value;
                         if (!targetPartyId) {
-                            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
-                            await window.Utils.alertModal("Please select a party.", "Action Required");
+                            if (window.Utils) window.Utils.alertModal("Please select a party.", "Action Required");
                             return;
                         }
-
-                        // ENTERPRISE FIX: The Cashbook "Time-Travel" Shield!
                         const docDate = document.getElementById(`pay-${type}-date`).value;
                         if (docDate) {
                             const selectedDate = window.Utils.safeDate(docDate);
                             const today = new Date();
-                            today.setDate(today.getDate() + 1); // 1-day timezone buffer
+                            today.setDate(today.getDate() + 1);
                             if (selectedDate > today) {
-                                if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
-                                await window.Utils.alertModal("Error: You cannot log a future date in the Cashbook. Please use today or a past date.", "Invalid Date");
+                                if (window.Utils) window.Utils.alertModal("Error: You cannot log a future date in the Cashbook. Please use today or a past date.", "Invalid Date");
                                 return;
                             }
                         }
-
-                        // ENTERPRISE FIX: The Cashbook "Zero-Value" Shield!
                         const checkAmt = parseFloat(document.getElementById(`pay-${type}-amount`).value) || 0;
                         if (checkAmt <= 0) {
-                            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
-                            await window.Utils.alertModal("Error: Payment amount must be strictly greater than zero.", "Invalid Amount");
+                            if (window.Utils) window.Utils.alertModal("Error: Payment amount must be strictly greater than zero.", "Invalid Amount");
                             return;
                         }
-
+                        const splitCheckSec = document.getElementById(`pay-${type}-split-section`);
+                        if (splitCheckSec && !splitCheckSec.classList.contains('hidden')) {
+                            const splitCheckAmt = parseFloat(document.getElementById(`pay-${type}-amount-2`).value) || 0;
+                            if (splitCheckAmt < 0) {
+                                if (window.Utils) window.Utils.alertModal("Error: Split payment amount cannot be negative.", "Invalid Amount");
+                                return;
+                            }
+                        }
                     if (window.isUsingAdvancePool && typeof window.settleSelectedWithAdvancePool === 'function') {
                         const settledFromAdv = await window.settleSelectedWithAdvancePool(type);
                         if (settledFromAdv > 0.01) {
-                            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; submitBtn.style.opacity = "1"; submitBtn.classList.remove('btn-loading'); }
+                            saveSucceeded = true;
                             UI.showSuccess();
                             UI.closeActivity(`activity-payment-${type}-form`);
                             await app.refreshAll();
@@ -6518,7 +6535,8 @@ if (data.id && splitConfirmed) {
                             await app.autoCompleteInvoices(targetPartyId, storeName, data.date);
                         }
 
-                        UI.showSuccess(); // UPGRADE: Trigger GPay Animation!
+                        saveSucceeded = true;
+                        UI.showSuccess();
                         UI.closeActivity(`activity-payment-${type}-form`);
                         await app.refreshAll(); // 🚨 CRITICAL FIX: Force the UI to wait for the math to finish!
                         
@@ -6534,18 +6552,25 @@ if (data.id && splitConfirmed) {
             console.error("Payment save failed:", error);
             if (window.Utils) await window.Utils.alertModal("An error occurred. Please try again.", "Payment Error");
         } finally {
-                        // ENTERPRISE FIX: THE ANIMATION SHIELD
+                        delete form.dataset.submitting;
                         if (submitBtn) {
-                            setTimeout(() => {
+                            if (!saveSucceeded) {
                                 submitBtn.disabled = false;
                                 submitBtn.style.opacity = "1";
-                                // 🚨 FIX: Let the 1.2s green checkmark play! Only restore text if the save failed.
-                                if (submitBtn.classList.contains('btn-loading')) {
-                                    submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
-                                    submitBtn.style.width = '';
-                                    submitBtn.classList.remove('btn-loading');
-                                }
-                            }, 400);
+                                submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                                submitBtn.style.width = '';
+                                submitBtn.classList.remove('btn-loading');
+                            } else {
+                                setTimeout(() => {
+                                    submitBtn.disabled = false;
+                                    submitBtn.style.opacity = "1";
+                                    if (submitBtn.classList.contains('btn-loading')) {
+                                        submitBtn.innerHTML = submitBtn.hasAttribute('data-original-text') ? submitBtn.getAttribute('data-original-text') : originalText;
+                                        submitBtn.style.width = '';
+                                        submitBtn.classList.remove('btn-loading');
+                                    }
+                                }, 400);
+                            }
                         }
                     }
                 });
@@ -7026,44 +7051,67 @@ if (data.id && splitConfirmed) {
     },
 
     saveContraTransfer: async () => {
+        const btn = document.getElementById('btn-save-contra');
+        if (btn && btn.dataset.submitting === '1') return;
         const fromAcc = document.getElementById('contra-from-account').value;
         const toAcc = document.getElementById('contra-to-account').value;
         const amt = parseFloat(document.getElementById('contra-amount').value) || 0;
         const date = document.getElementById('contra-date').value;
-            const notes = document.getElementById('contra-notes').value || 'Bank Transfer / Contra';
-            
-            if (fromAcc === toAcc) {
-                if (window.Utils) await window.Utils.alertModal("Cannot transfer money to the same account!", "Transfer Error");
+        const notes = (document.getElementById('contra-notes').value || '').trim() || 'Bank Transfer / Contra';
+        if (fromAcc === toAcc) {
+            if (window.Utils) window.Utils.alertModal("Cannot transfer money to the same account!", "Transfer Error");
+            return;
+        }
+        if (amt <= 0) {
+            if (window.Utils) window.Utils.alertModal("Amount must be strictly greater than zero.", "Invalid Amount");
+            return;
+        }
+        if (date) {
+            const selectedDate = window.Utils.safeDate(date);
+            const today = new Date();
+            today.setDate(today.getDate() + 1);
+            if (selectedDate > today) {
+                if (window.Utils) window.Utils.alertModal("Error: You cannot log a future-dated transfer. Please use today or a past date.", "Invalid Date");
                 return;
             }
-            if (amt <= 0) {
-                if (window.Utils) await window.Utils.alertModal("Amount must be strictly greater than zero.", "Invalid Amount");
-                return;
-            }
-        
-        const btn = document.getElementById('btn-save-contra');
-        const origText = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = 'Processing...';
-        
+        }
+        if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+            document.activeElement.blur();
+        }
+        const origText = btn ? btn.innerHTML : 'Transfer';
+        let saveSucceeded = false;
+        if (btn) {
+            btn.dataset.submitting = '1';
+            btn.disabled = true;
+            btn.setAttribute('data-original-text', origText);
+            btn.classList.add('btn-loading');
+            btn.innerHTML = `<svg style="width: 20px; height: 20px; animation: spin 1s linear infinite; color: white;" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-opacity="0.25"></circle><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+        }
         try {
             const commonId = app.state.currentContraId ? String(app.state.currentContraId).replace(/^contra-(in|out)-/, '') : window.Utils.generateId();
-            app.state.currentContraId = null;
-            
+            const allReceipts = await getAllRecords('receipts', 'firmId', app.state.firmId);
+            const accRecord = await getRecordById('accounts', fromAcc);
+            let currentBal = accRecord ? (parseFloat(accRecord.openingBalance) || 0) : 0;
+            allReceipts.forEach(r => {
+                if (r.firmId === app.state.firmId && (r.accountId || 'cash') === (fromAcc || 'cash') && r.id !== ('contra-out-' + commonId) && r.id !== ('contra-in-' + commonId)) {
+                    currentBal += (r.type === 'in' ? parseFloat(r.amount) : -parseFloat(r.amount));
+                }
+            });
+            if (currentBal - amt < 0) {
+                const isConfirmed = await window.Utils.confirmModal(`Warning: Source account only has ₹${currentBal.toFixed(2)} available. This transfer will drop the balance below zero. Continue anyway?`, "Continue", true);
+                if (!isConfirmed) return;
+            }
             let fromName = 'Cash Drawer';
-            if (fromAcc !== 'cash' && window.AppCache.accounts) {
+            if (fromAcc !== 'cash' && window.AppCache && window.AppCache.accounts) {
                 const acc = window.AppCache.accounts.find(a => a.id === fromAcc);
                 if (acc) fromName = acc.name;
             }
-            
             let toName = 'Cash Drawer';
-            if (toAcc !== 'cash' && window.AppCache.accounts) {
+            if (toAcc !== 'cash' && window.AppCache && window.AppCache.accounts) {
                 const acc = window.AppCache.accounts.find(a => a.id === toAcc);
                 if (acc) toName = acc.name;
             }
-            
-            // 1. Withdrawal (Money Out)
-            await saveRecord('receipts', {
+            const outRec = {
                 id: 'contra-out-' + commonId,
                 firmId: app.state.firmId,
                 date: date,
@@ -7076,10 +7124,8 @@ if (data.id && splitConfirmed) {
                 ref: 'To: ' + toName,
                 desc: notes,
                 isAutoGenerated: true
-            });
-            
-            // 2. Deposit (Money In)
-            await saveRecord('receipts', {
+            };
+            const inRec = {
                 id: 'contra-in-' + commonId,
                 firmId: app.state.firmId,
                 date: date,
@@ -7092,10 +7138,16 @@ if (data.id && splitConfirmed) {
                 ref: 'From: ' + fromName,
                 desc: notes,
                 isAutoGenerated: true
-            });
-            
+            };
+            if (window.executeAtomicBatch) {
+                await window.executeAtomicBatch([{ store: 'receipts', data: outRec }, { store: 'receipts', data: inRec }], []);
+            } else {
+                await saveRecord('receipts', outRec);
+                await saveRecord('receipts', inRec);
+            }
+            app.state.currentContraId = null;
+            saveSucceeded = true;
             if (window.UI) window.UI.showSuccess();
-            
             await app.refreshAll();
             if (window.UI) {
                 window.UI.closeBottomSheet('sheet-contra-transfer');
@@ -7103,8 +7155,6 @@ if (data.id && splitConfirmed) {
                 if (window._activeLedgerAccountId && document.getElementById('activity-report-viewer') && !document.getElementById('activity-report-viewer').classList.contains('hidden')) {
                     await app.openAccountLedger(window._activeLedgerAccountId);
                 }
-                
-                // If they are currently looking at a bank passbook, refresh it!
                 const reportViewer = document.getElementById('activity-report-viewer');
                 if (reportViewer && reportViewer.classList.contains('open')) {
                     const activeFilters = window.UI.state.activeFilters || {};
@@ -7115,8 +7165,26 @@ if (data.id && splitConfirmed) {
             console.error(e);
             if (window.Utils) await window.Utils.alertModal("Transfer failed: " + e.message, "Transfer Error");
         } finally {
-            btn.disabled = false;
-            btn.innerHTML = origText;
+            if (btn) {
+                delete btn.dataset.submitting;
+                if (!saveSucceeded) {
+                    btn.disabled = false;
+                    btn.style.opacity = '1';
+                    btn.innerHTML = origText;
+                    btn.style.width = '';
+                    btn.classList.remove('btn-loading');
+                } else {
+                    setTimeout(() => {
+                        btn.disabled = false;
+                        btn.style.opacity = '1';
+                        if (btn.classList.contains('btn-loading')) {
+                            btn.innerHTML = origText;
+                            btn.style.width = '';
+                            btn.classList.remove('btn-loading');
+                        }
+                    }, 400);
+                }
+            }
         }
     },
 

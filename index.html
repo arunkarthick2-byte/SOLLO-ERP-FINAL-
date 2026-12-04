@@ -819,37 +819,29 @@
                 <!-- Inner Tab Switcher Script -->
                 <script>
                     function switchWorkspaceTab(tab) {
-                        // 🚀 LIQUID TAB MATH
                         const tabIndexMap = { 'create': 0, 'trans': 1, 'master': 2 };
                         const idx = tabIndexMap[tab];
                         const pill = document.getElementById('ws-active-pill');
                         if (pill && idx !== undefined) {
-                            // Slides the physical background box behind the text
                             pill.style.transform = `translateX(calc(${idx * 100}% + ${idx * 4}px))`;
                         }
-
                         ['create', 'trans', 'master'].forEach(t => {
                             const btn = document.getElementById('ws-btn-' + t);
-                            if(t === tab) {
-                                btn.style.color = 'var(--md-primary)';
-                            } else {
-                                btn.style.color = 'var(--md-text-muted)';
-                            }
+                            if (!btn) return;
+                            btn.style.color = t === tab ? 'var(--md-primary)' : 'var(--md-text-muted)';
                         });
-
                         document.getElementById('ws-view-create').classList.add('hidden');
                         document.getElementById('ws-view-trans').classList.add('hidden');
                         document.getElementById('ws-view-master').classList.add('hidden');
                         document.getElementById('ws-view-' + tab).classList.remove('hidden');
-
                         if (tab === 'trans') { UI.applyFilters('sales'); UI.applyFilters('purchases'); UI.applyFilters('cashbook'); }
                         if (tab === 'master') { if(window.UI) window.UI.renderBankBalances(); }
                     }
-
                     function switchTransView(type) {
                         ['sales', 'purchases', 'cashbook'].forEach(t => {
                             const pill = document.getElementById('ws-pill-' + t);
-                            if(t === type) {
+                            if (!pill) return;
+                            if (t === type) {
                                 pill.style.background = 'var(--md-primary)';
                                 pill.style.color = 'var(--md-on-primary)';
                                 pill.style.borderColor = 'var(--md-primary)';
@@ -859,12 +851,9 @@
                                 pill.style.borderColor = 'var(--md-outline-variant)';
                             }
                         });
-
                         document.getElementById('doc-sales-view').classList.add('hidden');
                         document.getElementById('doc-purchase-view').classList.add('hidden');
                         document.getElementById('doc-cashbook-view').classList.add('hidden');
-                        
-                        // FIX: Safely route 'purchases' to the correct HTML ID without an 's'!
                         if (type === 'purchases') {
                             document.getElementById('doc-purchase-view').classList.remove('hidden');
                         } else {
