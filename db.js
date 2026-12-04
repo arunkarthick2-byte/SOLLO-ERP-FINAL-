@@ -3,7 +3,7 @@
 // ==========================================
 const DB_NAME = 'SOLLO_ERP_DB';
 // ENTERPRISE FIX: Jumped to Version 20 to break the browser deadlock and forcefully build all missing tables!
-const DB_VERSION = 95; 
+const DB_VERSION = 96; 
 let db;
 // --- ENTERPRISE FIX: RESILIENT CROSS-TAB SYNC ENGINE ---
 window.dbChannel = null;
@@ -143,6 +143,15 @@ const initDB = () => {
                     if (!store.indexNames.contains('firmId_date')) {
                         store.createIndex('firmId_date', ['firmId', 'date'], { unique: false });
                     }
+                    if (storeName === 'sales' && !store.indexNames.contains('firmId_customerId')) {
+                        store.createIndex('firmId_customerId', ['firmId', 'customerId'], { unique: false });
+                    }
+                    if (storeName === 'purchases' && !store.indexNames.contains('firmId_supplierId')) {
+                        store.createIndex('firmId_supplierId', ['firmId', 'supplierId'], { unique: false });
+                    }
+                    if (storeName === 'receipts' && !store.indexNames.contains('firmId_ledgerId')) {
+                        store.createIndex('firmId_ledgerId', ['firmId', 'ledgerId'], { unique: false });
+                    }
                 }
             });
         };
@@ -167,7 +176,13 @@ const initDB = () => {
 // ==========================================
 // STANDARD CRUD OPERATIONS
 // ==========================================
-const getAllRecords = (storeName, indexName = null, indexValue = null) => {
+const ensureDB = async () => {
+    if (!db) await initDB();
+    return db;
+};
+
+const getAllRecords = async (storeName, indexName = null, indexValue = null) => {
+    await ensureDB();
     return new Promise((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readonly');
         const store = transaction.objectStore(storeName);
@@ -231,7 +246,54 @@ const getRecordById = (storeName, id) => {
     });
 };
 
-const saveRecord = (storeName, data) => {
+const sanitizeRecordForStore = (storeName, data) => {
+    if (!data || typeof data !== 'object' || storeName === 'trash') return data;
+    const normDate = (v) => {
+        if (!v || typeof v !== 'string') return v;
+        const s = v.trim();
+        if (!s) return '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+        const ymdSlash = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+        if (ymdSlash) return `${ymdSlash[1]}-${ymdSlash[2].padStart(2, '0')}-${ymdSlash[3].padStart(2, '0')}`;
+        const dmy = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+        if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+        return s;
+    };
+    ['date', 'orderDate', 'shippedDate', 'completedDate'].forEach(k => {
+        if (data[k] !== undefined && data[k] !== null) data[k] = normDate(data[k]);
+    });
+    ['gst', 'gstin', 'customerGst', 'supplierGst'].forEach(k => {
+        if (typeof data[k] === 'string') data[k] = data[k].trim().toUpperCase();
+    });
+    ['name', 'customerName', 'supplierName', 'invoiceNo', 'poNo', 'orderNo', 'receiptNo', 'hsn', 'uom'].forEach(k => {
+        if (typeof data[k] === 'string') data[k] = data[k].trim();
+    });
+    ['grandTotal', 'subtotal', 'totalGst', 'cgstTotal', 'sgstTotal', 'igstTotal', 'amount', 'openingBalance', 'stock', 'stockGst', 'stockNonGst', 'buyPrice', 'sellPrice', 'price', 'discount', 'freight', 'freightAmount'].forEach(k => {
+        if (data[k] !== undefined && data[k] !== null && data[k] !== '') {
+            const n = parseFloat(data[k]);
+            data[k] = Number.isFinite(n) ? n : 0;
+        }
+    });
+    if (Array.isArray(data.items)) {
+        data.items.forEach(it => {
+            if (!it || typeof it !== 'object') return;
+            if (typeof it.name === 'string') it.name = it.name.trim();
+            if (typeof it.hsn === 'string') it.hsn = it.hsn.trim().toUpperCase();
+            if (typeof it.uom === 'string') it.uom = it.uom.trim();
+            ['qty', 'rate', 'gstPercent', 'buyPrice'].forEach(k => {
+                if (it[k] !== undefined && it[k] !== null && it[k] !== '') {
+                    const n = parseFloat(it[k]);
+                    it[k] = Number.isFinite(n) ? n : 0;
+                }
+            });
+        });
+    }
+    return data;
+};
+const saveRecord = async (storeName, data) => {
+    await ensureDB();
+    sanitizeRecordForStore(storeName, data);
     return new Promise((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readwrite');
         const store = transaction.objectStore(storeName);
@@ -258,6 +320,7 @@ const saveRecord = (storeName, data) => {
 };
 
 const deleteRecordById = async (storeName, id) => {
+    await ensureDB();
     const oldRecord = await getRecordById(storeName, id);
     if (!oldRecord) return;
     
@@ -312,6 +375,19 @@ const deleteRecordById = async (storeName, id) => {
                 if (dbItem) {
                     let qty = Math.abs(parseFloat(row.qty) || 0); 
                     let impact = storeName === 'sales' ? (isReturn ? -qty : qty) : storeName === 'purchases' ? (isReturn ? qty : -qty) : storeName === 'adjustments' ? (oldRecord.type === 'add' ? -qty : qty) : qty;
+                    if (storeName === 'purchases' && !isReturn && parseFloat(row.rate) > 0 && qty > 0) {
+                        let oldDiscountRatio = 0;
+                        const oldSubtotal = (oldRecord.items || []).reduce((sum, item) => sum + (Math.abs(parseFloat(item.qty) || 0) * (parseFloat(item.rate) || 0)), 0);
+                        if (oldRecord.discount > 0 && oldSubtotal > 0) oldDiscountRatio = oldRecord.discountType === '%' ? (oldRecord.discount / 100) : (oldRecord.discount / oldSubtotal);
+                        const oldUnitPrice = Math.max(0, parseFloat(row.rate) * (1 - oldDiscountRatio));
+                        const currStock = Math.max(0, parseFloat(dbItem.stock) || 0);
+                        const currPrice = parseFloat(dbItem.buyPrice) || 0;
+                        const remStock = currStock - qty;
+                        if (remStock > 0) {
+                            const revPrice = ((currStock * currPrice) - (qty * oldUnitPrice)) / remStock;
+                            if (revPrice > 0) dbItem.buyPrice = Math.round(revPrice * 100) / 100;
+                        }
+                    }
                     let targetPoolIsNonGST = storeName === 'adjustments' ? oldRecord.pool !== 'gst' : isNonGST;
                     let impactInPaise = Math.round(impact * 100);
 
@@ -368,7 +444,8 @@ const deleteRecordById = async (storeName, id) => {
 const getAllFirms = () => getAllRecords('firms');
 
 // 🚀 ENTERPRISE UPGRADE: High-Speed Date Range Fetcher
-const getRecordsByDateRange = (storeName, firmId, startDate, endDate) => {
+const getRecordsByDateRange = async (storeName, firmId, startDate, endDate) => {
+    await ensureDB();
     return new Promise((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readonly');
         const store = transaction.objectStore(storeName);
@@ -390,6 +467,42 @@ const getRecordsByDateRange = (storeName, firmId, startDate, endDate) => {
     });
 };
 window.getRecordsByDateRange = getRecordsByDateRange;
+const getRecordsByParty = async (storeName, firmId, partyId) => {
+    await ensureDB();
+    const indexMap = { sales: 'firmId_customerId', purchases: 'firmId_supplierId', receipts: 'firmId_ledgerId' };
+    const fieldMap = { sales: 'customerId', purchases: 'supplierId', receipts: 'ledgerId' };
+    const indexName = indexMap[storeName];
+    const fieldName = fieldMap[storeName];
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readonly');
+        const store = transaction.objectStore(storeName);
+        if (!indexName || !store.indexNames.contains(indexName)) {
+            return getAllRecords(storeName, 'firmId', firmId).then(records => {
+                resolve(records.filter(r => String(r[fieldName]) === String(partyId)));
+            }).catch(reject);
+        }
+        const index = store.index(indexName);
+        const keysToQuery = [partyId];
+        const strId = String(partyId);
+        if (strId !== partyId) keysToQuery.push(strId);
+        const numId = Number(strId);
+        if (strId.trim() !== '' && !Number.isNaN(numId) && String(numId) === strId.trim() && !keysToQuery.includes(numId)) {
+            keysToQuery.push(numId);
+        }
+        const seen = new Map();
+        let pending = keysToQuery.length;
+        keysToQuery.forEach(k => {
+            const req = index.getAll([firmId, k]);
+            req.onsuccess = () => {
+                (req.result || []).forEach(rec => seen.set(String(rec.id), rec));
+                pending--;
+                if (pending === 0) resolve(Array.from(seen.values()));
+            };
+            req.onerror = () => reject(req.error);
+        });
+    });
+};
+window.getRecordsByParty = getRecordsByParty;
 
 // ==========================================
 // STRICT INVENTORY & INVOICE ENGINE
@@ -456,9 +569,9 @@ const saveInvoiceTransaction = async (storeName, data) => {
 
     // 3. CLEAN UP LINKED RECEIPTS IN RAM
     if (existingRecord) {
-        const docNo = existingRecord.invoiceNo || existingRecord.poNo || existingRecord.id;
+        const docNo = existingRecord.invoiceNo || existingRecord.poNo || existingRecord.orderNo || existingRecord.id;
         const partyId = storeName === 'sales' ? existingRecord.customerId : existingRecord.supplierId;
-        const newDocNo = data.invoiceNo || data.poNo || data.id; 
+        const newDocNo = data.invoiceNo || data.poNo || data.orderNo || data.id; 
         const newPartyId = storeName === 'sales' ? data.customerId : data.supplierId;
         const newPartyName = storeName === 'sales' ? data.customerName : data.supplierName;
         
@@ -472,6 +585,17 @@ const saveInvoiceTransaction = async (storeName, data) => {
                 if (hasMatch && String(r.ledgerId) === String(partyId) && r.isAutoGenerated) {
                     if (!String(r.id).startsWith('split-') || data.status === 'Open' || data.status === 'Cancelled') {
                         atomicDeletes.push({ store: 'receipts', id: r.id, trashData: r });
+                    } else if (String(partyId) !== String(newPartyId) || (data.date && r.date !== data.date) || (newDocNo && r.receiptNo !== 'REC-' + newDocNo)) {
+                        r.ledgerId = newPartyId;
+                        r.ledgerName = newPartyName;
+                        if (data.date) r.date = data.date;
+                        if (newDocNo) {
+                            r.receiptNo = 'REC-' + newDocNo;
+                            r.invoiceRef = String(newDocNo);
+                            r.linkedInvoice = String(newDocNo);
+                            r.desc = String(r.id).startsWith('split-cash-') ? `Cash Split for ${newDocNo}` : `Bank Split for ${newDocNo}`;
+                        }
+                        atomicPuts.push({ store: 'receipts', data: r });
                     }
                 } else if (String(r.ledgerId) === String(partyId) && !r.isAutoGenerated && (String(docNo) !== String(newDocNo) || String(partyId) !== String(newPartyId))) {
                     let updated = false;
@@ -672,7 +796,7 @@ const getKhataStatement = async (partyId, partyType) => {
     // ENTERPRISE FIX: Sequential Processing & Garbage Collection to save RAM
     
     // 1. Process Sales, then wipe from memory
-    const rawSales = (await getAllRecords('sales', 'firmId', firmId).catch(() => [])) || [];
+    const rawSales = (await getRecordsByParty('sales', firmId, partyId).catch(() => [])) || [];
     rawSales.forEach(s => {
         // ENTERPRISE FIX: Force String comparison to prevent missing ledger entries!
         // Prevent Cancelled Invoices from demanding fake money in the Ledger!
@@ -694,7 +818,7 @@ const getKhataStatement = async (partyId, partyType) => {
     rawSales.length = 0; // Force Garbage Collection
 
     // 2. Process Purchases, then wipe from memory
-    const rawPurchases = (await getAllRecords('purchases', 'firmId', firmId).catch(() => [])) || [];
+    const rawPurchases = (await getRecordsByParty('purchases', firmId, partyId).catch(() => [])) || [];
     rawPurchases.forEach(p => {
         // ENTERPRISE FIX: Force String comparison to prevent missing ledger entries!
         if (p.firmId === firmId && String(p.supplierId) === String(partyId) && p.status !== 'Open' && p.status !== 'Cancelled') {
@@ -715,7 +839,7 @@ const getKhataStatement = async (partyId, partyType) => {
     rawPurchases.length = 0; // Force Garbage Collection
 
     // 3. Process Receipts, then wipe from memory
-    const rawReceipts = (await getAllRecords('receipts', 'firmId', firmId).catch(() => [])) || [];
+    const rawReceipts = (await getRecordsByParty('receipts', firmId, partyId).catch(() => [])) || [];
     rawReceipts.forEach(r => {
         // ENTERPRISE FIX: Force String comparison to prevent missing ledger entries!
         if (r.firmId === firmId && String(r.ledgerId) === String(partyId)) {
@@ -888,7 +1012,8 @@ const triggerAutoBackup = async () => {
     }, 3000); 
 };
 
-const exportDatabase = () => {
+const exportDatabase = async () => {
+    await ensureDB();
     return new Promise((resolve, reject) => {
         const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : 'firm1';
         const stores = ['firms', 'businessProfile', 'counters', 'items', 'ledgers', 'sales', 'purchases', 'receipts', 'expenses', 'accounts', 'adjustments', 'units', 'expenseCategories', 'trash'];
@@ -945,17 +1070,26 @@ const importDatabase = async (parsedData) => {
         return Promise.reject(new Error("File Rejected: This is not a valid SOLLO ERP backup file."));
     }
 
+    await ensureDB();
     if (parsedData.appSettings && parsedData.appSettings.length > 0) {
         const settings = parsedData.appSettings[0];
-        Object.keys(settings).forEach(key => { localStorage.setItem(key, settings[key]); });
+        const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_biometric_enabled', 'sollo_gst_api_key']);
+        Object.keys(settings).forEach(key => {
+            if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
+                localStorage.setItem(key, settings[key]);
+            }
+        });
     }
 
     let backupFirmId = null;
+    const backupFirmIds = new Set();
     if (parsedData.firms && parsedData.firms.length > 0) {
         backupFirmId = parsedData.firms[0].id;
+        parsedData.firms.forEach(f => { if (f && f.id) backupFirmIds.add(f.id); });
     } else {
         backupFirmId = (window.app && window.app.state) ? window.app.state.firmId : 'firm1';
     }
+    if (backupFirmId) backupFirmIds.add(backupFirmId);
 
     const stores = Object.keys(parsedData);
 
@@ -987,15 +1121,17 @@ const importDatabase = async (parsedData) => {
             
             request.onsuccess = () => {
                 const existingRecords = request.result || [];
+                const isSharedStore = storeName === 'counters' || storeName === 'units' || storeName === 'expenseCategories';
                 existingRecords.forEach(record => {
-                    if (record.firmId === backupFirmId || record.id === backupFirmId || storeName === 'counters' || storeName === 'units' || storeName === 'expenseCategories') {
-                        store.delete(record.id || record.firmId); 
+                    const belongsToImportedFirm = backupFirmIds.has(record.firmId) || backupFirmIds.has(record.id);
+                    if (belongsToImportedFirm || (isSharedStore && !record.firmId)) {
+                        store.delete(record.id || record.firmId);
                     }
                 });
 
                 if (Array.isArray(parsedData[storeName])) {
                     parsedData[storeName].forEach(record => {
-                        if (storeName !== 'counters' && storeName !== 'units' && storeName !== 'expenseCategories') {
+                        if (!isSharedStore && storeName !== 'firms' && !record.firmId) {
                             record.firmId = backupFirmId;
                         }
                         store.put(record);
@@ -1074,14 +1210,27 @@ async function generateGSTReport(periodSpec, firmId) {
         const isPostTax = (doc.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
         return { rawSub, discAmt, isPostTax, taxable: isPostTax ? rawSub : (rawSub - discAmt) };
     };
+    const bizGstCode = String(bizProfile.gst || '').trim().slice(0, 2);
+    const bizStateNorm = String(bizProfile.state || '').trim().toLowerCase();
     const getTaxSplit = (doc) => {
         const totalGst = Math.abs(parseFloat(doc.totalGst) || 0);
         const ig = Math.abs(parseFloat(doc.igstTotal) || 0);
         const cg = Math.abs(parseFloat(doc.cgstTotal) || 0);
         const sg = Math.abs(parseFloat(doc.sgstTotal) || 0);
-        if (ig + cg + sg > 0.009) return { igst: ig, cgst: cg, sgst: sg, isIgst: ig > 0 && cg === 0 };
-        const isIgst = !!(doc.isIGST || doc.gstType === 'IGST');
-        return isIgst ? { igst: totalGst, cgst: 0, sgst: 0, isIgst: true } : { igst: 0, cgst: totalGst / 2, sgst: totalGst / 2, isIgst: false };
+        const partyObj = ledgers.find(l => String(l.id) === String(doc.customerId || doc.supplierId));
+        const pGst = String(doc.customerGst || doc.supplierGst || doc.gstin || (partyObj && partyObj.gst) || '').trim().toUpperCase();
+        const pGstCode = pGst.length >= 2 ? pGst.slice(0, 2) : '';
+        const pStateNorm = String(doc.placeOfSupply || doc.customerState || doc.supplierState || (partyObj && partyObj.state) || '').trim().toLowerCase();
+        const isInterStateByMeta = (bizGstCode && pGstCode && /^\d{2}$/.test(bizGstCode) && /^\d{2}$/.test(pGstCode))
+            ? (bizGstCode !== pGstCode)
+            : (bizStateNorm && pStateNorm ? bizStateNorm !== pStateNorm : false);
+        const isIgst = ig > 0.009 || doc.isIGST === true || doc.gstType === 'IGST' || (isInterStateByMeta && totalGst > 0.009);
+        if (isIgst) {
+            const igVal = ig > 0.009 ? ig : (totalGst > 0.009 ? totalGst : (cg + sg));
+            return { igst: igVal, cgst: 0, sgst: 0, isIgst: true };
+        }
+        if (cg + sg > 0.009) return { igst: 0, cgst: cg, sgst: sg, isIgst: false };
+        return { igst: 0, cgst: totalGst / 2, sgst: totalGst / 2, isIgst: false };
     };
     let gstr1 = { b2bTaxable: 0, b2bTax: 0, b2cTaxable: 0, b2cTax: 0, nilRatedTaxable: 0, totalTaxable: 0, totalTax: 0 };
     let gstr2 = { totalTaxable: 0, totalTax: 0, nilRatedTaxable: 0 };
@@ -1271,6 +1420,7 @@ async function generateGSTReport(periodSpec, firmId) {
 // ==========================================
 // Shrinks massive multi-year databases by deleting the heavy Item arrays from old, fully paid invoices.
 const executeColdStorageArchive = async () => {
+    await ensureDB();
     return new Promise(async (resolve, reject) => {
         try {
             const oneYearAgo = new Date();
@@ -1359,7 +1509,8 @@ window.generateGSTReport = generateGSTReport;
 // ==========================================
 // ENTERPRISE FIX: ATOMIC BATCH TRANSACTION
 // ==========================================
-window.executeAtomicBatch = (puts, deletes, preserveTimestamps = false) => {
+window.executeAtomicBatch = async (puts, deletes, preserveTimestamps = false) => {
+    await ensureDB();
     return new Promise((resolve, reject) => {
         const storeNames = [...new Set([...puts.map(p => p.store), ...deletes.map(d => d.store), 'trash'])];
         if (storeNames.length <= 1 && !puts.length && !deletes.length) return resolve();
@@ -1368,6 +1519,7 @@ window.executeAtomicBatch = (puts, deletes, preserveTimestamps = false) => {
         
         puts.forEach(p => {
             const store = transaction.objectStore(p.store);
+            sanitizeRecordForStore(p.store, p.data);
             if (!preserveTimestamps || !p.data._lastModified) p.data._lastModified = new Date().toISOString();
             store.put(p.data);
         });

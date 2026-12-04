@@ -78,21 +78,22 @@ window.createObservableArray = function(initialArray, containerId, renderCallbac
             // Intercept the array.push() method
             if (property === 'push') {
                 return function(...args) {
-                    const newItem = args[0];
                     const result = origMethod.apply(target, args); // Do the actual array math
                     
-                    // Surgically inject JUST the new HTML item at the bottom of the list
+                    // Surgically inject all pushed HTML items at the bottom of the list
                     const actualContainer = document.getElementById(containerId);
                     if (actualContainer) {
-                        const htmlString = renderCallback(newItem);
-                        actualContainer.insertAdjacentHTML('beforeend', htmlString);
+                        args.forEach(newItem => {
+                            const htmlString = renderCallback(newItem);
+                            actualContainer.insertAdjacentHTML('beforeend', htmlString);
+                        });
                     }
                     return result;
                 };
             }
             
             // 🚀 ENTERPRISE UPGRADE: High-Speed Batch Renderer
-            // Injects hundreds of items in a single frame using a Document Fragment!
+            // Injects hundreds of items in a single synchronous DocumentFragment so splice() never desyncs!
             if (property === 'pushBatch') {
                 return function(itemsArray) {
                     const actualContainer = document.getElementById(containerId);
@@ -108,10 +109,7 @@ window.createObservableArray = function(initialArray, containerId, renderCallbac
                             }
                         });
                         
-                        // Push all elements to the screen at the exact same millisecond
-                        requestAnimationFrame(() => {
-                            actualContainer.appendChild(fragment);
-                        });
+                        actualContainer.appendChild(fragment);
                     }
                     return target.length;
                 };
@@ -120,8 +118,8 @@ window.createObservableArray = function(initialArray, containerId, renderCallbac
             // Intercept the array.splice() method (for deletions)
             if (property === 'splice') {
                 return function(...args) {
-                    const startIndex = args[0];
-                    const deleteCount = args[1];
+                    const startIndex = args[0] < 0 ? Math.max(0, target.length + args[0]) : Math.min(args[0], target.length);
+                    const deleteCount = args.length < 2 ? (target.length - startIndex) : Math.max(0, Math.min(args[1], target.length - startIndex));
                     const removedItems = origMethod.apply(target, args); // Do the actual array math
                     
                     // Surgically remove JUST the deleted HTML nodes

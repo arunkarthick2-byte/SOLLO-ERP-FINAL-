@@ -98,8 +98,8 @@ const UI = {
             const target = e.target;
             if (!target) return;
 
-            // 1. Dirty Form Tracker
-            if (target.closest('form') && !target.closest('.search-bar')) window.isFormDirty = true;
+            // 1. Dirty Form Tracker (ignore synthetic events from Ghost Render Shield)
+            if (e.isTrusted && target.closest('form') && !target.closest('.search-bar')) window.isFormDirty = true;
 
             // 2. Auto-Expanding Notes & Textareas
             if (target.tagName === 'TEXTAREA') {
@@ -181,13 +181,7 @@ const UI = {
             if (window.UI) window.UI.triggerHaptic('heavy');
         }, true);
 
-        // ENTERPRISE FIX 8: Accidental Refresh / Swipe-Down Shield
-        window.addEventListener('beforeunload', (e) => {
-            if (window.isFormDirty) {
-                e.preventDefault();
-                e.returnValue = ''; // Forces the browser to show the Native Exit Warning
-            }
-        });
+        // (beforeunload exit guard is handled in app.js with open-form check)
 
         window.isFormDirty = false;
         document.addEventListener('submit', (e) => { 
@@ -255,10 +249,10 @@ const UI = {
     openNumpad: (inputElement, labelText) => {
         // Force native keyboard to hide first so they don't overlap!
         if (document.activeElement) document.activeElement.blur();
+        if (UI.state.activeNumpadInput && UI.state.activeNumpadInput !== inputElement) {
+            UI.state.activeNumpadInput.classList.remove('numpad-focused');
+        }
 
-        // DISABLED .focus() so the native keyboard doesn't instantly pop back up!
-        // inputElement.focus(); 
-        
         // Manually add the focus highlight class instead
         inputElement.classList.add('numpad-focused');
         
@@ -688,7 +682,7 @@ const UI = {
             };
             resetNavState();
 
-            if (tabId === 'tab-dashboard') UI.renderDashboard();
+            if (tabId === 'tab-dashboard') UI.renderDashboard(false);
             else if (tabId === 'tab-documents') { UI.applyFilters('sales'); UI.applyFilters('purchases'); }
             else if (tabId === 'tab-cashbook') UI.applyFilters('cashbook');
             else if (tabId === 'tab-expenses') UI.applyFilters('expenses');
@@ -747,7 +741,6 @@ const UI = {
                 if (!isNaN(z) && z > highestZ) highestZ = z;
             });
             a.style.zIndex = highestZ + 10;
-            try { if (window.history && window.history.pushState) window.history.pushState({ internalRoute: true }, ''); } catch (e) {}
 
             a.classList.remove('hidden'); 
             a.style.display = 'flex'; 
@@ -794,7 +787,6 @@ const UI = {
                     if (!isNaN(z) && z > highestZ) highestZ = z;
                 });
                 a.style.zIndex = highestZ + 10;
-                try { if (window.history && window.history.pushState) window.history.pushState({ internalRoute: true }, ''); } catch (e) {}
                 a.classList.remove('hidden');
                 a.style.display = 'flex';
                 a.classList.add('open'); // Force open instantly for the camera snapshot
@@ -1808,7 +1800,7 @@ const UI = {
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return' && (floatingPools[s.invoiceType === 'Non-GST' ? `${s.customerId}_Non` : `${s.customerId}_GST`] || 0) > 0.01;
                 else if (activeFilter === 'Overdue') {
                     matchFilter = false;
-                    if (balance >= 100 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && s.documentType !== 'return') {
+                    if (balance > 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && s.documentType !== 'return') {
                         const baseDate = s.shippedDate ? s.shippedDate : s.date;
                         if (baseDate) {
                             const parts = baseDate.split('-'); 
@@ -2522,7 +2514,7 @@ const UI = {
                             <span class="material-symbols-outlined" style="font-size: 17px;">call</span>
                         </a>` : '';
                     return `
-                    <div class="m3-card tap-target" style="position: relative; overflow: hidden;" onclick="app.openPartyLedger('${l.id}', '${l.type}', '${safeName}')">
+                    <div class="m3-card tap-target" style="position: relative; overflow: hidden;" data-sollo-action="open-party-ledger" data-id="${window.escAttr ? window.escAttr(l.id) : l.id}" data-type="${window.escAttr ? window.escAttr(l.type) : l.type}" data-name="${window.escAttr ? window.escAttr(l.name || '') : safeName}">
                         <div style="display: flex; align-items: center; gap: 12px;">
                             <div class="icon-circle" style="width: 40px; height: 40px; background: rgba(0, 97, 164, 0.08); color: ${rowColor}; border-radius: 10px; display: flex; justify-content: center; align-items: center; flex-shrink: 0; box-shadow: none;">
                                 <span class="material-symbols-outlined" style="font-size: 20px;">${rowIcon}</span>
@@ -2540,7 +2532,7 @@ const UI = {
                                 <strong style="font-size: 15px; color: ${balColor}; line-height: 1.1;">${balText}</strong>
                                 <div style="display: flex; gap: 10px; align-items: center;">
                                     ${callBtn}
-                                    <div class="tap-target" title="Statement PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.executeKhataReport) { window.executeKhataReport('${l.id}', '${safeName}', '${l.type}'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
+                                    <div class="tap-target" title="Statement PDF" onpointerdown="event.stopPropagation();" data-sollo-action="khata-pdf" data-id="${window.escAttr ? window.escAttr(l.id) : l.id}" data-type="${window.escAttr ? window.escAttr(l.type) : l.type}" data-name="${window.escAttr ? window.escAttr(l.name || '') : safeName}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
                                         <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                     </div>
                                 </div>
@@ -2871,19 +2863,7 @@ const UI = {
                 netCard.style.color = netVal >= 0 ? 'var(--md-success)' : 'var(--md-error)';
             }
 
-            // Keep backward compatibility for the old badge just in case
-            const badge = document.getElementById('sum-cashbook');
-            if (badge) {
-                let netSum = totalIn - totalOut;
-                badge.innerText = (activeFilter === 'All' && netSum < 0 ? '-' : '') + `\u20B9${Math.abs(netSum).toFixed(2)}`;
-                if (activeFilter === 'All') {
-                    badge.style.color = netSum >= 0 ? 'var(--md-success)' : 'var(--md-error)';
-                    badge.style.background = netSum >= 0 ? 'rgba(20, 108, 46, 0.12)' : 'rgba(186, 26, 26, 0.12)';
-                } else {
-                    badge.style.color = 'var(--md-on-surface-variant)';
-                    badge.style.background = 'var(--md-surface-variant)';
-                }
-            }
+            // (Legacy #sum-cashbook badge removed; totals render in netCard above)
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
             if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -3293,11 +3273,15 @@ const UI = {
     // ==========================================
     // 5. TRUE PROFIT DASHBOARD & DATE FILTERS
     // ==========================================
-    renderDashboard: () => {
+    renderDashboard: (force = true) => {
         const filterEl = document.getElementById('dashboard-date-filter');
         const customMonthEl = document.getElementById('dashboard-custom-month');
         const dateFilter = filterEl ? filterEl.value : 'all';
         const todayStr = typeof Utils !== 'undefined' && Utils.getLocalDate ? Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+        const dashSig = `${(window.app && window.app.state && window.app.state.firmId) || 'firm1'}|${dateFilter}|${customMonthEl ? customMonthEl.value : ''}|${localStorage.getItem('sollo_overdue_days') || ''}|${todayStr}`;
+        if (!force && !UI._dashDirty && UI._lastDashSig === dashSig) return;
+        UI._dashDirty = false;
+        UI._lastDashSig = dashSig;
         
         // ENTERPRISE FIX: Absolute Timezone-Safe Date Math
         const currentYear = parseInt(todayStr.split('-')[0], 10);
@@ -3666,9 +3650,11 @@ const UI = {
             }
         });
 
+        const mutedOverduePartyIds = new Set(((window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.ledgers) || []).filter(l => l && l.muteOverdue === true).map(l => String(l.id)));
         const overdueSales = sales.filter(s => {
             // 🚨 BUG FIX: Prevent Cancelled and manually Completed invoices from triggering false Overdue alarms!
             if (s.status === 'Open' || s.status === 'Unpaid' || s.status === 'Completed' || s.status === 'Cancelled' || s.documentType === 'return') return false;
+            if (mutedOverduePartyIds.has(String(s.customerId))) return false;
             
             // FIX: Check ALL references to catch cross-linked payments, and respect FIFO completion!
             const uniqueRefs = [...new Set([s.orderNo, s.invoiceNo, s.id].filter(Boolean))];
@@ -3678,9 +3664,8 @@ const UI = {
             const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (dashboardReturnMap[ref] || 0), 0);
             
             const balance = Math.max(0, (parseFloat(s.grandTotal) || 0) - totalReceived - returnTotal);
-            // ENTERPRISE FIX: The Permanent Overdue Bug! Floating-point math forces fully paid invoices to show up as "Overdue: ₹0.00"!
-            // CUSTOM FIX: Only flag the invoice as overdue if the pending balance is ₹100 or more
-            if (balance < 100) return false;
+            // Consistent overdue threshold across Dashboard, Docs filter, and Universal Reports
+            if (balance <= 0.01) return false;
             
             // 🚨 FIX: Start overdue calculation from Dispatched Date!
             const baseDate = s.shippedDate ? s.shippedDate : s.date;
@@ -3997,8 +3982,6 @@ const UI = {
 
 
         if (sheetId === 'sheet-customers') {
-            const searchBox = document.getElementById('search-customers');
-            if (searchBox) { searchBox.value = ''; }
             
             const isCashbookForm = UI.state.currentPrefix === 'pay-in' || UI.state.currentPrefix === 'pay-out';
             const listParties = isCashbookForm 
@@ -4009,8 +3992,6 @@ const UI = {
             document.querySelectorAll('#list-customers li').forEach(li => li.style.display = '');
         }
         else if (sheetId === 'sheet-suppliers') {
-            const searchBox = document.getElementById('search-suppliers');
-            if (searchBox) { searchBox.value = ''; }
             
             const isCashbookForm = UI.state.currentPrefix === 'pay-in' || UI.state.currentPrefix === 'pay-out';
             const listParties = isCashbookForm 
@@ -4107,7 +4088,7 @@ const UI = {
         }
         // --- ENTERPRISE FIX: MULTI-LAYER OVERLAY PROTECTOR ---
         // Only close the dark overlay if NO OTHER bottom sheets are currently open
-        const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket):not(#sheet-bank-ledger-select):not(#sheet-khata-select)')).filter(s => s.id !== sheetId);
+        const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu):not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket):not(#sheet-bank-ledger-select):not(#sheet-khata-select)')).filter(s => s.id !== sheetId);
         const overlay = document.getElementById('sheet-overlay');
 
         if (remainingSheets.length === 0 && overlay) {
@@ -6396,22 +6377,40 @@ document.addEventListener('click', (e) => {
         }
     }
 
-    // 3. Smart Keyboard & Custom Numpad Dismissal
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
-        if (!target.hasAttribute('readonly') && window.UI && window.UI.closeNumpad) {
-            window.UI.closeNumpad();
+});
+
+// 3. Smart Keyboard & Custom Numpad Auto-Dismiss (Runs before click so new field opens cleanly)
+document.addEventListener('pointerdown', (e) => {
+    const target = e.target;
+    if (!target || target.closest('#custom-numpad')) return;
+    if (target.closest('[onclick*="openNumpad"]')) return;
+
+    const nonKeyboardTypes = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'date', 'range', 'color'];
+    const needsNativeKeyboard = (el) => {
+        if (!el) return false;
+        if (el.tagName === 'TEXTAREA') return !el.hasAttribute('readonly') && !el.disabled;
+        if (el.tagName === 'INPUT') {
+            return !el.hasAttribute('readonly') && !el.disabled && !nonKeyboardTypes.includes((el.type || 'text').toLowerCase());
         }
+        return false;
+    };
+
+    const labelEl = target.closest('label');
+    const labelTarget = labelEl ? (labelEl.htmlFor ? document.getElementById(labelEl.htmlFor) : labelEl.querySelector('input, textarea')) : null;
+    const isTypingField = needsNativeKeyboard(target) || needsNativeKeyboard(labelTarget);
+
+    if (isTypingField) {
+        if (window.UI && window.UI.closeNumpad) window.UI.closeNumpad();
         return;
     }
 
-    const clickableTarget = target.closest('.tap-target, .m3-card, li');
-    if (clickableTarget) {
-        if (clickableTarget.innerText && clickableTarget.innerText.trim() === 'close') return;
-        if (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text') {
-            document.activeElement.blur();
-        }
+    // Tapped a field/control that does NOT need keyboard or numpad (date, dropdown, selector, button, blank space)
+    if (window.UI && window.UI.closeNumpad) window.UI.closeNumpad();
+    const active = document.activeElement;
+    if (active && active !== target && ['INPUT', 'TEXTAREA'].includes(active.tagName)) {
+        active.blur();
     }
-});
+}, { capture: true, passive: true });
 
 // 2. Attach to window so index.html inline scripts don't break
 
@@ -6614,7 +6613,10 @@ const closeTopmostView = () => {
         }
         if (topLayer.id === 'activity-khata-viewer' || topLayer.id === 'activity-account-viewer') {
             topLayer.classList.remove('open');
-            setTimeout(() => topLayer.remove(), 350);
+            setTimeout(() => {
+                topLayer.remove();
+                if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow = '';
+            }, 350);
             return true;
         }
         if (topLayer.classList.contains('bottom-sheet')) {
@@ -7058,9 +7060,11 @@ document.addEventListener('visibilitychange', () => {
 
         window.solloWasLockedBeforeHide = Boolean(lockScreen && window.getComputedStyle(lockScreen).display !== 'none');
         if (lockScreen) {
+            if (window.resetLockPinPad) window.resetLockPinPad();
             lockScreen.style.transition = 'none';
             lockScreen.style.opacity = '1';
             lockScreen.style.display = 'flex';
+            void lockScreen.offsetWidth;
         }
     }
     else if (document.visibilityState === 'visible') {
@@ -7079,7 +7083,8 @@ document.addEventListener('visibilitychange', () => {
             const hasPin = Boolean(localStorage.getItem('sollo_app_pin'));
             const lockLimit = hasPin ? (5 * 60 * 1000) : (30 * 1000);
             const timeAway = Date.now() - (window.solloAppHiddenTime || 0);
-            if (!window.solloWasLockedBeforeHide && timeAway < lockLimit) {
+            const totalIdle = Date.now() - (window.solloLastActivityAt || window.solloAppHiddenTime || 0);
+            if (!hasPin && !window.solloWasLockedBeforeHide && timeAway < lockLimit && totalIdle < lockLimit) {
                 lockScreen.style.transition = 'opacity 0.25s ease';
                 lockScreen.style.opacity = '0';
                 setTimeout(() => {
@@ -7090,6 +7095,16 @@ document.addEventListener('visibilitychange', () => {
                 }, 260);
             }
         }
+    }
+});
+window.addEventListener('pagehide', () => {
+    const lockScreen = document.getElementById('app-lock-screen');
+    if (lockScreen) {
+        if (window.resetLockPinPad) window.resetLockPinPad();
+        lockScreen.style.transition = 'none';
+        lockScreen.style.opacity = '1';
+        lockScreen.style.display = 'flex';
+        void lockScreen.offsetWidth;
     }
 });
 
@@ -7352,20 +7367,7 @@ window.openInvoiceOverview = function(type, id) {
                 }
             });
             const pDocs = (dataList || []).filter(d => String(d[partyKey]) === String(partyId) && d.documentType !== 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && (d.invoiceType === 'Non-GST') === isNonGST);
-            pDocs.sort((a, b) => window.Utils.safeDate(a.date) - window.Utils.safeDate(b.date));
-            let totalPendingDebt = 0;
-            const pendingInvoices = [];
-            pDocs.forEach(pDoc => {
-                const uRefs = [...new Set([pDoc.orderNo, pDoc.invoiceNo, pDoc.poNo, pDoc.id].filter(Boolean).map(String))];
-                const expPaid = uRefs.reduce((sum, r) => sum + (fastPaymentMap[r] || 0), 0);
-                const retAmt = uRefs.reduce((sum, r) => sum + (fastReturnMap[r] || 0), 0);
-                const pBal = Math.max(0, Math.abs(parseFloat(pDoc.grandTotal) || 0) - expPaid - retAmt);
-                if (pBal > 0.01) {
-                    totalPendingDebt += pBal;
-                    pendingInvoices.push({ doc: pDoc, balance: pBal });
-                }
-            });
-            let remAdv = 0;
+            // (Global advance auto-offset disabled; explicit allocations + returns applied above)
         }
         const balance = doc.documentType === 'return' ? 0 : Math.max(0, grandTotal - totalPaid);
 
@@ -7470,8 +7472,16 @@ window.openInvoiceOverview = function(type, id) {
         const halfGst = window.fmtINR(totalGstAmt / 2);
         let gstBreakdownHTML = '';
 
-        // 🚨 PULL THE IGST FLAG FROM THE SAVED INVOICE DATA
-        const isIGST = !!doc.isIGST;
+        // 🚨 PULL THE IGST FLAG FROM THE SAVED INVOICE DATA (WITH GSTIN / STATE FALLBACK)
+        const ovParty = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.ledgers || []).find(l => String(l.id) === String(partyId)) || {};
+        const ovBizGst = String((window.AppState && window.AppState.profileGst) || '').trim().slice(0, 2);
+        const ovBizState = String((window.AppState && window.AppState.profileState) || '').trim().toLowerCase();
+        const ovPartyGst = String(doc.customerGst || doc.supplierGst || doc.gstin || ovParty.gst || '').trim().toUpperCase().slice(0, 2);
+        const ovPartyState = String(doc.placeOfSupply || doc.customerState || doc.supplierState || ovParty.state || '').trim().toLowerCase();
+        const ovInterState = (ovBizGst && ovPartyGst && /^\d{2}$/.test(ovBizGst) && /^\d{2}$/.test(ovPartyGst))
+            ? (ovBizGst !== ovPartyGst)
+            : (ovBizState && ovPartyState ? ovBizState !== ovPartyState : false);
+        const isIGST = !!(doc.isIGST || doc.gstType === 'IGST' || Math.abs(parseFloat(doc.igstTotal) || 0) > 0.009 || (ovInterState && totalGstAmt > 0.009));
 
         if (isNonGST) {
             gstBreakdownHTML = `<div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; color: var(--md-text-muted);"><span>Taxes</span><span style="color: var(--md-on-surface); font-weight: bold;">Non-GST / Exempt</span></div>`;
@@ -7695,7 +7705,7 @@ window.openInvoiceOverview = function(type, id) {
                     </div>
                     <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--md-outline-variant); text-align: left;">
                         <small style="color: var(--md-text-muted); font-size: 10px; text-transform: uppercase; display: block; margin-bottom: 4px; font-weight: 800; letter-spacing: 0.6px;">${isSales ? 'Billed To Party' : 'Supplier Party'}</small>
-                        <div class="tap-target" style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; background: transparent; cursor: pointer; border: none; max-width: 100%;" onclick="if(window.app) window.app.openPartyLedger('${partyId}', '${isSales ? 'Customer' : 'Supplier'}', '${String(partyName).replace(/'/g, "\\'").replace(/"/g, "&quot;")}')">
+                        <div class="tap-target" style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; background: transparent; cursor: pointer; border: none; max-width: 100%;" data-sollo-action="open-party-ledger" data-id="${window.escAttr ? window.escAttr(partyId) : partyId}" data-type="${isSales ? 'Customer' : 'Supplier'}" data-name="${window.escAttr ? window.escAttr(partyName) : ''}">
                             <strong style="color: var(--md-primary); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${partyName}</strong>
                             <span class="material-symbols-outlined" style="font-size: 16px; color: var(--md-primary);">open_in_new</span>
                         </div>
@@ -8467,4 +8477,33 @@ document.addEventListener('click', function(e) {
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
     else attach();
+})();
+(function() {
+    if (window._solloDelegatedClicksBound) return;
+    window._solloDelegatedClicksBound = true;
+    window.escAttr = function(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    };
+    document.addEventListener('click', function(e) {
+        const el = e.target && e.target.closest ? e.target.closest('[data-sollo-action]') : null;
+        if (!el) return;
+        const action = el.dataset.solloAction;
+        if (action === 'khata-pdf') {
+            e.stopPropagation();
+            if (window.executeKhataReport) window.executeKhataReport(el.dataset.id || '', el.dataset.name || '', el.dataset.type || '');
+            return;
+        }
+        if (action === 'open-party-ledger') {
+            if (window.app && window.app.openPartyLedger) window.app.openPartyLedger(el.dataset.id || '', el.dataset.type || '', el.dataset.name || '');
+            return;
+        }
+        if (action === 'item-ledger') {
+            if (window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm(el.dataset.id || '', el.dataset.name || '');
+            return;
+        }
+        if (action === 'invoice-overview') {
+            if (window.openInvoiceOverview) window.openInvoiceOverview(el.dataset.type || 'sales', el.dataset.id || '', el.dataset.doctype || 'invoice');
+            return;
+        }
+    });
 })();

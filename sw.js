@@ -1,8 +1,8 @@
 // ==========================================
 // SOLLO ERP - SMART OFFLINE ENGINE (v6.5 Auto-Fresh)
 // ==========================================
-const CACHE_NAME = 'sollo-erp-v7-16';
-const ASSETS_TO_CACHE = [
+const CACHE_NAME = 'sollo-erp-v7-19';
+const LOCAL_APP_ASSETS = [
     './',
     './index.html',
     './style.css',
@@ -15,7 +15,9 @@ const ASSETS_TO_CACHE = [
     './components.js',
     './icon-192.png',
     './icon-512.png',
-    './manifest.json',
+    './manifest.json'
+];
+const EXTERNAL_ASSETS = [
     'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap',
     'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap',
     'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
@@ -26,18 +28,15 @@ const ASSETS_TO_CACHE = [
     'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js',
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js',
-    'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js'
+    'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js'
 ];
-
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => {
-            return Promise.all(ASSETS_TO_CACHE.map(url => {
-                return cache.add(new Request(url, { cache: 'reload' })).catch(err => {
-                    console.warn(`Failed to precache: ${url}`, err);
-                });
-            }));
+        caches.open(CACHE_NAME).then(async (cache) => {
+            await Promise.all(LOCAL_APP_ASSETS.map(url => cache.add(new Request(url, { cache: 'reload' }))));
+            await Promise.all(EXTERNAL_ASSETS.map(url => cache.add(new Request(url, { cache: 'reload' })).catch(err => {
+                console.warn(`Failed to precache external: ${url}`, err);
+            })));
         })
     );
 });
@@ -115,28 +114,31 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 3. All Local App Files (HTML, CSS, JS): Instant Cache-First with Background Refresh (Stale-While-Revalidate)
+    // 3. All Local App Files (HTML, CSS, JS): Strict Atomic Cache-First (Version-Locked to CACHE_NAME)
     if (event.request.mode === 'navigate' || isLocalAsset) {
         event.respondWith(
-            caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
-                const fallbackPromise = cachedResponse
-                    ? Promise.resolve(cachedResponse)
-                    : (event.request.mode === 'navigate' ? caches.match('./index.html') : Promise.resolve(null));
-                const networkFetch = fetchWithTimeout(event.request, 4000, { cache: 'no-cache' })
-                    .then(networkResponse => {
-                        if (networkResponse && networkResponse.status === 200) {
-                            const copy = networkResponse.clone();
-                            caches.open(CACHE_NAME).then(c => c.put(event.request, copy));
-                        }
-                        return networkResponse;
-                    })
-                    .catch(() => null);
-                return fallbackPromise.then(cached => {
-                    if (cached) {
-                        event.waitUntil(networkFetch);
-                        return cached;
+            caches.open(CACHE_NAME).then((cache) => {
+                return cache.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
+                    if (cachedResponse) return cachedResponse;
+                    if (event.request.mode === 'navigate') {
+                        return cache.match('./index.html').then((indexRes) => {
+                            if (indexRes) return indexRes;
+                            return fetchWithTimeout(event.request, 5000, { cache: 'no-cache' }).then((netRes) => {
+                                if (netRes && netRes.status === 200) {
+                                    const copy = netRes.clone();
+                                    return cache.put(event.request, copy).then(() => netRes);
+                                }
+                                return netRes;
+                            }).catch(() => new Response('', { status: 408, statusText: 'Offline' }));
+                        });
                     }
-                    return networkFetch.then(res => res || new Response('', { status: 408, statusText: 'Offline' }));
+                    return fetchWithTimeout(event.request, 5000, { cache: 'no-cache' }).then((netRes) => {
+                        if (netRes && netRes.status === 200) {
+                            const copy = netRes.clone();
+                            return cache.put(event.request, copy).then(() => netRes);
+                        }
+                        return netRes;
+                    }).catch(() => new Response('', { status: 408, statusText: 'Offline' }));
                 });
             })
         );

@@ -434,7 +434,7 @@ const Utils = {
         const duration = isError ? 3400 : 2000;
         const toast = document.createElement('div');
         toast.id = 'sollo-premium-toast';
-        toast.style.cssText = 'position:fixed;bottom:calc(92px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%) translateY(14px) scale(0.95);width:max-content;max-width:min(92vw,380px);box-sizing:border-box;background:#18181b;color:#f8fafc;border:1px solid rgba(255,255,255,0.14);padding:10px 16px 10px 11px;border-radius:999px;font-size:13.5px;font-weight:600;line-height:1.35;display:flex;align-items:center;gap:10px;box-shadow:0 10px 28px rgba(0,0,0,0.32),0 2px 6px rgba(0,0,0,0.14);z-index:2000000;opacity:0;transition:transform 0.24s cubic-bezier(0.22,1,0.36,1),opacity 0.2s ease;pointer-events:auto;cursor:pointer;';
+        toast.style.cssText = 'position:fixed;bottom:calc(92px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%) translateY(14px) scale(0.95);width:max-content;max-width:min(92vw,380px);box-sizing:border-box;background:#18181b;color:#f8fafc;border:1px solid rgba(255,255,255,0.14);padding:10px 16px 10px 11px;border-radius:999px;font-size:13.5px;font-weight:600;line-height:1.35;display:flex;align-items:center;gap:10px;box-shadow:0 10px 28px rgba(0,0,0,0.32),0 2px 6px rgba(0,0,0,0.14);z-index:10000000;opacity:0;transition:transform 0.24s cubic-bezier(0.22,1,0.36,1),opacity 0.2s ease;pointer-events:auto;cursor:pointer;';
         toast.innerHTML = `<span style="flex-shrink:0;width:26px;height:26px;border-radius:999px;background:${badgeBg};display:inline-flex;align-items:center;justify-content:center;"><span class="material-symbols-outlined" style="font-size:17px;color:${iconColor};">${icon}</span></span><span style="flex:1;min-width:0;word-break:break-word;letter-spacing:0.15px;">${safeMsg}</span>`;
         const dismiss = () => {
             if (toast.dataset.closing) return;
@@ -777,24 +777,7 @@ Please process this accordingly. Thank you!`;
             // 'toISOString()' converts to UTC. A backup at 2 AM IST will mathematically label the file with yesterday's date!
             const fileName = `SOLLO_Backup_${Utils.getLocalDate()}_${timestamp}.json`;
             const blob = new Blob(blobParts, { type: "application/json" });
-            const file = new File([blob], fileName, { type: "application/json" });
 
-            // ENTERPRISE FIX: Force direct download to the "Downloads" folder to prevent Share Menu crashes
-            if (typeof window.showSaveFilePicker === 'function') {
-                try {
-                    const handle = await window.showSaveFilePicker({
-                        suggestedName: fileName,
-                        types: [{ description: 'SOLLO Backup JSON', accept: { 'application/json': ['.json'] } }]
-                    });
-                    const writable = await handle.createWritable();
-                    await writable.write(blob);
-                    await writable.close();
-                    if (window.Utils) window.Utils.showToast("✅ Backup successfully saved!");
-                    return;
-                } catch (pickerErr) {
-                    if (pickerErr && pickerErr.name === 'AbortError') return;
-                }
-            }
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.style.display = "none";
@@ -802,6 +785,7 @@ Please process this accordingly. Thank you!`;
             a.download = fileName;
             document.body.appendChild(a);
             a.click();
+            if (window.Utils) window.Utils.showToast("✅ Backup downloaded!");
             
             // Clean up memory safely without throwing DOMExceptions
             setTimeout(() => {

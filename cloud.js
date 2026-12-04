@@ -104,8 +104,9 @@ const Cloud = {
             return; 
         }
         
-        const lastBackup = localStorage.getItem('sollo_last_backup');
-        const isDirty = localStorage.getItem('sollo_data_dirty') === '1';
+        const firmKey = (window.app && window.app.state && window.app.state.firmId) ? window.app.state.firmId : 'firm1';
+        const lastBackup = localStorage.getItem(`sollo_last_backup_${firmKey}`);
+        const isDirty = localStorage.getItem(`sollo_data_dirty_${firmKey}`) === '1' || localStorage.getItem('sollo_data_dirty') === '1';
         const now = Date.now();
         const elapsed = lastBackup ? (now - parseInt(lastBackup, 10)) : Infinity;
         if (lastBackup && !isDirty) return false;
@@ -203,6 +204,8 @@ const Cloud = {
 
                 if (uploadRes.ok) {
                     Cloud._autoBackup401Retried = false;
+                    localStorage.setItem(`sollo_last_backup_${activeFirmId}`, now.toString());
+                    localStorage.removeItem(`sollo_data_dirty_${activeFirmId}`);
                     localStorage.setItem('sollo_last_backup', now.toString());
                     localStorage.removeItem('sollo_data_dirty');
                     if (window.app && typeof window.app.checkPendingSyncs === 'function') window.app.checkPendingSyncs();
@@ -353,6 +356,8 @@ const Cloud = {
                 if (uploadRes.ok) {
                     Cloud._backup404Retried = false;
                     // NEW: Save the timestamp of this successful backup
+                    localStorage.setItem(`sollo_last_backup_${activeFirmId}`, Date.now().toString());
+                    localStorage.removeItem(`sollo_data_dirty_${activeFirmId}`);
                     localStorage.setItem('sollo_last_backup', Date.now().toString());
                     localStorage.removeItem('sollo_data_dirty');
                     if (window.app && typeof window.app.checkPendingSyncs === 'function') window.app.checkPendingSyncs();
@@ -393,10 +398,15 @@ const Cloud = {
         let puts = [];
         let deletes = []; // <-- Added to track items that must die!
         
-        // 🚨 ENTERPRISE FIX: Restore LocalStorage AppSettings safely!
+        // 🚨 ENTERPRISE FIX: Restore LocalStorage AppSettings safely (skip device/session keys)!
         if (cloudData.appSettings && cloudData.appSettings.length > 0) {
             const settings = cloudData.appSettings[0];
-            Object.keys(settings).forEach(key => localStorage.setItem(key, settings[key]));
+            const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_biometric_enabled', 'sollo_gst_api_key']);
+            Object.keys(settings).forEach(key => {
+                if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
+                    localStorage.setItem(key, settings[key]);
+                }
+            });
             console.log("⚙️ App Settings & Themes Restored via Smart Merge!");
         }
 
@@ -552,8 +562,11 @@ const executeBackgroundBackup = async () => {
     if (!navigator.onLine) {
         if ('serviceWorker' in navigator && 'SyncManager' in window) {
             navigator.serviceWorker.ready.then(reg => {
-                reg.sync.register('sollo-auto-backup');
+                return reg.sync.register('sollo-auto-backup');
+            }).then(() => {
                 console.log("☁️ Offline: Background Sync registered for Drive Backup.");
+            }).catch(err => {
+                console.warn("Background Sync registration skipped:", err);
             });
         }
         return;

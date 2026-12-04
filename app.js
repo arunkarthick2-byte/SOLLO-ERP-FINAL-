@@ -699,7 +699,7 @@ const app = {
         // Dynamic Account Dropdown Hydration
         const accountDropdowns = ['sales-account-id', 'purchase-account-id', 'expense-account-id', 'pay-in-account', 'pay-out-account'];
         let accountOptions = UI.state.rawData.accounts.map(acc => 
-            `<option value="${acc.id}">${acc.name} (${acc.type})</option>`
+            `<option value="${window.escHtml ? window.escHtml(acc.id) : acc.id}">${window.escHtml ? window.escHtml(acc.name) : acc.name} (${window.escHtml ? window.escHtml(acc.type) : acc.type})</option>`
         ).join('');
 
         // CRITICAL FIX: Always include the default Cash Drawer if a custom one doesn't exist
@@ -1695,10 +1695,10 @@ const app = {
             return;
         }
         listEl.innerHTML = filtered.map(c => {
-            const safeId = String(c.id).replace(/'/g, "\\'");
-            const safeName = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-            const safePhone = String(c.phone || '').replace(/'/g, "\\'");
-            const safeItem = c.focusItem ? String(c.focusItem.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '';
+            const safeId = String(c.id).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safeName = String(c.name || '').replace(/\s+/g, ' ').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safePhone = String(c.phone || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safeItem = c.focusItem ? String(c.focusItem.name || '').replace(/\s+/g, ' ').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;') : '';
             let badgeBg = c.isHighRisk ? 'rgba(186, 26, 26, 0.12)' : 'rgba(245, 127, 23, 0.14)';
             let badgeCol = c.isHighRisk ? 'var(--md-error)' : '#f57f17';
             let badgeTxt = c.isHighRisk ? 'High Risk' : 'Due Reorder';
@@ -1720,10 +1720,10 @@ const app = {
             const cTs = contactedMap[c.id] || 0;
             const cDays = cTs ? Math.floor((Date.now() - cTs) / 86400000) : -1;
             const followTag = (cDays >= 0 && cDays <= 14) ? ` • <strong style="color: #16a34a;">${cDays === 0 ? 'Followed up today' : `Followed up ${cDays}d ago`}</strong>` : '';
-            const callBtn = c.phone ? `<a href="tel:${esc(c.phone)}" onclick="event.stopPropagation(); if(window.app) window.app.markSilentContacted('${safeId}');" class="tap-target" title="Call" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 20px;">call</span></a>` : '';
+            const callBtn = c.phone ? `<a href="tel:${esc(c.phone)}" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app) window.app.markSilentContacted('${safeId}');" class="tap-target" title="Call" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 20px;">call</span></a>` : '';
             const dueTag = (c.pendingDue > 0 ? ` • <strong style="color: var(--md-error);">Due: ${fmt(c.pendingDue)}</strong>` : '') + followTag;
-            const waBtn = c.phone ? `<div role="button" onclick="event.stopPropagation(); if(window.app){ window.app.markSilentContacted('${safeId}'); window.app.sendSilentCheckInWA('${safePhone}', '${safeName}', ${c.pendingDue || 0}, '${safeItem}'); }" class="tap-target" title="WhatsApp Check-In" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div>` : '';
-            return `<div class="tap-target" onclick="if(window.app) window.app.openPartyLedger('${safeId}', 'Customer', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 10px;">
+            const waBtn = c.phone ? `<div role="button" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.markSilentContacted('${safeId}'); window.app.sendSilentCheckInWA('${safePhone}', '${safeName}', ${c.pendingDue || 0}, '${safeItem}'); }" class="tap-target" title="WhatsApp Check-In" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div>` : '';
+            return `<div class="tap-target" data-sollo-action="open-party-ledger" data-id="${window.escAttr ? window.escAttr(c.id) : safeId}" data-type="Customer" data-name="${window.escAttr ? window.escAttr(c.name || '') : safeName}" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 10px;">
                 <div style="flex: 1; min-width: 0;">
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <strong style="font-size: 14.5px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(c.name)}</strong>
@@ -1737,12 +1737,11 @@ const app = {
             </div>`;
         }).join('');
     },
-    sendSilentCheckInWA: async (phone, partyName, pendingDue = 0, focusItem = '') => {
-        const clean = String(phone || '').replace(/[^0-9]/g, '');
+    sendSilentCheckInWA: (phone, partyName, pendingDue = 0, focusItem = '') => {
+        const clean = String(phone || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
         if (!clean) return;
         const waPhone = clean.length === 10 ? ('91' + clean) : clean;
-        const biz = (window.getRecordById && app.state) ? (await window.getRecordById('businessProfile', app.state.firmId) || {}) : {};
-        const firmName = (biz.name || 'our team').trim();
+        const firmName = String((window.AppState && (window.AppState.profileName || window.AppState.businessName)) || 'our team').trim();
         const dueNum = parseFloat(pendingDue) || 0;
         const dueStr = dueNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const itemRef = focusItem ? ` for *${focusItem}*` : '';
@@ -2636,7 +2635,7 @@ const app = {
                 const uomLabel = item.uom ? ' ' + item.uom : '';
                 const costUnit = item.uom ? ' / ' + item.uom : '';
                 return `
-                <li class="tap-target" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${safeId}', '${safeName}');" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 12px;">
+                <li class="tap-target" data-sollo-action="item-ledger" data-id="${window.escAttr ? window.escAttr(item.id) : safeId}" data-name="${window.escAttr ? window.escAttr(item.name || '') : safeName}" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 12px;">
                     <div style="flex: 1; min-width: 0;">
                         <div style="font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.name)}</div>
                         <div style="font-size: 12px; color: var(--md-text-muted); font-weight: 600; margin-top: 3px;">GST: ${esc(fmtQty(item.gstStock))} • Non-GST: ${esc(fmtQty(item.nonGstStock))}</div>
@@ -2757,7 +2756,8 @@ const app = {
             window.UI.applyFilters('expenses');
             window.UI.applyFilters('cashbook');
             window.UI.applyFilters('timeline');
-            window.UI.renderDashboard();
+            window.UI._dashDirty = true;
+            window.UI.renderDashboard(true);
         }
         if (typeof app.updateHomeSilentAlert === 'function') app.updateHomeSilentAlert();
         
@@ -2768,6 +2768,8 @@ const app = {
         
         // Trigger silent background backup if active (Skip if this is just a passive cross-tab sync to prevent API flooding)
         if (!isPassiveSync) {
+            const dirtyFirmId = (app && app.state && app.state.firmId) ? app.state.firmId : 'firm1';
+            localStorage.setItem(`sollo_data_dirty_${dirtyFirmId}`, '1');
             localStorage.setItem('sollo_data_dirty', '1');
             if (typeof Cloud !== 'undefined' && typeof gapi !== 'undefined' && gapi.client && gapi.client.getToken() !== null) {
                 if (typeof Cloud.safeAutoSync === 'function') Cloud.safeAutoSync();
@@ -2781,7 +2783,8 @@ const app = {
     // ==========================================
     checkPendingSyncs: async () => {
         try {
-            const lastBackup = parseInt(localStorage.getItem('sollo_last_backup')) || 0;
+            const syncFirmId = (app && app.state && app.state.firmId) ? app.state.firmId : 'firm1';
+            const lastBackup = parseInt(localStorage.getItem(`sollo_last_backup_${syncFirmId}`) || localStorage.getItem('sollo_last_backup')) || 0;
             let pendingCount = 0;
             
             const stores = ['sales', 'purchases', 'receipts', 'expenses', 'items', 'ledgers', 'adjustments', 'trash'];
@@ -3289,7 +3292,7 @@ const app = {
             units = ((await getAllRecords('units').catch(() => [])) || []).filter(u => u.firmId === app.state.firmId);
         }
         const uomSelect = document.getElementById('product-uom-select');
-        if (uomSelect) uomSelect.innerHTML = units.map(u => `<option value="${u.name}">${u.name}</option>`).join('');
+        if (uomSelect) uomSelect.innerHTML = units.map(u => { const s = window.escHtml ? window.escHtml(u.name) : u.name; return `<option value="${s}">${s}</option>`; }).join('');
 
         // 2. Auto-seed and Load Categories
         let allCats = (await getAllRecords('expenseCategories').catch(() => [])) || [];
@@ -3301,7 +3304,7 @@ const app = {
             cats = ((await getAllRecords('expenseCategories').catch(() => [])) || []).filter(c => c.firmId === app.state.firmId);
         }
         const catSelect = document.getElementById('expense-category-select');
-        if (catSelect) catSelect.innerHTML = '<option value="">Select Category</option>' + cats.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+        if (catSelect) catSelect.innerHTML = '<option value="">Select Category</option>' + cats.map(c => { const s = window.escHtml ? window.escHtml(c.name) : c.name; return `<option value="${s}">${s}</option>`; }).join('');
     },
 
     manageSimpleMaster: async (storeName, title) => {
@@ -3589,22 +3592,7 @@ const app = {
             };
         }
         
-        // STRICT ERP LOGIC: Bind the PDF/Share button to generate the A4 Khata Statement!
-        const shareBtn = document.getElementById('btn-share-ledger');
-        if(shareBtn) {
-            shareBtn.style.display = 'flex';
-            shareBtn.onclick = function() {
-                const btn = this;
-                const og = btn.innerHTML;
-                btn.innerHTML = '<span class="material-symbols-outlined rotating" style="font-size: 24px; color: #ffffff;">sync</span>';
-                if (window.Utils) window.Utils.showToast("Preparing Ledger PDF... ⏳");
-                
-                setTimeout(() => {
-                    if (window.executeKhataReport) window.executeKhataReport(partyId, partyName, partyType);
-                    btn.innerHTML = og;
-                }, 50);
-            };
-        }
+        // (Statement PDF button is bound directly in #activity-report-viewer header)
         
         UI.openActivity('activity-report-viewer');
 
@@ -3884,22 +3872,7 @@ const app = {
             }
         }
         
-        // STRICT ERP LOGIC: Wire the PDF Share button to generate the Bank/Cash Statement!
-        const shareBtn = document.getElementById('btn-share-ledger');
-        if (shareBtn) {
-            shareBtn.style.display = 'flex';
-            shareBtn.onclick = function() {
-                const btn = this;
-                const og = btn.innerHTML;
-                btn.innerHTML = '<span class="material-symbols-outlined rotating" style="font-size: 24px; color: #ffffff;">sync</span>';
-                if (window.Utils) window.Utils.showToast("Preparing Statement PDF... ⏳");
-                
-                setTimeout(() => {
-                    if (window.executeAccountReport) window.executeAccountReport(accountId);
-                    btn.innerHTML = og;
-                }, 50);
-            };
-        }
+        // (Statement PDF button is bound directly in #activity-report-viewer header)
         
         UI.openActivity('activity-report-viewer');
 
@@ -4518,6 +4491,8 @@ const app = {
             if (type === 'ledger') {
                 const khataCard = document.getElementById('ledger-khata-card');
                 if (khataCard) khataCard.style.setProperty('display', id ? 'block' : 'none', 'important');
+                const muteEl = document.getElementById('ledger-mute-overdue');
+                if (muteEl && !id) muteEl.checked = false;
             } else if (type === 'product') {
                 const stockCard = document.getElementById('product-ledger-card');
                 if (stockCard) stockCard.style.setProperty('display', id ? 'block' : 'none', 'important');
@@ -5009,54 +4984,7 @@ const app = {
                         }
                     });
 
-                    // Rebuild the exact FIFO queue up to the present moment
-                    let partyDocs = allDocs.filter(doc => doc.firmId === app.state.firmId && doc[type === 'sales' ? 'customerId' : 'supplierId'] === partyId && doc.documentType !== 'return' && doc.status !== 'Open' && doc.status !== 'Cancelled' && doc.invoiceType === record.invoiceType);
-                    partyDocs.sort((a, b) => window.Utils.safeDate(a.date) - window.Utils.safeDate(b.date));
-
-                    let totalPendingDebt = 0;
-                    const pendingInvoices = [];
-
-                    for (const doc of partyDocs) {
-                        const uniqueRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.poNo, doc.id].filter(Boolean).map(String))];
-                        const explicitPaid = uniqueRefs.reduce((sum, ref) => sum + (fastPaymentMap[ref] || 0), 0);
-                        const returned = uniqueRefs.reduce((sum, ref) => sum + (fastReturnMap[ref] || 0), 0);
-                        
-                        const docTotal = parseFloat(doc.grandTotal) || 0;
-                        const balance = Math.max(0, docTotal - explicitPaid - returned);
-                        
-                        if (balance > 0.01) {
-                            totalPendingDebt += balance;
-                            pendingInvoices.push({ doc, balance });
-                        }
-                    }
-
-                    let remainingAdvanceMoney = 0;
-
-                    for (const item of pendingInvoices) {
-                        let finalBal = item.balance;
-                        
-                        if (remainingAdvanceMoney > 0 && finalBal > 0.01) {
-                            const advanceApplied = Math.min(remainingAdvanceMoney, finalBal);
-                            finalBal -= advanceApplied;
-                            remainingAdvanceMoney -= advanceApplied;
-                            
-                            // Capture the exact money applied to THIS specific invoice!
-                            if (item.doc.id === record.id) {
-                                advanceAppliedToThisInvoice = advanceApplied;
-                            }
-                        }
-                    }
-                }
-
-                if (advanceAppliedToThisInvoice > 0) {
-                    linkedReceipts.push({
-                        receiptNo: 'ADV-POOL',
-                        isAdvance: true,
-                        date: record.completedDate || record.date,
-                        mode: 'Adjusted from Advance Balance',
-                        amount: advanceAppliedToThisInvoice,
-                        type: type === 'sales' ? 'in' : 'out'
-                    });
+                    // (Global advance auto-offset disabled; explicit allocations applied above)
                 }
 
                 if (linkedReceipts.length > 0) {
@@ -5155,11 +5083,7 @@ const app = {
                 });
             }
             
-            // Recover images so they aren't erased on save
-            if (type === 'product' && record.image) {
-                const img = document.getElementById('product-image-preview');
-                if (img) { img.src = record.image; img.classList.remove('hidden'); }
-            }
+            // (Product image preview element not used in current product form)
             
             // NEW: Calculate and display the Total Stock Valuation!
             if (type === 'product') {
@@ -5540,7 +5464,8 @@ if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId)
         
         // 🚨 CRITICAL FIX: Fetch actual Bank Accounts to inject into the modal!
         const allAccs = await window.getAllRecords('accounts', 'firmId', app.state.firmId);
-        let bankOptions = allAccs.filter(a => a.id !== 'cash').map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        const escOpt = (s) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(s) : String(s || '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
+        let bankOptions = allAccs.filter(a => a.id !== 'cash').map(a => `<option value="${escOpt(a.id)}">${escOpt(a.name)}</option>`).join('');
         if (!bankOptions) bankOptions = `<option value="cash">Default Bank / Cash</option>`;
 
         // Dynamically construct the Centered Floating Split-Tender Modal
@@ -5634,7 +5559,7 @@ if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId)
             const b = parseFloat(document.getElementById('split-bank').value) || 0;
             const bAcc = document.getElementById('split-bank-account') ? document.getElementById('split-bank-account').value : 'cash';
             cleanup();
-            resolve({ cash: c, bank: b, bankAcc: bAcc, credit: (total - (c + b)) });
+            resolve({ cash: c, bank: b, bankAcc: bAcc, credit: Math.max(0, total - (c + b)) });
         };
     });
 
@@ -5869,14 +5794,17 @@ if (data.id && splitConfirmed) {
                     // Dual Engine Safety: Total Stock is always Math(GST + Non-GST)
                     data.stock = Math.round((data.stockGst + data.stockNonGst) * 100) / 100;
                     
-                    const img = document.getElementById('product-image-preview');
-                    if (img) {
-                        if (!img.classList.contains('hidden')) data.image = await window.Utils.compressImage(img.src);
-                        else data.image = '';
-                    }
-                } 
+                    } 
                 else if (type === 'ledger') {
                     data.openingBalance = parseFloat(data.openingBalance) || 0;
+                    const muteEl = document.getElementById('ledger-mute-overdue');
+                    data.muteOverdue = muteEl ? Boolean(muteEl.checked) : false;
+                    if (data.phone) {
+                        let p = String(data.phone).replace(/[^\d]/g, '');
+                        if (p.length === 12 && p.startsWith('91')) p = p.slice(2);
+                        else if (p.length === 11 && p.startsWith('0')) p = p.slice(1);
+                        data.phone = p;
+                    }
                 } 
                 else if (type === 'expense') {
                     // ENTERPRISE FIX: The Negative Expense Shield!
@@ -6192,7 +6120,13 @@ if (data.id && splitConfirmed) {
                     firmId: app.state.firmId,
                     // WE NOW PULL THE SAVED TEXT DIRECTLY FROM THE BRAIN!
                     name: document.getElementById('profile-name') ? document.getElementById('profile-name').value.trim() : window.AppState.profileName,
-                    phone: document.getElementById('profile-phone') ? document.getElementById('profile-phone').value.trim() : window.AppState.profilePhone,
+                    phone: (() => {
+                        let raw = document.getElementById('profile-phone') ? document.getElementById('profile-phone').value.trim() : window.AppState.profilePhone;
+                        let p = String(raw || '').replace(/[^\d]/g, '');
+                        if (p.length === 12 && p.startsWith('91')) p = p.slice(2);
+                        else if (p.length === 11 && p.startsWith('0')) p = p.slice(1);
+                        return p || String(raw || '').trim();
+                    })(),
                     email: document.getElementById('profile-email') ? document.getElementById('profile-email').value.trim() : window.AppState.profileEmail,
                     gst: document.getElementById('profile-gst') ? document.getElementById('profile-gst').value.trim().toUpperCase() : window.AppState.profileGst,
                     address: document.getElementById('profile-address') ? document.getElementById('profile-address').value.trim() : window.AppState.profileAddress,
@@ -6444,6 +6378,13 @@ if (data.id && splitConfirmed) {
                     };
                     
                     if (isSplitActive && splitAmount > 0 && !app.state.currentReceiptId) {
+                        const mode2Check = document.getElementById(`pay-${type}-mode-2`).value;
+                        const bankCheck = ((window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.accounts) || []).find(a => a.id !== 'cash' && a.firmId === app.state.firmId);
+                        const acc2Check = mode2Check.toLowerCase().includes('cash') ? 'cash' : (accountId === 'cash' ? (bankCheck ? bankCheck.id : '') : accountId);
+                        if (!acc2Check) {
+                            if (window.Utils) await window.Utils.alertModal("Please add a Bank Account first before using Bank/UPI in a Split Payment.", "Bank Account Required");
+                            return;
+                        }
                         data.desc += ' (Part 1/2)';
                     }
 
@@ -6485,7 +6426,7 @@ if (data.id && splitConfirmed) {
                             for (const ref of selectedRefs) {
                                 const linkedInvoice = allDocs.find(doc => {
                                     if (doc.firmId !== app.state.firmId) return false;
-                                    if ((type === 'in' ? doc.customerId : doc.supplierId) !== targetPartyId) return false;
+                                    if ((storeName === 'sales' ? doc.customerId : doc.supplierId) !== targetPartyId) return false;
                                     // 🚨 ENTERPRISE FIX: Check ALL references to ensure we find the invoice even if it was saved via Order No!
                                     const possibleRefs = [doc.id, doc.invoiceNo, doc.poNo, doc.orderNo].map(String);
                                     return possibleRefs.includes(String(ref));
@@ -6526,7 +6467,8 @@ if (data.id && splitConfirmed) {
                                         if (rRef === ref) applyAmt += aAmt;
                                     });
                                     if (remainingPayment > 0.01 && rRefs[0] === ref && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) applyAmt += remainingPayment;
-                                    totalPaid += applyAmt;
+                                    const paySign = storeName === 'sales' ? (r.type === 'in' ? 1 : -1) : (r.type === 'out' ? 1 : -1);
+                                    totalPaid += (applyAmt * paySign);
                                 }
                             }
                         });
@@ -7385,7 +7327,7 @@ if (data.id && splitConfirmed) {
                             }
                         });
                         
-                        if (totalPaidRemaining < parseFloat(linkedDoc.grandTotal)) {
+                        if (totalPaidRemaining < ((parseFloat(linkedDoc.grandTotal) || 0) - 0.01)) {
                             linkedDoc.status = linkedDoc._preCompleteStatus || (docStore === 'purchases' ? 'Unpaid' : 'Shipped'); 
                             linkedDoc.completedDate = '';
                             await saveRecord(docStore, linkedDoc);
@@ -7559,6 +7501,17 @@ if (data.id && splitConfirmed) {
                     invoiceRef: record.id 
                 };
                 await saveRecord('receipts', expenseReceipt);
+                await deleteRecordById('trash', 'exp-rec-' + record.id);
+            }
+            if (storeName === 'receipts' && String(id).startsWith('contra-')) {
+                const pairedId = String(id).startsWith('contra-in-') ? String(id).replace('contra-in-', 'contra-out-') : String(id).replace('contra-out-', 'contra-in-');
+                const pairedTrash = await getRecordById('trash', pairedId);
+                if (pairedTrash) {
+                    delete pairedTrash._module;
+                    delete pairedTrash._deletedAt;
+                    await saveRecord('receipts', pairedTrash);
+                    await deleteRecordById('trash', pairedId);
+                }
             }
             
             // Remove it from the Trash Vault
@@ -7879,7 +7832,11 @@ if (data.id && splitConfirmed) {
         if (record) {
             const partyId = type === 'sales' ? record.customerId : record.supplierId;
             const party = await window.getRecordById('ledgers', partyId);
-            if (party && party.phone) phone = String(party.phone || '').replace(/[^0-9]/g, '');
+            if (party && party.phone) {
+                phone = String(party.phone || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
+                if (phone.length === 12 && phone.startsWith('91')) phone = phone.slice(2);
+                else if (phone.length > 10) phone = phone.slice(-10);
+            }
         }
         
         if (window.UI) window.UI.closeBottomSheet('sheet-smart-share');
@@ -8063,59 +8020,7 @@ if (data.id && splitConfirmed) {
                 }
             });
 
-            let partyDocs = allDocs.filter(doc => doc.firmId === app.state.firmId && doc[type === 'sales' ? 'customerId' : 'supplierId'] === partyId && doc.documentType !== 'return' && doc.status !== 'Open' && doc.status !== 'Cancelled');
-            partyDocs.sort((a, b) => window.Utils.safeDate(a.date) - window.Utils.safeDate(b.date));
-
-            let pendingDebtGST = 0;
-            let pendingDebtNonGST = 0;
-            const pendingInvoices = [];
-
-            for (const doc of partyDocs) {
-                const uniqueRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.poNo, doc.id].filter(Boolean).map(String))];
-                const explicitPaid = uniqueRefs.reduce((sum, ref) => sum + (fastPaymentMap[ref] || 0), 0);
-                const returned = uniqueRefs.reduce((sum, ref) => sum + (fastReturnMap[ref] || 0), 0);
-                
-                const docTotal = parseFloat(doc.grandTotal) || 0;
-                const balance = Math.max(0, docTotal - explicitPaid - returned);
-                
-                if (balance > 0.01) {
-                    if (doc.invoiceType === 'Non-GST') pendingDebtNonGST += balance;
-                    else pendingDebtGST += balance;
-                    pendingInvoices.push({ doc, balance });
-                }
-            }
-
-            let advGST = 0;
-            let advNonGST = 0;
-
-            for (const item of pendingInvoices) {
-                let finalBal = item.balance;
-                const isNonGST = item.doc.invoiceType === 'Non-GST';
-                
-                if (isNonGST && advNonGST > 0 && finalBal > 0.01) {
-                    const applied = Math.min(advNonGST, finalBal);
-                    finalBal -= applied;
-                    advNonGST -= applied;
-                    if (item.doc.id === record.id) advanceAppliedToThisInvoice = applied;
-                } else if (!isNonGST && advGST > 0 && finalBal > 0.01) {
-                    const applied = Math.min(advGST, finalBal);
-                    finalBal -= applied;
-                    advGST -= applied;
-                    if (item.doc.id === record.id) advanceAppliedToThisInvoice = applied;
-                }
-            }
-        }
-
-        if (advanceAppliedToThisInvoice > 0) {
-            totalPaid += advanceAppliedToThisInvoice; // mathematically satisfy the PDF engine
-
-            // Push a fake receipt into the array so it prints beautifully on the invoice!
-            linkedReceipts.push({
-                receiptNo: 'ADV-POOL',
-                date: record.completedDate || record.date,
-                mode: 'Adjusted from Advance Balance',
-                amount: advanceAppliedToThisInvoice
-            });
+            // (Global advance auto-offset disabled; explicit allocations applied above)
         }
 
         // Inject the total paid + returns AND the detailed history into the record object
@@ -9465,21 +9370,36 @@ if (data.id && splitConfirmed) {
         const storeName = isCustomer ? 'sales' : 'purchases';
         const partyKey = isCustomer ? 'customerId' : 'supplierId';
         const docs = await window.getAllRecords(storeName, 'firmId', app.state.firmId);
-        let b2bTaxable = 0, b2bTax = 0, b2cTaxable = 0, b2cTax = 0, totalGrand = 0;
+        const biz = await window.getRecordById('businessProfile', app.state.firmId) || {};
+        const bizGstCode = String(biz.gst || '').trim().slice(0, 2);
+        const bizStateNorm = String(biz.state || '').trim().toLowerCase();
+        let b2bTaxable = 0, b2bTax = 0, b2cTaxable = 0, b2cTax = 0, totalCgst = 0, totalSgst = 0, totalIgst = 0, totalGrand = 0;
         const matched = [];
         docs.forEach(s => {
             if (s.firmId === app.state.firmId && s[partyKey] === partyId && s.status !== 'Open' && s.status !== 'Cancelled' && s.date >= fromVal && s.date <= toVal) {
                 const mult = s.documentType === 'return' ? -1 : 1;
-                const snapshotGst = s.customerGst || s.supplierGst || s.gstin || party.gst || '';
-                const isB2B = String(snapshotGst).trim().length === 15;
+                const snapshotGst = String(s.customerGst || s.supplierGst || s.gstin || party.gst || '').trim().toUpperCase();
+                const isB2B = snapshotGst.length === 15;
                 let rawSubtotal = Math.abs(parseFloat(s.subtotal) || 0);
                 let discountAmt = s.discountType === '%' ? (rawSubtotal * ((parseFloat(s.discount) || 0) / 100)) : (parseFloat(s.discount) || 0);
                 if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
                 const isPostTax = (s.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
                 const taxable = (isPostTax ? rawSubtotal : (rawSubtotal - discountAmt)) * mult;
-                const tax = (s.invoiceType === 'Non-GST' ? 0 : Math.abs(parseFloat(s.totalGst) || 0)) * mult;
-                const grand = Math.abs(parseFloat(s.grandTotal) || 0) * mult;
                 const isNonGst = s.invoiceType === 'Non-GST';
+                const tax = (isNonGst ? 0 : Math.abs(parseFloat(s.totalGst) || 0)) * mult;
+                const partyGstCode = snapshotGst.length >= 2 ? snapshotGst.slice(0, 2) : '';
+                const partyStateNorm = String(s.placeOfSupply || s.customerState || s.supplierState || party.state || '').trim().toLowerCase();
+                const isInterStateByMeta = (bizGstCode && partyGstCode && /^\d{2}$/.test(bizGstCode) && /^\d{2}$/.test(partyGstCode))
+                    ? (bizGstCode !== partyGstCode)
+                    : (bizStateNorm && partyStateNorm ? bizStateNorm !== partyStateNorm : false);
+                const savedIg = Math.abs(parseFloat(s.igstTotal) || 0);
+                const savedCg = Math.abs(parseFloat(s.cgstTotal) || 0);
+                const savedSg = Math.abs(parseFloat(s.sgstTotal) || 0);
+                const isIgstDoc = !isNonGst && (savedIg > 0.009 || s.isIGST === true || s.gstType === 'IGST' || (isInterStateByMeta && Math.abs(tax) > 0.009));
+                const cgst = isNonGst ? 0 : (isIgstDoc ? 0 : (savedCg > 0.009 ? savedCg * mult : tax / 2));
+                const sgst = isNonGst ? 0 : (isIgstDoc ? 0 : (savedSg > 0.009 ? savedSg * mult : tax / 2));
+                const igst = isNonGst ? 0 : (isIgstDoc ? (savedIg > 0.009 ? savedIg * mult : tax) : 0);
+                const grand = Math.abs(parseFloat(s.grandTotal) || 0) * mult;
                 if (!isNonGst && isB2B) {
                     b2bTaxable += taxable;
                     b2bTax += tax;
@@ -9487,12 +9407,16 @@ if (data.id && splitConfirmed) {
                     b2cTaxable += taxable;
                     b2cTax += tax;
                 }
+                totalCgst += cgst;
+                totalSgst += sgst;
+                totalIgst += igst;
                 totalGrand += grand;
-                matched.push({ s, mult, isB2B, isNonGst, taxable, tax, grand });
+                matched.push({ s, mult, isB2B, isNonGst, taxable, cgst, sgst, igst, tax, grand });
             }
         });
         matched.sort((a, b) => window.Utils.safeDate(a.s.date) - window.Utils.safeDate(b.s.date));
         const fmt = (n) => `₹${(parseFloat(n) || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        const fmtOpt = (n) => Math.abs(parseFloat(n) || 0) > 0.009 ? fmt(n) : '-';
         const totalTaxable = b2bTaxable + b2cTaxable;
         const totalTax = b2bTax + b2cTax;
         document.getElementById('tax-report-b2b').innerText = fmt(b2bTaxable);
@@ -9508,7 +9432,7 @@ if (data.id && splitConfirmed) {
                 billsWrap.innerHTML = '<div class="ded-empty-msg">No bills found for this party in the selected period.</div>';
             } else {
                 let rows = '';
-                matched.forEach(({ s, mult, isB2B, isNonGst, taxable, tax, grand }) => {
+                matched.forEach(({ s, mult, isB2B, isNonGst, taxable, cgst, sgst, igst, grand }) => {
                     const billNo = (s.invoiceNo || s.poNo || '').trim();
                     const refNo = (s.orderNo || '').trim();
                     const primaryNo = billNo || refNo || String(s.id).substring(0, 6).toUpperCase();
@@ -9523,17 +9447,21 @@ if (data.id && splitConfirmed) {
                         <td class="ded-doc-col"><strong>${primaryNo}</strong>${secondaryLine}</td>
                         <td class="ded-cat-col">${badge}</td>
                         <td class="number-col">${fmt(taxable)}</td>
-                        <td class="number-col" style="color: var(--md-primary);">${fmt(tax)}</td>
+                        <td class="number-col" style="color: var(--md-primary);">${fmtOpt(cgst)}</td>
+                        <td class="number-col" style="color: var(--md-primary);">${fmtOpt(sgst)}</td>
+                        <td class="number-col" style="color: var(--md-primary);">${fmtOpt(igst)}</td>
                         <td class="number-col"><strong style="color: ${mult < 0 ? 'var(--md-error)' : 'var(--md-on-surface)'};">${fmt(grand)}</strong></td>
                     </tr>`;
                 });
                 rows += `<tr class="total-row">
                     <td colspan="3" style="text-align:right;">TOTAL (${matched.length} ${matched.length === 1 ? 'Bill' : 'Bills'}):</td>
                     <td class="number-col">${fmt(totalTaxable)}</td>
-                    <td class="number-col" style="color: var(--md-primary);">${fmt(totalTax)}</td>
+                    <td class="number-col" style="color: var(--md-primary);">${fmtOpt(totalCgst)}</td>
+                    <td class="number-col" style="color: var(--md-primary);">${fmtOpt(totalSgst)}</td>
+                    <td class="number-col" style="color: var(--md-primary);">${fmtOpt(totalIgst)}</td>
                     <td class="number-col">${fmt(totalGrand)}</td>
                 </tr>`;
-                billsWrap.innerHTML = `<div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table"><thead><tr><th>Date</th><th>Doc / Order No.</th><th>Type</th><th class="number-col">Taxable Val</th><th class="number-col">GST Amt</th><th class="number-col">Grand Total</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+                billsWrap.innerHTML = `<div class="ded-table-card"><div class="ded-scroll-wrap"><table class="ded-ledger-table"><thead><tr><th>Date</th><th>Doc / Order No.</th><th>Type</th><th class="number-col">Taxable Val</th><th class="number-col">CGST</th><th class="number-col">SGST</th><th class="number-col">IGST</th><th class="number-col">Grand Total</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
             }
         }
     },
@@ -10332,44 +10260,110 @@ if (data.id && splitConfirmed) {
             const storeName = isCustomer ? 'sales' : 'purchases';
             const partyKey = isCustomer ? 'customerId' : 'supplierId';
             const docs = await window.getAllRecords(storeName, 'firmId', app.state.firmId);
-            let b2bTaxable = 0, b2bTax = 0, b2cTaxable = 0, b2cTax = 0, totalCgst = 0, totalSgst = 0, totalIgst = 0, totalGrand = 0;
+            const biz = await window.getRecordById('businessProfile', app.state.firmId) || {};
+            const bizGstCode = String(biz.gst || '').trim().slice(0, 2);
+            const bizStateNorm = String(biz.state || '').trim().toLowerCase();
+            let b2bCount = 0, b2cCount = 0;
+            let b2bTaxable = 0, b2bCgst = 0, b2bSgst = 0, b2bIgst = 0, b2bTax = 0, b2bGrand = 0;
+            let b2cTaxable = 0, b2cCgst = 0, b2cSgst = 0, b2cIgst = 0, b2cTax = 0, b2cGrand = 0;
+            let totalCgst = 0, totalSgst = 0, totalIgst = 0, totalGrand = 0;
             const matched = [];
             docs.forEach(s => {
                 if (s.firmId === app.state.firmId && s[partyKey] === partyId && s.status !== 'Open' && s.status !== 'Cancelled' && s.date >= fromVal && s.date <= toVal) {
                     const mult = s.documentType === 'return' ? -1 : 1;
-                    const snapshotGst = s.customerGst || s.supplierGst || s.gstin || party.gst || '';
-                    const isB2B = String(snapshotGst).trim().length === 15;
+                    const snapshotGst = String(s.customerGst || s.supplierGst || s.gstin || party.gst || '').trim().toUpperCase();
+                    const isB2B = snapshotGst.length === 15;
                     const rawSubtotal = Math.abs(parseFloat(s.subtotal) || 0);
                     let discountAmt = s.discountType === '%' ? (rawSubtotal * ((parseFloat(s.discount) || 0) / 100)) : (parseFloat(s.discount) || 0);
                     if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
-                    const taxable = (rawSubtotal - discountAmt) * mult;
+                    const isPostTax = (s.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
+                    const taxable = (isPostTax ? rawSubtotal : (rawSubtotal - discountAmt)) * mult;
                     const isNonGst = s.invoiceType === 'Non-GST';
                     const tax = (isNonGst ? 0 : Math.abs(parseFloat(s.totalGst) || 0)) * mult;
-                    const hasSplit = (parseFloat(s.cgstTotal) || 0) > 0 || (parseFloat(s.sgstTotal) || 0) > 0 || (parseFloat(s.igstTotal) || 0) > 0;
-                    const cgst = isNonGst ? 0 : (hasSplit ? Math.abs(parseFloat(s.cgstTotal) || 0) * mult : (s.isIGST ? 0 : tax / 2));
-                    const sgst = isNonGst ? 0 : (hasSplit ? Math.abs(parseFloat(s.sgstTotal) || 0) * mult : (s.isIGST ? 0 : tax / 2));
-                    const igst = isNonGst ? 0 : (hasSplit ? Math.abs(parseFloat(s.igstTotal) || 0) * mult : (s.isIGST ? tax : 0));
+                    const partyGstCode = snapshotGst.length >= 2 ? snapshotGst.slice(0, 2) : '';
+                    const partyStateNorm = String(s.placeOfSupply || s.customerState || s.supplierState || party.state || '').trim().toLowerCase();
+                    const isInterStateByMeta = (bizGstCode && partyGstCode && /^\d{2}$/.test(bizGstCode) && /^\d{2}$/.test(partyGstCode))
+                        ? (bizGstCode !== partyGstCode)
+                        : (bizStateNorm && partyStateNorm ? bizStateNorm !== partyStateNorm : false);
+                    const savedIg = Math.abs(parseFloat(s.igstTotal) || 0);
+                    const savedCg = Math.abs(parseFloat(s.cgstTotal) || 0);
+                    const savedSg = Math.abs(parseFloat(s.sgstTotal) || 0);
+                    const isIgstDoc = !isNonGst && (savedIg > 0.009 || s.isIGST === true || s.gstType === 'IGST' || (isInterStateByMeta && Math.abs(tax) > 0.009));
+                    const cgst = isNonGst ? 0 : (isIgstDoc ? 0 : (savedCg > 0.009 ? savedCg * mult : tax / 2));
+                    const sgst = isNonGst ? 0 : (isIgstDoc ? 0 : (savedSg > 0.009 ? savedSg * mult : tax / 2));
+                    const igst = isNonGst ? 0 : (isIgstDoc ? (savedIg > 0.009 ? savedIg * mult : tax) : 0);
                     const grand = Math.abs(parseFloat(s.grandTotal) || 0) * mult;
-                    if (!isNonGst && isB2B) { b2bTaxable += taxable; b2bTax += tax; }
-                    else { b2cTaxable += taxable; b2cTax += tax; }
+                    if (!isNonGst && isB2B) {
+                        b2bCount++; b2bTaxable += taxable; b2bCgst += cgst; b2bSgst += sgst; b2bIgst += igst; b2bTax += tax; b2bGrand += grand;
+                    } else {
+                        b2cCount++; b2cTaxable += taxable; b2cCgst += cgst; b2cSgst += sgst; b2cIgst += igst; b2cTax += tax; b2cGrand += grand;
+                    }
                     totalCgst += cgst; totalSgst += sgst; totalIgst += igst; totalGrand += grand;
                     matched.push({ s, mult, isB2B, isNonGst, taxable, cgst, sgst, igst, tax, grand });
                 }
             });
             matched.sort((a, b) => window.Utils.safeDate(a.s.date) - window.Utils.safeDate(b.s.date));
             if (window.Utils) window.Utils.showToast("Generating Document Preview... ⏳");
-            const biz = await window.getRecordById('businessProfile', app.state.firmId) || {};
             const brandColor = localStorage.getItem('sollo_brand_color') && localStorage.getItem('sollo_brand_color') !== '#000000' ? localStorage.getItem('sollo_brand_color') : '#0061a4';
             const fmt = (n) => '₹' + (parseFloat(n) || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            const fmtOpt = (n) => Math.abs(parseFloat(n) || 0) > 0.009 ? fmt(n) : '-';
             const bizLoc = [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
+            const supplyMode = (Math.abs(totalIgst) > 0.009 && Math.abs(totalCgst + totalSgst) > 0.009)
+                ? 'Mixed (Intra & Inter-State)'
+                : (Math.abs(totalIgst) > 0.009 ? 'Inter-State (IGST)' : 'Intra-State (CGST + SGST)');
             const summaryBody = [
-                [{text: 'TAX POOL', style: 'th'}, {text: 'TAXABLE VALUE', style: 'th', alignment: 'right'}, {text: 'TAX AMOUNT', style: 'th', alignment: 'right'}, {text: 'TOTAL VALUE', style: 'th', alignment: 'right'}],
-                [{text: 'GST Billed (B2B)', bold: true, margin: [0, 5, 0, 5]}, {text: fmt(b2bTaxable), alignment: 'right', margin: [0, 5, 0, 5]}, {text: fmt(b2bTax), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5]}, {text: fmt(b2bTaxable + b2bTax), alignment: 'right', bold: true, margin: [0, 5, 0, 5]}],
-                [{text: 'Non-GST / B2C', bold: true, margin: [0, 5, 0, 5], fillColor: '#f8fafc'}, {text: fmt(b2cTaxable), alignment: 'right', margin: [0, 5, 0, 5], fillColor: '#f8fafc'}, {text: fmt(b2cTax), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5], fillColor: '#f8fafc'}, {text: fmt(b2cTaxable + b2cTax), alignment: 'right', bold: true, margin: [0, 5, 0, 5], fillColor: '#f8fafc'}],
-                [{text: 'TOTAL', style: 'th'}, {text: fmt(b2bTaxable + b2cTaxable), style: 'th', alignment: 'right'}, {text: fmt(b2bTax + b2cTax), style: 'th', alignment: 'right'}, {text: fmt(b2bTaxable + b2cTaxable + b2bTax + b2cTax), style: 'th', alignment: 'right'}]
+                [
+                    {text: 'TAX POOL', style: 'th'},
+                    {text: 'BILLS', style: 'th', alignment: 'center'},
+                    {text: 'TAXABLE VAL', style: 'th', alignment: 'right'},
+                    {text: 'CGST', style: 'th', alignment: 'right'},
+                    {text: 'SGST', style: 'th', alignment: 'right'},
+                    {text: 'IGST', style: 'th', alignment: 'right'},
+                    {text: 'TOTAL TAX', style: 'th', alignment: 'right'},
+                    {text: 'NET TOTAL', style: 'th', alignment: 'right'}
+                ],
+                [
+                    {text: 'GST Registered (B2B)', bold: true, margin: [0, 5, 0, 5]},
+                    {text: String(b2bCount), alignment: 'center', margin: [0, 5, 0, 5]},
+                    {text: fmt(b2bTaxable), alignment: 'right', margin: [0, 5, 0, 5]},
+                    {text: fmtOpt(b2bCgst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5]},
+                    {text: fmtOpt(b2bSgst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5]},
+                    {text: fmtOpt(b2bIgst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5]},
+                    {text: fmt(b2bTax), alignment: 'right', bold: true, color: brandColor, margin: [0, 5, 0, 5]},
+                    {text: fmt(b2bGrand), alignment: 'right', bold: true, margin: [0, 5, 0, 5]}
+                ],
+                [
+                    {text: 'Unregistered / Non-GST (B2C)', bold: true, margin: [0, 5, 0, 5], fillColor: '#f8fafc'},
+                    {text: String(b2cCount), alignment: 'center', margin: [0, 5, 0, 5], fillColor: '#f8fafc'},
+                    {text: fmt(b2cTaxable), alignment: 'right', margin: [0, 5, 0, 5], fillColor: '#f8fafc'},
+                    {text: fmtOpt(b2cCgst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5], fillColor: '#f8fafc'},
+                    {text: fmtOpt(b2cSgst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5], fillColor: '#f8fafc'},
+                    {text: fmtOpt(b2cIgst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5], fillColor: '#f8fafc'},
+                    {text: fmt(b2cTax), alignment: 'right', bold: true, color: brandColor, margin: [0, 5, 0, 5], fillColor: '#f8fafc'},
+                    {text: fmt(b2cGrand), alignment: 'right', bold: true, margin: [0, 5, 0, 5], fillColor: '#f8fafc'}
+                ],
+                [
+                    {text: 'TOTAL', style: 'tf'},
+                    {text: String(matched.length), style: 'tf', alignment: 'center'},
+                    {text: fmt(b2bTaxable + b2cTaxable), style: 'tf', alignment: 'right'},
+                    {text: fmtOpt(totalCgst), style: 'tf', alignment: 'right', color: brandColor},
+                    {text: fmtOpt(totalSgst), style: 'tf', alignment: 'right', color: brandColor},
+                    {text: fmtOpt(totalIgst), style: 'tf', alignment: 'right', color: brandColor},
+                    {text: fmt(b2bTax + b2cTax), style: 'tf', alignment: 'right', color: brandColor},
+                    {text: fmt(totalGrand), style: 'tf', alignment: 'right'}
+                ]
             ];
             const billsBody = [
-                [{text: 'DATE', style: 'th'}, {text: 'DOC / ORDER NO.', style: 'th'}, {text: 'TYPE', style: 'th', alignment: 'center'}, {text: 'TAXABLE VAL', style: 'th', alignment: 'right'}, {text: 'CGST', style: 'th', alignment: 'right'}, {text: 'SGST', style: 'th', alignment: 'right'}, {text: 'IGST', style: 'th', alignment: 'right'}, {text: 'GRAND TOTAL', style: 'th', alignment: 'right'}]
+                [
+                    {text: 'DATE', style: 'th'},
+                    {text: 'DOC / ORDER NO.', style: 'th'},
+                    {text: 'TYPE', style: 'th', alignment: 'center'},
+                    {text: 'TAXABLE VAL', style: 'th', alignment: 'right'},
+                    {text: 'CGST', style: 'th', alignment: 'right'},
+                    {text: 'SGST', style: 'th', alignment: 'right'},
+                    {text: 'IGST', style: 'th', alignment: 'right'},
+                    {text: 'GRAND TOTAL', style: 'th', alignment: 'right'}
+                ]
             ];
             matched.forEach(({ s, mult, isB2B, isNonGst, taxable, cgst, sgst, igst, grand }, idx) => {
                 const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
@@ -10377,49 +10371,50 @@ if (data.id && splitConfirmed) {
                 const refNo = (s.orderNo || '').trim();
                 const primaryNo = billNo || refNo || String(s.id).substring(0, 6).toUpperCase();
                 const docCell = (billNo && refNo && billNo !== refNo)
-                    ? { stack: [{ text: primaryNo, bold: true, color: '#0f172a' }, { text: `${isCustomer ? 'Ord' : 'PO'}: ${refNo}`, fontSize: 8, color: '#64748b', margin: [0, 1, 0, 0] }], margin: [0, 4, 0, 4], fillColor: rowBg }
+                    ? { stack: [{ text: primaryNo, bold: true, color: '#0f172a' }, { text: `${isCustomer ? 'Ord' : 'PO'}: ${refNo}`, fontSize: 7.5, color: '#64748b', margin: [0, 1, 0, 0] }], margin: [0, 4, 0, 4], fillColor: rowBg }
                     : { text: primaryNo, bold: true, color: '#0f172a', margin: [0, 5, 0, 5], fillColor: rowBg };
                 const typeLabel = mult < 0 ? (isCustomer ? 'CR NOTE' : 'DR NOTE') : (isNonGst ? 'NON-GST' : (isB2B ? 'B2B' : 'B2C'));
                 billsBody.push([
                     {text: window.Utils.formatDateDisplay(s.date), margin: [0, 5, 0, 5], fillColor: rowBg, color: '#475569'},
                     docCell,
-                    {text: typeLabel, alignment: 'center', bold: true, fontSize: 8, color: mult < 0 ? '#dc2626' : (isNonGst ? '#64748b' : '#0061a4'), margin: [0, 5, 0, 5], fillColor: rowBg},
+                    {text: typeLabel, alignment: 'center', bold: true, fontSize: 7.5, color: mult < 0 ? '#dc2626' : (isNonGst ? '#64748b' : brandColor), margin: [0, 5, 0, 5], fillColor: rowBg},
                     {text: fmt(taxable), alignment: 'right', margin: [0, 5, 0, 5], fillColor: rowBg},
-                    {text: fmt(cgst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5], fillColor: rowBg},
-                    {text: fmt(sgst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5], fillColor: rowBg},
-                    {text: fmt(igst), alignment: 'right', color: '#0061a4', margin: [0, 5, 0, 5], fillColor: rowBg},
+                    {text: fmtOpt(cgst), alignment: 'right', color: Math.abs(cgst) > 0.009 ? '#0061a4' : '#94a3b8', margin: [0, 5, 0, 5], fillColor: rowBg},
+                    {text: fmtOpt(sgst), alignment: 'right', color: Math.abs(sgst) > 0.009 ? '#0061a4' : '#94a3b8', margin: [0, 5, 0, 5], fillColor: rowBg},
+                    {text: fmtOpt(igst), alignment: 'right', color: Math.abs(igst) > 0.009 ? '#0061a4' : '#94a3b8', margin: [0, 5, 0, 5], fillColor: rowBg},
                     {text: fmt(grand), alignment: 'right', bold: true, color: mult < 0 ? '#dc2626' : '#0f172a', margin: [0, 5, 0, 5], fillColor: rowBg}
                 ]);
             });
             if (matched.length > 0) {
                 billsBody.push([
-                    {text: `TOTAL (${matched.length} ${matched.length === 1 ? 'Bill' : 'Bills'})`, colSpan: 3, alignment: 'right', style: 'th'},
+                    {text: `TOTAL (${matched.length} ${matched.length === 1 ? 'Bill' : 'Bills'})`, colSpan: 3, alignment: 'right', style: 'tf'},
                     {}, {},
-                    {text: fmt(b2bTaxable + b2cTaxable), style: 'th', alignment: 'right'},
-                    {text: fmt(totalCgst), style: 'th', alignment: 'right'},
-                    {text: fmt(totalSgst), style: 'th', alignment: 'right'},
-                    {text: fmt(totalIgst), style: 'th', alignment: 'right'},
-                    {text: fmt(totalGrand), style: 'th', alignment: 'right'}
+                    {text: fmt(b2bTaxable + b2cTaxable), style: 'tf', alignment: 'right'},
+                    {text: fmtOpt(totalCgst), style: 'tf', alignment: 'right', color: brandColor},
+                    {text: fmtOpt(totalSgst), style: 'tf', alignment: 'right', color: brandColor},
+                    {text: fmtOpt(totalIgst), style: 'tf', alignment: 'right', color: brandColor},
+                    {text: fmt(totalGrand), style: 'tf', alignment: 'right'}
                 ]);
             }
             const docDefinition = {
                 pageSize: 'A4',
                 pageOrientation: 'landscape',
-                pageMargins: [32, 40, 32, 36],
-                defaultStyle: { font: 'Roboto', fontSize: 9, color: '#1e293b' },
+                pageMargins: [28, 34, 28, 34],
+                defaultStyle: { font: 'Roboto', fontSize: 8.5, color: '#1e293b' },
                 styles: {
-                    header: { fontSize: 18, bold: true, color: '#0f172a', letterSpacing: 0.5 },
-                    subHeader: { fontSize: 15, bold: true, color: brandColor, alignment: 'right', letterSpacing: 0.8 },
-                    th: { bold: true, fillColor: brandColor, color: '#ffffff', margin: [0, 5, 0, 5], fontSize: 8.5 }
+                    header: { fontSize: 16, bold: true, color: '#0f172a', letterSpacing: 0.4 },
+                    subHeader: { fontSize: 14, bold: true, color: brandColor, alignment: 'right', letterSpacing: 0.6 },
+                    th: { bold: true, fillColor: brandColor, color: '#ffffff', margin: [0, 5, 0, 5], fontSize: 8 },
+                    tf: { bold: true, fillColor: '#eef4fa', color: '#0f172a', margin: [0, 6, 0, 6], fontSize: 8.5 }
                 },
-                background: function () { return { canvas: [ { type: 'rect', x: 0, y: 0, w: 841.89, h: 7, color: brandColor } ] }; },
+                background: function () { return { canvas: [ { type: 'rect', x: 0, y: 0, w: 841.89, h: 6, color: brandColor } ] }; },
                 footer: function (currentPage, pageCount) {
                     return {
                         columns: [
-                            { text: `Generated on ${window.Utils.formatDateDisplay((window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0])} • SOLLO ERP`, fontSize: 8, color: '#94a3b8' },
-                            { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 8, bold: true, color: '#64748b' }
+                            { text: `Generated on ${window.Utils.formatDateDisplay((window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0])} • SOLLO ERP`, fontSize: 7.5, color: '#94a3b8' },
+                            { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, bold: true, color: '#64748b' }
                         ],
-                        margin: [32, 10, 32, 0]
+                        margin: [28, 8, 28, 0]
                     };
                 },
                 content: [
@@ -10428,58 +10423,69 @@ if (data.id && splitConfirmed) {
                             {
                                 width: '*',
                                 stack: [
-                                    (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [120, 44], margin: [0, 0, 0, 6] } : null,
+                                    (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [110, 40], margin: [0, 0, 0, 5] } : null,
                                     { text: biz.name || 'Company Name', style: 'header' },
-                                    bizLoc ? { text: bizLoc, fontSize: 8.5, color: '#64748b', margin: [0, 2, 0, 0] } : null,
-                                    biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8.5, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null
+                                    bizLoc ? { text: bizLoc, fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] } : null,
+                                    biz.gst ? { text: 'GSTIN: ' + biz.gst, fontSize: 8, bold: true, color: '#334155', margin: [0, 2, 0, 0] } : null
                                 ].filter(Boolean)
                             },
                             {
-                                width: 260,
+                                width: 270,
                                 stack: [
                                     { text: 'PARTY-WISE TAX STATEMENT', style: 'subHeader' },
-                                    { text: `Period: ${window.Utils.formatDateDisplay(fromVal)} to ${window.Utils.formatDateDisplay(toVal)}`, alignment: 'right', fontSize: 9.5, bold: true, color: '#475569', margin: [0, 3, 0, 0] },
-                                    { text: `Account Type: ${isCustomer ? 'Customer (Sales)' : 'Supplier (Purchases)'}`, alignment: 'right', fontSize: 8.5, color: '#64748b', margin: [0, 2, 0, 0] }
+                                    { text: `Period: ${window.Utils.formatDateDisplay(fromVal)} to ${window.Utils.formatDateDisplay(toVal)}`, alignment: 'right', fontSize: 9, bold: true, color: '#334155', margin: [0, 3, 0, 0] },
+                                    { text: `${isCustomer ? 'Customer (Sales)' : 'Supplier (Purchases)'} • ${supplyMode}`, alignment: 'right', fontSize: 8, color: '#64748b', margin: [0, 2, 0, 0] }
                                 ]
                             }
                         ],
-                        margin: [0, 0, 0, 14]
+                        margin: [0, 0, 0, 12]
                     },
                     {
                         table: {
-                            widths: ['*', 'auto', 'auto', 'auto', 'auto'],
+                            widths: ['*', 62, 102, 102, 92, 108],
                             body: [[
-                                { stack: [{ text: 'PARTY DETAILS', fontSize: 7.5, bold: true, color: '#64748b' }, { text: party.name || 'Unknown', fontSize: 11, bold: true, color: '#0f172a', margin: [0, 2, 0, 0] }, party.gst ? { text: 'GSTIN: ' + party.gst, fontSize: 8.5, color: '#334155', margin: [0, 1, 0, 0] } : null].filter(Boolean), fillColor: '#f8fafc', margin: [4, 6, 4, 6] },
-                                { stack: [{ text: 'TOTAL BILLS', fontSize: 7.5, bold: true, color: '#64748b', alignment: 'right' }, { text: String(matched.length), fontSize: 12, bold: true, color: '#0f172a', alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
-                                { stack: [{ text: 'TOTAL TAXABLE', fontSize: 7.5, bold: true, color: '#64748b', alignment: 'right' }, { text: fmt(b2bTaxable + b2cTaxable), fontSize: 12, bold: true, color: '#0f172a', alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
-                                { stack: [{ text: 'TOTAL GST', fontSize: 7.5, bold: true, color: brandColor, alignment: 'right' }, { text: fmt(b2bTax + b2cTax), fontSize: 12, bold: true, color: brandColor, alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#f8fafc', margin: [8, 6, 8, 6] },
-                                { stack: [{ text: 'NET GRAND TOTAL', fontSize: 7.5, bold: true, color: brandColor, alignment: 'right' }, { text: fmt(totalGrand), fontSize: 12, bold: true, color: brandColor, alignment: 'right', margin: [0, 2, 0, 0] }], fillColor: '#eef4fa', margin: [8, 6, 8, 6] }
+                                {
+                                    stack: [
+                                        { text: 'PARTY DETAILS', fontSize: 7, bold: true, color: '#64748b' },
+                                        { text: party.name || 'Unknown', fontSize: 10.5, bold: true, color: '#0f172a', margin: [0, 2, 0, 0] },
+                                        party.gst ? { text: 'GSTIN: ' + party.gst, fontSize: 8, bold: true, color: '#334155', margin: [0, 1, 0, 0] } : { text: 'Unregistered Party', fontSize: 8, color: '#64748b', margin: [0, 1, 0, 0] },
+                                        (party.state || party.phone) ? { text: [party.state ? 'State: ' + party.state : '', party.phone ? 'Ph: ' + party.phone : ''].filter(Boolean).join(' • '), fontSize: 7.5, color: '#64748b', margin: [0, 1, 0, 0] } : null
+                                    ].filter(Boolean),
+                                    fillColor: '#f8fafc',
+                                    margin: [6, 6, 6, 6]
+                                },
+                                { stack: [{ text: 'BILLS', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: String(matched.length), fontSize: 11.5, bold: true, color: '#0f172a', alignment: 'right', margin: [0, 3, 0, 0] }], fillColor: '#f8fafc', margin: [6, 6, 6, 6] },
+                                { stack: [{ text: 'TAXABLE VAL', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: fmt(b2bTaxable + b2cTaxable), fontSize: 11, bold: true, color: '#0f172a', alignment: 'right', margin: [0, 3, 0, 0] }], fillColor: '#f8fafc', margin: [6, 6, 6, 6] },
+                                { stack: [{ text: 'CGST + SGST', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: fmtOpt(totalCgst + totalSgst), fontSize: 11, bold: true, color: '#0061a4', alignment: 'right', margin: [0, 3, 0, 0] }], fillColor: '#f8fafc', margin: [6, 6, 6, 6] },
+                                { stack: [{ text: 'IGST', fontSize: 7, bold: true, color: '#64748b', alignment: 'right' }, { text: fmtOpt(totalIgst), fontSize: 11, bold: true, color: '#0061a4', alignment: 'right', margin: [0, 3, 0, 0] }], fillColor: '#f8fafc', margin: [6, 6, 6, 6] },
+                                { stack: [{ text: 'NET GRAND TOTAL', fontSize: 7, bold: true, color: brandColor, alignment: 'right' }, { text: fmt(totalGrand), fontSize: 11.5, bold: true, color: brandColor, alignment: 'right', margin: [0, 3, 0, 0] }], fillColor: '#eef4fa', margin: [6, 6, 6, 6] }
                             ]]
                         },
                         layout: { hLineWidth: () => 0.75, vLineWidth: () => 0.5, hLineColor: () => '#cbd5e1', vLineColor: () => '#e2e8f0' },
-                        margin: [0, 0, 0, 14]
+                        margin: [0, 0, 0, 12]
                     },
+                    { text: 'TAX SUMMARY BY POOL', fontSize: 9, bold: true, color: brandColor, margin: [0, 0, 0, 4] },
                     {
-                        table: { headerRows: 1, widths: ['*', 'auto', 'auto', 'auto'], body: summaryBody },
+                        table: { headerRows: 1, widths: ['*', 44, 92, 82, 82, 82, 88, 96], body: summaryBody },
                         layout: {
-                            hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length - 1 || i === node.table.body.length) ? 1.2 : 0.5; },
-                            vLineWidth: () => 0.5,
+                            hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length - 1 || i === node.table.body.length) ? 1.1 : 0.4; },
+                            vLineWidth: () => 0.4,
                             hLineColor: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length - 1 || i === node.table.body.length) ? brandColor : '#cbd5e1'; },
                             vLineColor: () => '#e2e8f0',
-                            paddingLeft: () => 6, paddingRight: () => 6
+                            paddingLeft: () => 5, paddingRight: () => 5
                         },
-                        margin: [0, 0, 0, 16]
+                        margin: [0, 0, 0, 14]
                     },
                     ...(matched.length > 0 ? [
-                        { text: 'BILL-WISE TAX LEDGER (CGST / SGST / IGST BREAKDOWN)', fontSize: 10, bold: true, color: brandColor, margin: [0, 0, 0, 6] },
+                        { text: 'BILL-WISE TAX LEDGER (CGST / SGST / IGST BREAKDOWN)', fontSize: 9, bold: true, color: brandColor, margin: [0, 0, 0, 4] },
                         {
-                            table: { headerRows: 1, widths: ['auto', '*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'], body: billsBody },
+                            table: { headerRows: 1, widths: [68, '*', 54, 92, 82, 82, 82, 96], body: billsBody },
                             layout: {
-                                hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length - 1 || i === node.table.body.length) ? 1.2 : 0.5; },
-                                vLineWidth: () => 0.5,
+                                hLineWidth: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length - 1 || i === node.table.body.length) ? 1.1 : 0.4; },
+                                vLineWidth: () => 0.4,
                                 hLineColor: function (i, node) { return (i === 0 || i === 1 || i === node.table.body.length - 1 || i === node.table.body.length) ? brandColor : '#cbd5e1'; },
                                 vLineColor: () => '#e2e8f0',
-                                paddingLeft: () => 6, paddingRight: () => 6
+                                paddingLeft: () => 5, paddingRight: () => 5
                             }
                         }
                     ] : [])
@@ -11282,12 +11288,13 @@ if (data.id && splitConfirmed) {
         if (leakageItems.length === 0) {
             html = '<div class="ded-empty-msg" style="color:var(--md-success);"><span class="material-symbols-outlined" style="font-size: 36px; display:block; margin-bottom:8px;">check_circle</span>All sales are mathematically profitable! No leakage found.</div>';
         } else {
+            const escLeak = (s) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(s) : String(s || '');
             let rows = '';
             leakageItems.forEach((item) => {
-                rows += `<tr class="tap-target ded-clickable-row" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${item.id}', '${item.docType}'); else app.openForm('sales', '${item.id}', '${item.docType}');">
-                    <td class="ded-date-col">${item.date}</td>
-                    <td class="ded-doc-col"><strong>${item.invoiceNo}</strong>${item.orderNo && item.orderNo !== item.invoiceNo ? `<br><span class="ded-sub-ref">Ord: ${item.orderNo}</span>` : ''}<br><span class="ded-sub-ref">${item.customerName}</span></td>
-                    <td class="ded-name-col"><strong>${item.itemName}</strong></td>
+                rows += `<tr class="tap-target ded-clickable-row" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('sales', '${escLeak(item.id)}', '${escLeak(item.docType)}'); else app.openForm('sales', '${escLeak(item.id)}', '${escLeak(item.docType)}');">
+                    <td class="ded-date-col">${escLeak(item.date)}</td>
+                    <td class="ded-doc-col"><strong>${escLeak(item.invoiceNo)}</strong>${item.orderNo && item.orderNo !== item.invoiceNo ? `<br><span class="ded-sub-ref">Ord: ${escLeak(item.orderNo)}</span>` : ''}<br><span class="ded-sub-ref">${escLeak(item.customerName)}</span></td>
+                    <td class="ded-name-col"><strong>${escLeak(item.itemName)}</strong></td>
                     <td class="number-col">${item.qty} <span class="ded-uom">${item.uom}</span></td>
                     <td class="number-col"><span class="ded-sub-ref">Buy: ${fmt(item.buyPrice)}</span><br><strong>Sold: ${fmt(item.effectiveRate)}</strong></td>
                     <td class="number-col"><strong style="color: var(--md-error);">- ${fmt(item.totalLoss)}</strong></td>
@@ -13185,7 +13192,8 @@ if (data.id && splitConfirmed) {
                 
                 const paymentMap = {};
                 allReceipts.forEach(r => {
-                    if(r.invoiceRef && ((isRec && r.type==='in') || (!isRec && r.type==='out'))) {
+                    if(r.invoiceRef && (r.type==='in' || r.type==='out')) {
+                        const sign = isRec ? (r.type==='in' ? 1 : -1) : (r.type==='out' ? 1 : -1);
                         const refs = String(r.invoiceRef).split(',').map(x=>x.trim()).filter(Boolean);
                         let rem = parseFloat(r.amount)||0;
                         refs.forEach(ref => {
@@ -13200,9 +13208,9 @@ if (data.id && splitConfirmed) {
                                 apply = Math.min(docTot, rem);
                                 if (apply > 0) rem -= apply;
                             }
-                            if(apply > 0) { paymentMap[`${r.ledgerId}_${ref}`] = (paymentMap[`${r.ledgerId}_${ref}`]||0) + apply; }
+                            if(apply > 0) { paymentMap[`${r.ledgerId}_${ref}`] = (paymentMap[`${r.ledgerId}_${ref}`]||0) + (apply * sign); }
                         });
-                        if(rem > 0.01 && refs[0] && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) paymentMap[`${r.ledgerId}_${refs[0]}`] = (paymentMap[`${r.ledgerId}_${refs[0]}`]||0) + rem;
+                        if(rem > 0.01 && refs[0] && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) paymentMap[`${r.ledgerId}_${refs[0]}`] = (paymentMap[`${r.ledgerId}_${refs[0]}`]||0) + (rem * sign);
                     }
                 });
 
@@ -13241,6 +13249,25 @@ if (data.id && splitConfirmed) {
                 });
                 const partyAging = {};
                 const today = new Date();
+                (UI.state.rawData.ledgers || []).forEach(l => {
+                    const isMatchingType = String(l.type || '').toLowerCase() === (isRec ? 'customer' : 'supplier');
+                    if (!isMatchingType) return;
+                    const ob = parseFloat(l.openingBalance) || 0;
+                    if (ob <= 0.01) return;
+                    const bType = (l.balanceType || '').toLowerCase();
+                    const isDebtOB = isRec ? !(bType.includes('pay') || bType.includes('credit')) : !(bType.includes('receive') || bType.includes('debit'));
+                    if (!isDebtOB) return;
+                    let remOb = ob;
+                    const poolKey = `${l.id}_Non`;
+                    if ((floatingPools[poolKey] || 0) > 0.01) {
+                        const used = Math.min(remOb, floatingPools[poolKey]);
+                        remOb -= used;
+                        floatingPools[poolKey] -= used;
+                    }
+                    if (remOb > 0.01) {
+                        partyAging[l.id] = { id: l.id, name: l.name || 'Party', b30: 0, b60: 0, b90: remOb, total: remOb };
+                    }
+                });
                 
                 allDocs.forEach(doc => {
                     const pId = isRec ? doc.customerId : doc.supplierId;
@@ -13274,7 +13301,7 @@ if (data.id && splitConfirmed) {
                     tb30+=p.b30; tb60+=p.b60; tb90+=p.b90; tAll+=p.total;
                     const safePaId = String(p.id || '').replace(/'/g, "\\'");
                     const safePaName = String(p.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                    tableRowsHTML += `<tr class="tap-target" style="cursor:pointer;" onclick="if(window.app) window.app.openPartyLedger('${safePaId}', '${isRec ? 'Customer' : 'Supplier'}', '${safePaName}')">
+                    tableRowsHTML += `<tr class="tap-target" style="cursor:pointer;" data-sollo-action="open-party-ledger" data-id="${window.escAttr ? window.escAttr(p.id) : safePaId}" data-type="${isRec ? 'Customer' : 'Supplier'}" data-name="${window.escAttr ? window.escAttr(p.name || '') : safePaName}">
                         <td><strong>${window.escHtml ? window.escHtml(p.name) : p.name}</strong></td>
                         <td class="number-col" style="color:var(--md-success);">${p.b30 > 0 ? formatMoney(p.b30) : '-'}</td>
                         <td class="number-col" style="color:#d97706;">${p.b60 > 0 ? formatMoney(p.b60) : '-'}</td>
@@ -13403,15 +13430,18 @@ if (data.id && splitConfirmed) {
                 `;
             }
             else if (reportType === 'gstr2_purchases') {
-                tableHeaders = ['Date', 'Bill No.', 'Supplier (GSTIN)', 'Taxable Val', 'CGST', 'SGST', 'Total ITC'];
+                tableHeaders = ['Date', 'Bill No.', 'Supplier (GSTIN)', 'Taxable Val', 'IGST', 'CGST', 'SGST', 'Total ITC'];
                 
                 const docs = (await window.getAllRecords('purchases', 'firmId', firmId) || []).filter(p => p.status !== 'Open' && p.status !== 'Cancelled' && p.date >= fromDate && p.date <= toDate && p.invoiceType !== 'Non-GST');
                 docs.sort((a,b) => window.Utils.safeDate(a.date) - window.Utils.safeDate(b.date));
                 
-                let tTaxable = 0, tCgst = 0, tSgst = 0, tItc = 0, b2bCount = 0;
+                const bizGstr2 = await window.getRecordById('businessProfile', firmId) || {};
+                const bizGstr2Code = String(bizGstr2.gst || '').trim().slice(0, 2);
+                const bizGstr2State = String(bizGstr2.state || '').trim().toLowerCase();
+                let tTaxable = 0, tIgst = 0, tCgst = 0, tSgst = 0, tItc = 0, b2bCount = 0;
                 docs.forEach(p => {
                     const supplierObj = (UI.state.rawData.ledgers || []).find(l => String(l.id) === String(p.supplierId));
-                    const snapshotGst = (p.supplierGst || p.gstin || (supplierObj && supplierObj.gst) || '').trim();
+                    const snapshotGst = (p.supplierGst || p.gstin || (supplierObj && supplierObj.gst) || '').trim().toUpperCase();
                     if (snapshotGst.length !== 15) return;
                     b2bCount++;
                     p.supplierGst = snapshotGst;
@@ -13419,11 +13449,23 @@ if (data.id && splitConfirmed) {
                     const rawSub = Math.abs(parseFloat(p.subtotal) || 0);
                     let discAmt = p.discountType === '%' ? (rawSub * ((parseFloat(p.discount) || 0) / 100)) : Math.abs(parseFloat(p.discount) || 0);
                     if (discAmt > rawSub) discAmt = rawSub;
+                    const isPostTax = (p.discountLogic || localStorage.getItem('sollo_discount_logic') || 'pre_tax') === 'post_tax';
                     const gst = Math.abs(parseFloat(p.totalGst) || 0) * mult;
-                    const taxable = (rawSub > 0 ? (rawSub - discAmt) : (Math.abs(parseFloat(p.grandTotal) || 0) - Math.abs(parseFloat(p.totalGst) || 0))) * mult;
-                    const halfGst = gst / 2;
+                    const taxable = (rawSub > 0 ? (isPostTax ? rawSub : (rawSub - discAmt)) : (Math.abs(parseFloat(p.grandTotal) || 0) - Math.abs(parseFloat(p.totalGst) || 0))) * mult;
+                    const supGstCode = snapshotGst.slice(0, 2);
+                    const supStateNorm = String(p.placeOfSupply || p.supplierState || (supplierObj && supplierObj.state) || '').trim().toLowerCase();
+                    const isInterStateByMeta = (bizGstr2Code && /^\d{2}$/.test(bizGstr2Code) && /^\d{2}$/.test(supGstCode))
+                        ? (bizGstr2Code !== supGstCode)
+                        : (bizGstr2State && supStateNorm ? bizGstr2State !== supStateNorm : false);
+                    const rawIg = Math.abs(parseFloat(p.igstTotal) || 0);
+                    const rawCg = Math.abs(parseFloat(p.cgstTotal) || 0);
+                    const rawSg = Math.abs(parseFloat(p.sgstTotal) || 0);
+                    const isIgst = rawIg > 0.009 || p.isIGST === true || p.gstType === 'IGST' || (isInterStateByMeta && Math.abs(gst) > 0.009);
+                    const rowIgst = isIgst ? (rawIg > 0.009 ? rawIg * mult : gst) : 0;
+                    const rowCgst = isIgst ? 0 : (rawCg > 0.009 ? rawCg * mult : gst / 2);
+                    const rowSgst = isIgst ? 0 : (rawSg > 0.009 ? rawSg * mult : gst / 2);
                     
-                    tTaxable += taxable; tCgst += halfGst; tSgst += halfGst; tItc += gst;
+                    tTaxable += taxable; tIgst += rowIgst; tCgst += rowCgst; tSgst += rowSgst; tItc += gst;
                     
                     const billNo = (p.invoiceNo || p.poNo || '').trim();
                     const refNo = (p.orderNo || '').trim();
@@ -13437,8 +13479,9 @@ if (data.id && splitConfirmed) {
                         <td class="uni-doc-col"><strong>${docLabel}</strong> ${mult < 0 ? `<span class="uni-pill uni-pill-ret" style="color:var(--md-error); font-size:9px; font-weight:800;">DR NOTE</span>` : ''}${refSub}</td>
                         <td>${window.escHtml ? window.escHtml(p.supplierName) : p.supplierName} <br><span style="font-size:10px; color:var(--md-text-muted); font-family: monospace;">${window.escHtml ? window.escHtml(p.supplierGst || 'UNREGISTERED') : (p.supplierGst || 'UNREGISTERED')}</span></td>
                         <td class="number-col">${formatMoney(taxable)}</td>
-                        <td class="number-col" style="color:var(--md-primary);">${formatMoney(halfGst)}</td>
-                        <td class="number-col" style="color:var(--md-primary);">${formatMoney(halfGst)}</td>
+                        <td class="number-col" style="color:var(--md-primary);">${formatMoney(rowIgst)}</td>
+                        <td class="number-col" style="color:var(--md-primary);">${formatMoney(rowCgst)}</td>
+                        <td class="number-col" style="color:var(--md-primary);">${formatMoney(rowSgst)}</td>
                         <td class="number-col"><strong style="color: var(--md-success);">${formatMoney(gst)}</strong></td>
                     </tr>`;
                 });
@@ -13453,6 +13496,7 @@ if (data.id && splitConfirmed) {
                     tableRowsHTML += `<tr class="total-row">
                         <td colspan="3" style="text-align:right;">TOTAL ITC:</td>
                         <td class="number-col">${formatMoney(tTaxable)}</td>
+                        <td class="number-col">${formatMoney(tIgst)}</td>
                         <td class="number-col">${formatMoney(tCgst)}</td>
                         <td class="number-col">${formatMoney(tSgst)}</td>
                         <td class="number-col" style="color: var(--md-success);">${formatMoney(tItc)}</td>
@@ -14387,12 +14431,12 @@ setInterval(() => {
 // ==========================================
 let inactivityTimer;
 let lastActivityAt = Date.now();
-const getIdleTimeout = () => 5 * 60 * 1000;
+const getIdleTimeout = () => localStorage.getItem('sollo_app_pin') ? (5 * 60 * 1000) : (30 * 1000);
 const isLockScreenHidden = (el) => !el || window.getComputedStyle(el).display === 'none';
 const triggerPrivacyLock = () => {
-    if (!localStorage.getItem('sollo_app_pin')) return;
     const lockScreen = document.getElementById('app-lock-screen');
     if (lockScreen && isLockScreenHidden(lockScreen)) {
+        if (window.resetLockPinPad) window.resetLockPinPad();
         lockScreen.style.transition = 'opacity 0.2s ease';
         lockScreen.style.opacity = '1';
         lockScreen.style.display = 'flex';
@@ -14403,8 +14447,8 @@ const resetInactivityTimer = (force) => {
     const now = Date.now();
     if (!force && now - lastActivityAt < 3000 && inactivityTimer) return;
     lastActivityAt = now;
+    window.solloLastActivityAt = now;
     clearTimeout(inactivityTimer);
-    if (!localStorage.getItem('sollo_app_pin')) return;
     const lockScreen = document.getElementById('app-lock-screen');
     if (lockScreen && isLockScreenHidden(lockScreen)) {
         inactivityTimer = setTimeout(triggerPrivacyLock, getIdleTimeout());
@@ -14456,11 +14500,18 @@ document.addEventListener('input', (e) => {
         }
     }
     
-    // 2. Phone Number Formatting: Strips accidental letters, limits to 10 digits
+    // 2. Phone Number Formatting: Allow +91, leading 0, and digits while typing; normalized to 10 digits on Save
     if (target.id.toLowerCase().includes('phone') || target.id.toLowerCase().includes('mobile')) {
-        // Only format if it's a text/tel input (avoids breaking strict <input type="number"> fields)
         if (target.type !== 'number') {
-            target.value = target.value.replace(/[^0-9]/g, '').substring(0, 10);
+            const start = target.selectionStart;
+            const cleaned = target.value.replace(/[^0-9+]/g, '').replace(/(?!^)\+/g, '').substring(0, 15);
+            if (target.value !== cleaned) {
+                target.value = cleaned;
+                if (document.activeElement === target && start !== null) {
+                    const pos = Math.min(start, cleaned.length);
+                    target.setSelectionRange(pos, pos);
+                }
+            }
         }
     }
 });
@@ -14553,7 +14604,10 @@ window.AnalyticsEngine = {
             // Accurately calculate the true discount applied to this invoice
             let rawSubtotal = 0;
             (sale.items || []).forEach(row => rawSubtotal += (Math.abs(parseFloat(row.qty))||0) * (parseFloat(row.rate)||0));
+            const escAudit = (s) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(s) : String(s || '');
             let discountAmt = sale.discountType === '%' ? (rawSubtotal * ((parseFloat(sale.discount)||0)/100)) : (parseFloat(sale.discount)||0);
+            if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
+            if (discountAmt < 0) discountAmt = 0;
             let discountRatio = rawSubtotal > 0 ? (discountAmt / rawSubtotal) : 0;
 
             (sale.items || []).forEach(row => {
@@ -14567,7 +14621,7 @@ window.AnalyticsEngine = {
                         const lossPerItem = buyPrice - netSellPrice;
                         const totalLoss = lossPerItem * Math.abs(parseFloat(row.qty) || 0);
                         invoiceLeakage += totalLoss;
-                        invoiceIssues.push(`• <strong>${row.name}</strong><br>Sold @ ₹${window.fmtINR(netSellPrice)} (Cost: ₹${window.fmtINR(buyPrice)})`);
+                        invoiceIssues.push(`• <strong>${escAudit(row.name)}</strong><br>Sold @ ₹${window.fmtINR(netSellPrice)} (Cost: ₹${window.fmtINR(buyPrice)})`);
                     }
                 }
             });
@@ -14578,10 +14632,10 @@ window.AnalyticsEngine = {
                 leakageHtml += `
                     <div style="border-bottom: 1px solid var(--md-outline-variant); background: transparent; padding: 14px 20px;">
                         <div style="display: flex; justify-content: space-between; font-weight: 800; color: var(--md-on-surface); margin-bottom: 4px; font-size: 14px;">
-                            <span>Inv: ${sale.invoiceNo || 'N/A'} <span style="color:var(--md-text-muted); font-size:11px; font-weight:600;">(${window.Utils.formatDateDisplay(sale.date)})</span></span>
+                            <span>Inv: ${escAudit(sale.invoiceNo || 'N/A')} <span style="color:var(--md-text-muted); font-size:11px; font-weight:600;">(${window.Utils.formatDateDisplay(sale.date)})</span></span>
                             <span style="color: var(--md-error); font-variant-numeric: tabular-nums;">Loss: -₹${window.fmtINR(invoiceLeakage)}</span>
                         </div>
-                        <div style="font-size: 12px; color: var(--md-text-muted); font-weight: 600;">Customer: ${sale.customerName || 'Cash Sale'}</div>
+                        <div style="font-size: 12px; color: var(--md-text-muted); font-weight: 600;">Customer: ${escAudit(sale.customerName || 'Cash Sale')}</div>
                         <div style="font-size: 12px; color: var(--md-on-surface); margin-top: 6px; line-height: 1.5;">${invoiceIssues.join('<br>')}</div>
                     </div>
                 `;
@@ -14636,7 +14690,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             // 2. Force the browser to wake up and redraw the inputs
             setTimeout(() => {
-                const activeInputs = document.querySelectorAll('.activity-screen:not(.hidden) input, .activity-screen:not(.hidden) select');
+                const activeInputs = document.querySelectorAll('.activity-screen.open input, .activity-screen.open select');
                 activeInputs.forEach(el => {
                     if (el.value) {
                         // Triggers the CSS to reveal the text
@@ -14646,7 +14700,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 
                 // 3. Force a physical hardware repaint
-                const activeForm = document.querySelector('.activity-screen:not(.hidden)');
+                const activeForm = document.querySelector('.activity-screen.open');
                 if (activeForm) {
                     activeForm.style.transform = 'translateZ(0)';
                     setTimeout(() => activeForm.style.transform = 'none', 10);

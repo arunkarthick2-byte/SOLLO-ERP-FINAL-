@@ -106,6 +106,18 @@
         
         <button id="lock-unlock-action-btn" onclick="window.handleLockScreenBtn()" class="lock-unlock-btn">Unlock App</button>
     </div>
+    <script>
+        if (localStorage.getItem('sollo_app_pin')) {
+            var ls = document.getElementById('app-lock-screen');
+            var pb = document.getElementById('lock-pin-Entry-box');
+            var ub = document.getElementById('lock-unlock-action-btn');
+            var st = document.getElementById('lock-screen-subtitle');
+            if (ls) { ls.style.transition = 'none'; ls.style.opacity = '1'; ls.style.display = 'flex'; }
+            if (pb) pb.style.display = 'flex';
+            if (ub) ub.style.display = 'none';
+            if (st) st.innerText = 'Enter your 4-digit PIN to unlock.';
+        }
+    </script>
 
     <div id="splash-screen" class="splash-screen custom-splash">
         <!-- Pulsing App Icon -->
@@ -1191,7 +1203,58 @@ Data & Security</strong>
 <script>
     (function() {
         let setupPinBuffer = '';
+        let setupFirstPin = '';
         let lockPinBuffer = '';
+        let isPinBusy = false;
+        let failedAttempts = parseInt(localStorage.getItem('sollo_pin_fails') || '0', 10) || 0;
+        let lockCooldownUntil = parseInt(localStorage.getItem('sollo_pin_cooldown') || '0', 10) || 0;
+        let lastCooldownToastAt = 0;
+        let cooldownTimer = null;
+        const savePinLockState = () => {
+            if (failedAttempts > 0) localStorage.setItem('sollo_pin_fails', String(failedAttempts));
+            else localStorage.removeItem('sollo_pin_fails');
+            if (lockCooldownUntil > Date.now()) localStorage.setItem('sollo_pin_cooldown', String(lockCooldownUntil));
+            else localStorage.removeItem('sollo_pin_cooldown');
+        };
+
+        const startCooldownCountdown = () => {
+            clearInterval(cooldownTimer);
+            const tick = () => {
+                const secs = Math.ceil((lockCooldownUntil - Date.now()) / 1000);
+                const subTitle = document.getElementById('lock-screen-subtitle');
+                const labelEl = document.getElementById('pin-modal-label');
+                const hasPin = Boolean(localStorage.getItem('sollo_app_pin'));
+                if (secs > 0) {
+                    const msg = `Too many wrong attempts. Wait ${secs}s`;
+                    if (subTitle && hasPin) {
+                        subTitle.innerText = msg;
+                        subTitle.style.color = 'var(--md-error, #ba1a1a)';
+                    }
+                    if (labelEl && hasPin) {
+                        labelEl.innerText = msg;
+                        labelEl.style.color = 'var(--md-error, #ba1a1a)';
+                    }
+                } else {
+                    clearInterval(cooldownTimer);
+                    cooldownTimer = null;
+                    lockCooldownUntil = 0;
+                    savePinLockState();
+                    if (subTitle && hasPin) {
+                        subTitle.innerText = 'Enter your 4-digit PIN to unlock.';
+                        subTitle.style.color = '';
+                    }
+                    if (labelEl && hasPin) {
+                        labelEl.innerText = 'Enter Current 4-Digit PIN';
+                        labelEl.style.color = '';
+                    }
+                }
+            };
+            tick();
+            cooldownTimer = setInterval(tick, 1000);
+        };
+        if (Date.now() < lockCooldownUntil && localStorage.getItem('sollo_app_pin')) {
+            setTimeout(startCooldownCountdown, 0);
+        }
 
         const clearAnyStuckBlur = () => {
             const shell = document.getElementById('app-shell');
@@ -1222,6 +1285,12 @@ Data & Security</strong>
                     dot.style.borderColor = 'var(--md-primary, #0061a4)';
                 }
             });
+        };
+
+        window.resetLockPinPad = () => {
+            lockPinBuffer = '';
+            isPinBusy = false;
+            renderDots('lock-pin-dots', 0);
         };
 
         const syncPinUI = () => {
@@ -1257,21 +1326,26 @@ Data & Security</strong>
                     if (unlockBtn) unlockBtn.style.display = 'inline-block';
                 }
             }
+            if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
         };
 
         window.openPinSetupModal = () => {
             if (document.activeElement) document.activeElement.blur();
             clearAnyStuckBlur();
             setupPinBuffer = '';
+            setupFirstPin = '';
+            isPinBusy = false;
             renderDots('setup-pin-dots', 0);
 
             const savedPin = localStorage.getItem('sollo_app_pin');
             const titleEl = document.getElementById('pin-modal-title');
             const labelEl = document.getElementById('pin-modal-label');
+            if (labelEl) labelEl.style.color = '';
 
             if (savedPin) {
                 if (titleEl) titleEl.innerText = 'Disable Security PIN';
                 if (labelEl) labelEl.innerText = 'Enter Current 4-Digit PIN';
+                if (Date.now() < lockCooldownUntil) startCooldownCountdown();
             } else {
                 if (titleEl) titleEl.innerText = 'Set Security PIN';
                 if (labelEl) labelEl.innerText = 'Create 4-Digit PIN';
@@ -1293,6 +1367,9 @@ Data & Security</strong>
         };
 
         window.closePinSetupModal = () => {
+            setupPinBuffer = '';
+            setupFirstPin = '';
+            isPinBusy = false;
             const modal = document.getElementById('sheet-pin-setup');
             const backdrop = document.getElementById('pin-setup-backdrop');
             if (modal) modal.classList.remove('pin-modal-open');
@@ -1306,6 +1383,20 @@ Data & Security</strong>
         };
 
         window.pressSetupPin = (key) => {
+            if (isPinBusy) return;
+            const labelEl = document.getElementById('pin-modal-label');
+            if (localStorage.getItem('sollo_app_pin') && Date.now() < lockCooldownUntil) {
+                const secs = Math.ceil((lockCooldownUntil - Date.now()) / 1000);
+                if (labelEl) {
+                    labelEl.innerText = `Too many wrong attempts. Wait ${secs}s`;
+                    labelEl.style.color = 'var(--md-error, #ba1a1a)';
+                }
+                if (Date.now() - lastCooldownToastAt > 1200) {
+                    lastCooldownToastAt = Date.now();
+                    if (window.Utils) window.Utils.showToast(`Too many wrong attempts. Wait ${secs}s`, 'error');
+                }
+                return;
+            }
             if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('light');
             if (key === 'CLR') {
                 setupPinBuffer = '';
@@ -1316,6 +1407,7 @@ Data & Security</strong>
             }
             renderDots('setup-pin-dots', setupPinBuffer.length);
             if (setupPinBuffer.length === 4) {
+                isPinBusy = true;
                 setTimeout(() => window.saveOrDisablePin(), 120);
             }
         };
@@ -1343,41 +1435,103 @@ Data & Security</strong>
         window.saveOrDisablePin = async () => {
             const val = setupPinBuffer;
             const savedPin = localStorage.getItem('sollo_app_pin');
+            const labelEl = document.getElementById('pin-modal-label');
 
             if (val.length !== 4) {
+                isPinBusy = false;
                 if (window.Utils) window.Utils.showToast('Please enter a 4-digit PIN');
                 return;
             }
 
             if (savedPin) {
                 if (await verifyPinMatch(val, savedPin)) {
+                    failedAttempts = 0;
+                    lockCooldownUntil = 0;
+                    savePinLockState();
                     localStorage.removeItem('sollo_app_pin');
                     if (window.Utils) window.Utils.showToast('Security PIN Disabled');
                     window.closePinSetupModal();
-                    setupPinBuffer = '';
-                    renderDots('setup-pin-dots', 0);
                     syncPinUI();
                 } else {
-                    if (window.Utils) window.Utils.showToast('Incorrect PIN');
+                    failedAttempts += 1;
+                    if (failedAttempts >= 5) {
+                        lockCooldownUntil = Date.now() + 30000;
+                        lastCooldownToastAt = Date.now();
+                        failedAttempts = 0;
+                        savePinLockState();
+                        startCooldownCountdown();
+                        if (window.Utils) window.Utils.showToast('Too many wrong attempts. Wait 30s', 'error');
+                    } else {
+                        savePinLockState();
+                        if (labelEl) {
+                            labelEl.innerText = `Incorrect PIN (${failedAttempts}/5 attempts)`;
+                            labelEl.style.color = 'var(--md-error, #ba1a1a)';
+                        }
+                        if (window.Utils) window.Utils.showToast(`Incorrect PIN (${failedAttempts}/5)`, 'error');
+                    }
                     renderDots('setup-pin-dots', 4, true);
                     if (window.UI && window.UI.triggerError) window.UI.triggerError('setup-pin-dots');
                     setTimeout(() => {
                         setupPinBuffer = '';
                         renderDots('setup-pin-dots', 0);
+                        isPinBusy = false;
                     }, 400);
                 }
+            } else if (!setupFirstPin) {
+                setupFirstPin = val;
+                setupPinBuffer = '';
+                renderDots('setup-pin-dots', 0);
+                if (labelEl) {
+                    labelEl.innerText = 'Re-enter 4-Digit PIN to Confirm';
+                    labelEl.style.color = '';
+                }
+                isPinBusy = false;
+            } else if (val !== setupFirstPin) {
+                if (labelEl) {
+                    labelEl.innerText = 'PINs did not match. Try again.';
+                    labelEl.style.color = 'var(--md-error, #ba1a1a)';
+                }
+                if (window.Utils) window.Utils.showToast('PINs did not match. Try again.', 'error');
+                renderDots('setup-pin-dots', 4, true);
+                if (window.UI && window.UI.triggerError) window.UI.triggerError('setup-pin-dots');
+                setTimeout(() => {
+                    setupFirstPin = '';
+                    setupPinBuffer = '';
+                    renderDots('setup-pin-dots', 0);
+                    if (labelEl) {
+                        labelEl.innerText = 'Create 4-Digit PIN';
+                        labelEl.style.color = '';
+                    }
+                    isPinBusy = false;
+                }, 600);
             } else {
                 const hashedPin = await hashPin(val);
                 localStorage.setItem('sollo_app_pin', hashedPin);
                 if (window.Utils) window.Utils.showToast('Security PIN Enabled 🔒');
                 window.closePinSetupModal();
-                setupPinBuffer = '';
-                renderDots('setup-pin-dots', 0);
                 syncPinUI();
             }
         };
 
         window.pressLockPin = (key) => {
+            if (isPinBusy) return;
+            const subTitle = document.getElementById('lock-screen-subtitle');
+            if (Date.now() < lockCooldownUntil) {
+                const secs = Math.ceil((lockCooldownUntil - Date.now()) / 1000);
+                if (subTitle) {
+                    subTitle.innerText = `Too many wrong attempts. Wait ${secs}s`;
+                    subTitle.style.color = 'var(--md-error, #ba1a1a)';
+                }
+                if (Date.now() - lastCooldownToastAt > 1200) {
+                    lastCooldownToastAt = Date.now();
+                    if (window.Utils) window.Utils.showToast(`Too many wrong attempts. Wait ${secs}s`, 'error');
+                }
+                return;
+            }
+            if (subTitle && subTitle.style.color) {
+                subTitle.innerText = 'Enter your 4-digit PIN to unlock.';
+                subTitle.style.color = '';
+            }
             if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('light');
             if (key === 'CLR') {
                 lockPinBuffer = '';
@@ -1388,6 +1542,7 @@ Data & Security</strong>
             }
             renderDots('lock-pin-dots', lockPinBuffer.length);
             if (lockPinBuffer.length === 4) {
+                isPinBusy = true;
                 setTimeout(() => window.verifyAppLockPin(), 120);
             }
         };
@@ -1395,28 +1550,54 @@ Data & Security</strong>
         window.verifyAppLockPin = async () => {
             const savedPin = localStorage.getItem('sollo_app_pin');
             const lockScreen = document.getElementById('app-lock-screen');
-            if (!savedPin || !lockScreen) return;
+            const subTitle = document.getElementById('lock-screen-subtitle');
+            if (!savedPin || !lockScreen) { isPinBusy = false; return; }
 
             if (await verifyPinMatch(lockPinBuffer, savedPin)) {
                 if (!savedPin.startsWith('sha256:') && !savedPin.startsWith('fnv:')) {
                     localStorage.setItem('sollo_app_pin', await hashPin(lockPinBuffer));
                 }
+                failedAttempts = 0;
+                lockCooldownUntil = 0;
+                savePinLockState();
+                if (subTitle) {
+                    subTitle.innerText = 'Enter your 4-digit PIN to unlock.';
+                    subTitle.style.color = '';
+                }
                 lockPinBuffer = '';
                 renderDots('lock-pin-dots', 0);
+                lockScreen.style.transition = 'opacity 0.25s ease';
                 lockScreen.style.opacity = '0';
                 clearAnyStuckBlur();
                 setTimeout(() => {
                     lockScreen.style.display = 'none';
+                    isPinBusy = false;
                     if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
                     if (window.UI && window.UI.safeResizeChart) window.UI.safeResizeChart();
-                }, 300);
+                }, 260);
             } else {
-                if (window.Utils) window.Utils.showToast('Incorrect PIN');
+                failedAttempts += 1;
+                if (failedAttempts >= 5) {
+                    lockCooldownUntil = Date.now() + 30000;
+                    lastCooldownToastAt = Date.now();
+                    failedAttempts = 0;
+                    savePinLockState();
+                    startCooldownCountdown();
+                    if (window.Utils) window.Utils.showToast('Too many wrong attempts. Wait 30s', 'error');
+                } else {
+                    savePinLockState();
+                    if (subTitle) {
+                        subTitle.innerText = `Incorrect PIN (${failedAttempts}/5 attempts)`;
+                        subTitle.style.color = 'var(--md-error, #ba1a1a)';
+                    }
+                    if (window.Utils) window.Utils.showToast(`Incorrect PIN (${failedAttempts}/5)`, 'error');
+                }
                 renderDots('lock-pin-dots', 4, true);
                 if (window.UI && window.UI.triggerError) window.UI.triggerError('lock-pin-dots');
                 setTimeout(() => {
                     lockPinBuffer = '';
                     renderDots('lock-pin-dots', 0);
+                    isPinBusy = false;
                 }, 400);
             }
         };
@@ -1425,13 +1606,14 @@ Data & Security</strong>
             const savedPin = localStorage.getItem('sollo_app_pin');
             const lockScreen = document.getElementById('app-lock-screen');
             if (!savedPin) {
+                lockScreen.style.transition = 'opacity 0.25s ease';
                 lockScreen.style.opacity = '0';
                 clearAnyStuckBlur();
                 setTimeout(() => {
                     lockScreen.style.display = 'none';
                     if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
                     if (window.UI && window.UI.safeResizeChart) window.UI.safeResizeChart();
-                }, 300);
+                }, 260);
             } else {
                 window.verifyAppLockPin();
             }
@@ -1447,6 +1629,7 @@ Data & Security</strong>
             if (localStorage.getItem('sollo_app_pin')) {
                 const lockScreen = document.getElementById('app-lock-screen');
                 if (lockScreen) {
+                    window.resetLockPinPad();
                     lockScreen.style.opacity = '1';
                     lockScreen.style.display = 'flex';
                 }
@@ -1750,8 +1933,11 @@ Data & Security</strong>
                 <span class="material-symbols-outlined tap-target" style="padding: 4px;">close</span>
                 <span id="form-title-sales" style="font-size: 18px; font-weight: 500;">New Sales Invoice</span>
             </div>
-            <!-- Blank spacer to keep the title perfectly centered -->
-            <div style="display: flex; gap: 8px; margin-left: auto; width: 44px;"></div>
+            <div style="display: flex; gap: 8px; margin-left: auto; align-items: center;">
+                <div id="btn-delete-sales" class="icon-circle tap-target hidden" style="width: 36px; height: 36px; background: rgba(186, 26, 26, 0.1); color: var(--md-error);">
+                    <span class="material-symbols-outlined" style="font-size: 20px;">delete</span>
+                </div>
+            </div>
         </div>
         <div class="activity-content">
             <form id="form-sales">
@@ -1986,8 +2172,11 @@ Data & Security</strong>
                 <span class="material-symbols-outlined tap-target" style="padding: 4px;">close</span>
                 <span id="form-title-purchase" style="font-size: 18px; font-weight: 500;">New Purchase Bill</span>
             </div>
-            <!-- Blank spacer to keep the title perfectly centered -->
-            <div style="display: flex; gap: 8px; margin-left: auto; width: 44px;"></div>
+            <div style="display: flex; gap: 8px; margin-left: auto; align-items: center;">
+                <div id="btn-delete-purchase" class="icon-circle tap-target hidden" style="width: 36px; height: 36px; background: rgba(186, 26, 26, 0.1); color: var(--md-error);">
+                    <span class="material-symbols-outlined" style="font-size: 20px;">delete</span>
+                </div>
+            </div>
         </div>
         <div class="activity-content">
             <form id="form-purchase">
@@ -2532,6 +2721,16 @@ Data & Security</strong>
                                 </select>
                             </div>
                         </div>
+                    </div>
+                    <div class="premium-row" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px;">
+                        <div style="flex: 1; min-width: 0;">
+                            <strong style="display: block; font-size: 14.5px; color: var(--md-on-surface); font-weight: 700;">Mute Overdue Alerts</strong>
+                            <small style="display: block; color: var(--md-text-muted); font-size: 12px; margin-top: 2px;">Hide this party from Home overdue alarms</small>
+                        </div>
+                        <label class="ios-toggle-wrapper tap-target" style="flex-shrink: 0;">
+                            <input type="checkbox" id="ledger-mute-overdue" name="muteOverdue">
+                            <span class="ios-slider"></span>
+                        </label>
                     </div>
                 </div>
 
@@ -5528,23 +5727,39 @@ Data & Security</strong>
                 sp.classList.add('fade-out', 'hidden');
             }
         }, 6000);
-        window.addEventListener('load', function() {
-            var loadSeq = function(urls, idx) {
-                if (idx >= urls.length) return;
-                var s = document.createElement('script');
-                s.src = urls[idx];
-                s.onload = function() { loadSeq(urls, idx + 1); };
-                s.onerror = function() { loadSeq(urls, idx + 1); };
-                document.body.appendChild(s);
+        (function() {
+            var loadedMap = {};
+            var loadScriptOnce = function(url) {
+                if (loadedMap[url]) return loadedMap[url];
+                loadedMap[url] = new Promise(function(resolve) {
+                    var s = document.createElement('script');
+                    s.src = url;
+                    s.async = false;
+                    s.onload = function() { resolve(true); };
+                    s.onerror = function() { resolve(false); };
+                    document.body.appendChild(s);
+                });
+                return loadedMap[url];
             };
-            loadSeq([
-                'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js',
-                'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js',
-                'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js',
-                'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-                'https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js'
-            ], 0);
-        });
+            window.ensurePdfLibs = function() {
+                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js')
+                    .then(function() { return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js'); })
+                    .then(function() { return loadScriptOnce('https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js'); });
+            };
+            window.ensureXlsxLib = function() {
+                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+            };
+            var warmHeavyLibs = function() {
+                window.ensurePdfLibs().then(function() {
+                    if (window.requestIdleCallback) requestIdleCallback(window.ensureXlsxLib, { timeout: 5000 });
+                    else setTimeout(window.ensureXlsxLib, 1500);
+                });
+            };
+            window.addEventListener('load', function() {
+                if (window.requestIdleCallback) requestIdleCallback(warmHeavyLibs, { timeout: 3500 });
+                else setTimeout(warmHeavyLibs, 2500);
+            });
+        })();
     </script>
     <script async defer src="https://apis.google.com/js/api.js" onload="if(window.gapiLoaded) window.gapiLoaded()"></script>
     <script async defer src="https://accounts.google.com/gsi/client" onload="if(window.gisLoaded) window.gisLoaded()"></script>
@@ -5729,11 +5944,7 @@ Data & Security</strong>
 
         document.addEventListener('DOMContentLoaded', () => {
 
-            // ENTERPRISE UPGRADE: Load saved PDF Theme
-            const savedTheme = localStorage.getItem('sollo_invoice_theme');
-            if (savedTheme && document.getElementById('profile-invoice-theme')) {
-                document.getElementById('profile-invoice-theme').value = savedTheme;
-            }
+            // Invoice theme is loaded directly in document settings
 
             // ENTERPRISE UPGRADE: Dynamic DatePicker Initialization & Universal Mobile Sync
             const today = typeof Utils !== 'undefined' && Utils.getLocalDate ? Utils.getLocalDate() : new Date().toISOString().split('T')[0];
@@ -6015,32 +6226,26 @@ Data & Security</strong>
                     window.openSolloMonthPicker(el);
                 });
             });
-            // UPGRADE 4: Smart Offline / Online Listener
-            const banner = document.getElementById('offline-banner');
+            // UPGRADE 4: Smart Offline / Online Listener (Non-intrusive Toast)
             window.addEventListener('offline', () => {
-                banner.innerHTML = '<span class="material-symbols-outlined" style="font-size: 16px; margin-right: 6px;">wifi_off</span>Working Offline - Changes saved locally';
-                banner.classList.remove('online');
-                banner.classList.add('show');
+                if (window.Utils && window.Utils.showToast) {
+                    window.Utils.showToast('📡 Working Offline — Changes saved locally');
+                }
             });
             window.addEventListener('online', () => {
-                banner.innerHTML = '<span class="material-symbols-outlined" style="font-size: 16px; margin-right: 6px;">wifi</span>Back Online';
-                banner.classList.add('online');
+                if (window.Utils && window.Utils.showToast) {
+                    window.Utils.showToast('🌐 Back Online');
+                }
                 setTimeout(async () => {
                     let synced = false;
                     if (window.Cloud && typeof window.Cloud.autoBackup === 'function') {
                         try { synced = (await window.Cloud.autoBackup()) === true; } catch (e) {}
                     }
-                    banner.innerHTML = synced
-                        ? '<span class="material-symbols-outlined" style="font-size: 16px; margin-right: 6px;">cloud_done</span>Cloud Sync Complete'
-                        : '<span class="material-symbols-outlined" style="font-size: 16px; margin-right: 6px;">wifi</span>Back Online';
-                    setTimeout(() => banner.classList.remove('show'), 2500);
+                    if (synced && window.Utils && window.Utils.showToast) {
+                        window.Utils.showToast('☁️ Cloud Sync Complete');
+                    }
                 }, 1500);
             });
-
-            // Check initial state
-            if (!navigator.onLine) {
-                banner.classList.add('show');
-            }
 
             // ==========================================
             // ENTERPRISE UPGRADE: CUSTOM ALERT OVERRIDE (DISABLED TO PREVENT RACE CONDITIONS)
