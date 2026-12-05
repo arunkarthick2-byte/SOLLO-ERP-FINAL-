@@ -1114,23 +1114,13 @@ Data & Security</strong>
                         <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                     </div>
 
-                    <div class="m3-card tap-target setting-btn" data-action="autofix" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border: 1px solid var(--md-outline-variant); border-radius: 0;">
+                    <div class="m3-card tap-target setting-btn" data-action="autofix" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border: 1px solid var(--md-outline-variant); border-radius: 0 0 8px 8px;">
                         <div class="icon-circle" style="background: rgba(245, 127, 23, 0.1); color: #f57f17; width: 44px; height: 44px; flex-shrink: 0; box-shadow: none;">
                             <span class="material-symbols-outlined" style="font-size: 22px;">healing</span>
                         </div>
                         <div style="flex: 1;">
                             <strong style="font-size:15px; color: var(--md-on-surface);">Auto-Fix Stock & Capital</strong>
                             <small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Recalculate warehouse from scratch</small>
-                        </div>
-                    </div>
-
-                    <div class="m3-card tap-target setting-btn" data-action="archive" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border: 1px solid var(--md-outline-variant); border-radius: 0 0 8px 8px; border-top: none;">
-                        <div class="icon-circle" style="background: rgba(106, 27, 154, 0.1); color: #6a1b9a; width: 44px; height: 44px; flex-shrink: 0; box-shadow: none;">
-                            <span class="material-symbols-outlined" style="font-size: 22px;">archive</span>
-                        </div>
-                        <div style="flex: 1;">
-                            <strong style="font-size:15px; color: var(--md-on-surface);">Cold Storage Archive</strong>
-                            <small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Compress old invoices to save space</small>
                         </div>
                     </div>
                 </div>
@@ -1849,7 +1839,8 @@ Data & Security</strong>
 
     <!-- 6. SMART SEARCH MENU (RESTORED TO FLOATING MODAL) -->
     <div id="sheet-smart-search" class="bottom-sheet" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 12px; display: flex; flex-direction: column; padding: 0; z-index: 6000; box-shadow: 0 12px 40px rgba(0,0,0,0.3); background: var(--md-surface, #ffffff); overflow: hidden;">
-        <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 12px 16px 0 16px;">
+        <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface, #ffffff); position: relative; padding: 0 16px;">
+            <div class="sheet-sticky-glass">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                 <strong id="smart-search-title" style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Search</strong>
                 <div style="display: flex; align-items: center; gap: 16px;">
@@ -1870,7 +1861,6 @@ Data & Security</strong>
             </div>
         </div>
                 
-        <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface, #ffffff); position: relative; padding: 0 16px;">
             <ul id="smart-search-results" style="margin: 0; padding: 0; padding-bottom: 16px; border: none; list-style: none; display: flex; flex-direction: column;"></ul>
         </div>
         <script>
@@ -2555,6 +2545,16 @@ Data & Security</strong>
                         <div class="premium-input-container">
                             <input type="text" inputmode="decimal" name="minStock" value="5" step="any" class="premium-input">
                         </div>
+                    </div>
+                    <div class="premium-row" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px;">
+                        <div style="flex: 1; min-width: 0;">
+                            <strong style="display: block; font-size: 14.5px; color: var(--md-on-surface); font-weight: 700;">Exclude from Stock Tracking</strong>
+                            <small style="display: block; color: var(--md-text-muted); font-size: 12px; margin-top: 2px;">Skip valuation, reorder &amp; dead-stock alerts (internal use)</small>
+                        </div>
+                        <label class="ios-toggle-wrapper tap-target" style="flex-shrink: 0;">
+                            <input type="checkbox" id="prod-skip-stock" name="skipStockTracking">
+                            <span class="ios-slider"></span>
+                        </label>
                     </div>
                 </div>
 
@@ -3742,18 +3742,18 @@ Data & Security</strong>
     
         <!-- 🚀 BALANCE SHEET DRILL-DOWN MENU -->
     <div id="sheet-bs-breakdown" class="bottom-sheet" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 12px; display: flex; flex-direction: column; padding: 0; z-index: 3000; box-shadow: 0 12px 40px rgba(0,0,0,0.3); background: var(--md-surface, #ffffff); overflow: hidden;">
-        <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <strong id="bs-breakdown-title" style="font-size: 16px; font-weight: 700; color: var(--md-on-surface);">Details</strong>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-breakdown')">close</span>
+        <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface);">
+            <div class="sheet-sticky-glass sheet-sticky-flush">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <strong id="bs-breakdown-title" style="font-size: 16px; font-weight: 700; color: var(--md-on-surface);">Details</strong>
+                    <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-breakdown')">close</span>
+                </div>
+                <div class="search-container" style="position: relative; margin-bottom: 10px;">
+                    <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
+                    <input type="text" id="bs-breakdown-search" enterkeyhint="search" placeholder="Search party or item..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsBreakdown) window._filterBsBreakdown(this.value)" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 15px; background: transparent; outline: none; box-sizing: border-box;">
+                    <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window._filterBsBreakdown) window._filterBsBreakdown('');">close</span>
+                </div>
             </div>
-            <div class="search-container" style="position: relative; margin-bottom: 10px;">
-                <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
-                <input type="text" id="bs-breakdown-search" enterkeyhint="search" placeholder="Search party or item..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsBreakdown) window._filterBsBreakdown(this.value)" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 15px; background: transparent; outline: none; box-sizing: border-box;">
-                <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window._filterBsBreakdown) window._filterBsBreakdown('');">close</span>
-            </div>
-        </div>
-                <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface);">
             <div id="bs-breakdown-list" style="display: flex; flex-direction: column; gap: 0;"></div>
         </div>
         <div style="padding: 16px; background: var(--md-surface); border-top: 1px solid var(--md-outline-variant); flex-shrink: 0;">
@@ -4822,9 +4822,10 @@ Data & Security</strong>
 
     <div id="sheet-products" class="bottom-sheet" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 12px; display: flex; flex-direction: column; padding: 0; z-index: 6000; box-shadow: 0 12px 40px rgba(0,0,0,0.3); background: var(--md-surface, #ffffff); overflow: hidden;">
         
-        <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 12px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <strong style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Add Products</strong>
+        <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface, #ffffff); position: relative; padding: 0 16px;">
+            <div class="sheet-sticky-glass">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <strong style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Add Products</strong>
                 <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-products')">close</span>
             </div>
             
@@ -4835,8 +4836,6 @@ Data & Security</strong>
             </div>
         </div>
         
-        <!-- Scrollable List Area -->
-        <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface, #ffffff); position: relative; padding: 0 16px;">
             <ul id="list-products" style="margin: 0; padding: 0; padding-bottom: 24px; border: none; list-style: none; display: flex; flex-direction: column;"></ul>
         </div>
         
@@ -4850,7 +4849,8 @@ Data & Security</strong>
             </div>
 
 <div id="sheet-linked-docs" class="bottom-sheet" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 12px; display: flex; flex-direction: column; padding: 0; z-index: 6000; box-shadow: 0 12px 40px rgba(0,0,0,0.3); background: var(--md-surface, #ffffff); overflow: hidden;">
-    <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 12px 16px 0 16px;">
+    <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface, #ffffff); position: relative; padding: 0 16px;">
+        <div class="sheet-sticky-glass">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
             <strong style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Link to Document(s)</strong>
             <div style="display: flex; align-items: center; gap: 16px;">
@@ -4867,7 +4867,6 @@ Data & Security</strong>
         </div>
     </div>
 
-    <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface, #ffffff); position: relative; padding: 0 16px;">
         <div class="sub-radio-row tap-target" style="justify-content: flex-start; gap: 12px; padding: 12px 4px; margin-bottom: 8px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);" onclick="if(window.app) window.app.selectLinkedDoc('', 'General Expense')">
             <span class="material-symbols-outlined" style="color: #ba1a1a; font-size: 20px;">link_off</span>
             <div style="display: flex; flex-direction: column;">
@@ -4905,17 +4904,19 @@ Data & Security</strong>
     </script>
 </div>
         <div id="activity-expense-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Expense Leakage</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportExpenseReportPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                <input type="search" id="search-expense-report" enterkeyhint="search" placeholder="Search expense category..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('expense-report-list', this.value)">
-                <div id="exp-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openDedReportFilter('expense')">This Month</div>
-                <span id="exp-tune-btn" class="material-symbols-outlined tap-target ded-tune-btn" onclick="app.openDedReportFilter('expense')">tune</span>
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Expense Leakage</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportExpenseReportPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                    <input type="search" id="search-expense-report" enterkeyhint="search" placeholder="Search expense category..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('expense-report-list', this.value)">
+                    <div id="exp-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openDedReportFilter('expense')">This Month</div>
+                    <span id="exp-tune-btn" class="material-symbols-outlined tap-target ded-tune-btn" onclick="app.openDedReportFilter('expense')">tune</span>
+                </div>
             </div>
             <input type="hidden" id="expense-report-from">
             <input type="hidden" id="expense-report-to">
@@ -4932,15 +4933,17 @@ Data & Security</strong>
     </div>
 
     <div id="activity-reorder-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Auto Reorder List</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportReorderReportPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                <input type="search" id="search-reorder-report" enterkeyhint="search" placeholder="Search item to reorder..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('reorder-report-list', this.value)">
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Auto Reorder List</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportReorderReportPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                    <input type="search" id="search-reorder-report" enterkeyhint="search" placeholder="Search item to reorder..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('reorder-report-list', this.value)">
+                </div>
             </div>
             <div class="ded-kpi-strip">
                 <div class="ded-kpi-cell">
@@ -4954,15 +4957,17 @@ Data & Security</strong>
     </div>
 
     <div id="activity-dead-stock-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Dead Stock Scanner</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportDeadStockPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                <input type="search" id="search-dead-stock" enterkeyhint="search" placeholder="Search unsold item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('dead-stock-list', this.value)">
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Dead Stock Scanner</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportDeadStockPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                    <input type="search" id="search-dead-stock" enterkeyhint="search" placeholder="Search unsold item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('dead-stock-list', this.value)">
+                </div>
             </div>
             <div class="ded-kpi-strip">
                 <div class="ded-kpi-cell">
@@ -4977,15 +4982,17 @@ Data & Security</strong>
     </div>
 
     <div id="activity-profit-leakage-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Profit Leakage Audit</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportProfitLeakagePDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                <input type="search" id="search-profit-leakage" enterkeyhint="search" placeholder="Search item, customer or bill..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('profit-leakage-list', this.value)">
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Profit Leakage Audit</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportProfitLeakagePDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                    <input type="search" id="search-profit-leakage" enterkeyhint="search" placeholder="Search item, customer or bill..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('profit-leakage-list', this.value)">
+                </div>
             </div>
             <div class="ded-kpi-strip">
                 <div class="ded-kpi-cell">
@@ -4998,18 +5005,20 @@ Data & Security</strong>
         </div>
     </div>
     <div id="activity-rate-card-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Party Rate Card</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportRateCardPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline); margin-right: 4px;" onclick="if(window.UI) UI.openSmartSearch('party', 'rate-card-party')">search</span>
-                <div id="rc-party-display" class="tap-target ded-party-search-trigger" onclick="if(window.UI) UI.openSmartSearch('party', 'rate-card-party')">Select Party...</div>
-                <span id="btn-clear-rc-party" class="material-symbols-outlined tap-target" onclick="event.stopPropagation(); if(window.app) window.app.openRateCardReport(); this.style.display='none';" style="display: none; font-size: 20px; color: var(--md-text-muted); padding: 4px; cursor: pointer;">close</span>
-                <input type="hidden" id="rc-party-id">
-                <div id="rc-party-type-badge" class="ws-trans-sum-badge" style="display: none;">Customer</div>
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Party Rate Card</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportRateCardPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined tap-target" style="color: var(--md-outline); margin-right: 4px;" onclick="if(window.UI) UI.openSmartSearch('party', 'rate-card-party')">search</span>
+                    <div id="rc-party-display" class="tap-target ded-party-search-trigger" onclick="if(window.UI) UI.openSmartSearch('party', 'rate-card-party')">Select Party...</div>
+                    <span id="btn-clear-rc-party" class="material-symbols-outlined tap-target" onclick="event.stopPropagation(); if(window.app) window.app.openRateCardReport(); this.style.display='none';" style="display: none; font-size: 20px; color: var(--md-text-muted); padding: 4px; cursor: pointer;">close</span>
+                    <input type="hidden" id="rc-party-id">
+                    <div id="rc-party-type-badge" class="ws-trans-sum-badge" style="display: none;">Customer</div>
+                </div>
             </div>
             <div id="rc-kpi-strip" class="ded-kpi-strip" style="display: none;">
                 <div class="ded-kpi-cell">
@@ -5036,16 +5045,18 @@ Data & Security</strong>
         </div>
             </div>
     <div id="activity-rate-card-history" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span id="rc-hist-title" style="font-size: 17px; font-weight: 700; letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 66%; text-align: center;">Rate History</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportRateCardHistoryPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                <input type="search" id="search-rc-history" enterkeyhint="search" placeholder="Search bill no, date, or rate..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.renderRateCardHistory()">
-                <div id="rc-hist-changes-btn" class="ws-trans-sum-badge tap-target" onclick="if(window.app) window.app.toggleRateCardChangesOnly()" style="cursor: pointer;">Changes Only</div>
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span id="rc-hist-title" style="font-size: 17px; font-weight: 700; letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 66%; text-align: center;">Rate History</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportRateCardHistoryPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                    <input type="search" id="search-rc-history" enterkeyhint="search" placeholder="Search bill no, date, or rate..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.renderRateCardHistory()">
+                    <div id="rc-hist-changes-btn" class="ws-trans-sum-badge tap-target" onclick="if(window.app) window.app.toggleRateCardChangesOnly()" style="cursor: pointer;">Changes Only</div>
+                </div>
             </div>
             <div id="rc-hist-subtitle" style="font-size: 12px; font-weight: 700; color: var(--md-primary); margin: 10px 0 6px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
             <div class="ded-kpi-strip">
@@ -5134,17 +5145,19 @@ Data & Security</strong>
     </div>
 
     <div id="activity-item-profit-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Item Profitability</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportItemProfitPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                <input type="search" id="search-item-profit" enterkeyhint="search" placeholder="Search product..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('item-profit-list', this.value)">
-                <div id="item-profit-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openDedReportFilter('itemprofit')">This Month</div>
-                <span id="item-profit-tune-btn" class="material-symbols-outlined tap-target ded-tune-btn" onclick="app.openDedReportFilter('itemprofit')">tune</span>
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Item Profitability</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportItemProfitPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                    <input type="search" id="search-item-profit" enterkeyhint="search" placeholder="Search product..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('item-profit-list', this.value)">
+                    <div id="item-profit-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openDedReportFilter('itemprofit')">This Month</div>
+                    <span id="item-profit-tune-btn" class="material-symbols-outlined tap-target ded-tune-btn" onclick="app.openDedReportFilter('itemprofit')">tune</span>
+                </div>
             </div>
             <input type="hidden" id="item-profit-from">
             <input type="hidden" id="item-profit-to">
@@ -5159,18 +5172,20 @@ Data & Security</strong>
         </div>
     </div>
     <div id="activity-party-tax-report" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Party-Wise Tax Report</span>
-            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportPartyTaxPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content ded-report-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-outline); margin-right: 4px;" onclick="if(window.UI) UI.openSmartSearch('party', 'tax-report')">search</span>
-                <div id="tax-report-display" class="tap-target ded-party-search-trigger" onclick="if(window.UI) UI.openSmartSearch('party', 'tax-report')">Select Party...</div>
-                <input type="hidden" id="tax-report-id">
-                <div id="tax-report-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openDedReportFilter('partytax')">This Month</div>
-                <span id="tax-report-tune-btn" class="material-symbols-outlined tap-target ded-tune-btn" onclick="app.openDedReportFilter('partytax')">tune</span>
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Party-Wise Tax Report</span>
+                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportPartyTaxPDF()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined tap-target" style="color: var(--md-outline); margin-right: 4px;" onclick="if(window.UI) UI.openSmartSearch('party', 'tax-report')">search</span>
+                    <div id="tax-report-display" class="tap-target ded-party-search-trigger" onclick="if(window.UI) UI.openSmartSearch('party', 'tax-report')">Select Party...</div>
+                    <input type="hidden" id="tax-report-id">
+                    <div id="tax-report-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openDedReportFilter('partytax')">This Month</div>
+                    <span id="tax-report-tune-btn" class="material-symbols-outlined tap-target ded-tune-btn" onclick="app.openDedReportFilter('partytax')">tune</span>
+                </div>
             </div>
             <input type="hidden" id="tax-report-from">
             <input type="hidden" id="tax-report-to">
@@ -5240,19 +5255,21 @@ Data & Security</strong>
     </div>
 
     <div id="activity-advanced-reports" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
-            <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Advanced Reports</span>
-            <span id="btn-export-adv-report" class="material-symbols-outlined tap-target" onclick="if(window.UI && window.UI.exportActiveAdvReport) window.UI.exportActiveAdvReport()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
-        </div>
         <div class="activity-content" style="background-color: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
-            <div class="search-bar ws-trans-search-bar ded-edge-searchbar" style="margin: 0 -16px 12px -16px;">
-                <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                <input type="search" id="adv-report-search" enterkeyhint="search" placeholder="Search Day Book..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.filterAdvReportView) window.filterAdvReportView(this.value)">
-                <span id="adv-report-period-badge" class="tap-target" onclick="if(window.openAdvReportFilter) window.openAdvReportFilter()" style="font-size:11px;font-weight:700;color:var(--md-primary);background:rgba(0,97,164,0.12);padding:4px 10px;border-radius:999px;white-space:nowrap;flex-shrink:0;cursor:pointer;">Today</span>
-                <span class="material-symbols-outlined tap-target ded-tune-btn" onclick="if(window.openAdvReportFilter) window.openAdvReportFilter()">tune</span>
+            <div class="sticky-glass-top">
+                <div class="activity-header" style="justify-content: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                    <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
+                    <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Advanced Reports</span>
+                    <span id="btn-export-adv-report" class="material-symbols-outlined tap-target" onclick="if(window.UI && window.UI.exportActiveAdvReport) window.UI.exportActiveAdvReport()" style="position: absolute; right: 16px; color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
+                </div>
+                <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
+                    <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                    <input type="search" id="adv-report-search" enterkeyhint="search" placeholder="Search Day Book..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.filterAdvReportView) window.filterAdvReportView(this.value)">
+                    <span id="adv-report-period-badge" class="tap-target" onclick="if(window.openAdvReportFilter) window.openAdvReportFilter()" style="font-size:11px;font-weight:700;color:var(--md-primary);background:rgba(0,97,164,0.12);padding:4px 10px;border-radius:999px;white-space:nowrap;flex-shrink:0;cursor:pointer;">Today</span>
+                    <span class="material-symbols-outlined tap-target ded-tune-btn" onclick="if(window.openAdvReportFilter) window.openAdvReportFilter()">tune</span>
+                </div>
             </div>
-            <div style="display: flex; gap: 8px; margin-bottom: 14px; background: var(--md-surface-variant); padding: 4px; border-radius: 8px;">
+            <div style="display: flex; gap: 8px; margin: 10px 0 14px 0; background: var(--md-surface-variant); padding: 4px; border-radius: 8px;">
                 <div id="btn-tab-daybook" class="tap-target" style="flex: 1; text-align: center; padding: 8px; background: var(--md-surface); border-radius: 6px; font-weight: bold; color: var(--md-primary); box-shadow: var(--elevation-1); font-size: 13px;" onclick="UI.switchReportTab('daybook')">Day Book</div>
                 <div id="btn-tab-pnl" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; font-weight: bold; color: var(--md-text-muted); font-size: 13px;" onclick="UI.switchReportTab('pnl')">Profit & Loss</div>
                 <div id="btn-tab-bs" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; font-weight: bold; color: var(--md-text-muted); font-size: 13px;" onclick="UI.switchReportTab('bs')">Balance Sheet</div>
@@ -7528,9 +7545,16 @@ Data & Security</strong>
 
     <!-- 🚨 ENTERPRISE UPGRADE: COMPACT POS NUMPAD OVERLAY -->
     <div class="pos-numpad-overlay" id="custom-numpad" style="background-color: var(--md-surface-variant); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: 0 -4px 20px rgba(0,0,0,0.15);">
-        <div class="numpad-header" style="background-color: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); padding: 10px 16px; display: flex; justify-content: space-between; align-items: center;">
-            <span class="numpad-title" id="numpad-label" style="font-size: 13px; font-weight: 800; color: var(--md-primary); text-transform: uppercase; letter-spacing: 0.5px;">Enter Value</span>
-            <span class="tap-target" style="color: var(--md-error); font-weight: 800; font-size: 13px; padding: 6px 12px; background: rgba(186, 26, 26, 0.1); border-radius: 6px;" onclick="if(window.UI) { UI.triggerHaptic('medium'); UI.closeNumpad(); }">CLOSE</span>
+        <div class="numpad-header" style="background-color: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
+                <span class="numpad-title" id="numpad-label" style="font-size: 12px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap;">Enter Value</span>
+                <strong id="numpad-live-val" style="font-size: 16px; font-weight: 800; color: var(--md-primary); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">0</strong>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                <span class="tap-target" style="color: var(--md-text-muted); font-weight: 800; font-size: 12px; padding: 6px 10px; background: var(--md-surface-variant); border-radius: 6px;" onclick="if(window.UI) UI.numpadPress('CLEAR')">CLR</span>
+                <span class="tap-target" style="color: var(--md-primary); font-weight: 800; font-size: 12px; padding: 6px 10px; background: rgba(0, 97, 164, 0.12); border-radius: 6px;" onclick="if(window.UI) UI.numpadPress('NEXT')">NEXT &#8594;</span>
+                <span class="tap-target" style="color: var(--md-error); font-weight: 800; font-size: 12px; padding: 6px 10px; background: rgba(186, 26, 26, 0.1); border-radius: 6px;" onclick="if(window.UI) { UI.triggerHaptic('medium'); UI.closeNumpad(); }">CLOSE</span>
+            </div>
         </div>
         <div class="numpad-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background-color: var(--md-outline-variant);">
             <div class="numpad-btn tap-target" style="background: var(--md-surface); padding: 14px 0; font-size: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; color: var(--md-on-surface);" onclick="if(window.UI){ UI.triggerHaptic('light'); UI.numpadPress('1'); }">1</div>

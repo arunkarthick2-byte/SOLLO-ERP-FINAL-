@@ -708,10 +708,8 @@ const app = {
         // ENTERPRISE UPGRADE: WAREHOUSE MINI-TABLE ENGINE (VELOCITY PREDICTOR)
         // ==========================================
         if (UI.state.rawData.items) {
-            const valEl = document.getElementById('dash-inventory-value');
-            if (valEl) valEl.innerHTML = '<div class="skeleton-card" style="height: 24px; width: 70%; margin: 0; border-radius: 4px;"></div>';
-            
-            setTimeout(() => {
+            app.recomputeWarehouseCapital = () => {
+                const valEl = document.getElementById('dash-inventory-value');
                 try {
                     let totalValuation = 0;
                     let lowStockItems = [];
@@ -751,7 +749,9 @@ const app = {
                     });
 
                     window._warehouseCapitalList = [];
+                    window._warehouseImbalanceList = [];
                     (UI.state.rawData.items || []).forEach(i => {
+                        if (i.skipStockTracking) return;
                         const rawGst = parseFloat(i.stockGst);
                         const rawNon = parseFloat(i.stockNonGst);
                         const gstStock = isNaN(rawGst) ? (parseFloat(i.stock) || 0) : rawGst;
@@ -761,24 +761,29 @@ const app = {
                         let trueCost = parseFloat(i.buyPrice) || 0;
                         if (pData.qty > 0) trueCost = pData.val / pData.qty;
                         const valuation = totalStock * trueCost;
+                        const entry = {
+                            id: i.id,
+                            name: i.name || 'Unnamed Item',
+                            uom: i.uom || i.unit || '',
+                            gstStock,
+                            nonGstStock,
+                            totalStock,
+                            trueCost,
+                            valuation
+                        };
                         if (totalStock > 0) {
                             totalValuation += valuation;
-                            window._warehouseCapitalList.push({
-                                id: i.id,
-                                name: i.name || 'Unnamed Item',
-                                uom: i.uom || i.unit || '',
-                                gstStock,
-                                nonGstStock,
-                                totalStock,
-                                trueCost,
-                                valuation
-                            });
+                            window._warehouseCapitalList.push(entry);
+                        }
+                        if (totalStock < -0.0001 || gstStock < -0.0001 || nonGstStock < -0.0001) {
+                            window._warehouseImbalanceList.push(entry);
                         }
                     });
 
                     if (valEl) valEl.innerText = '₹' + totalValuation.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                 } catch (e) { console.error(e); }
-            }, 50);
+            };
+            app.recomputeWarehouseCapital();
         }
 
         // ==========================================
@@ -929,23 +934,23 @@ const app = {
         const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
         const html = `<div id="aging-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-aging-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
             <div id="sheet-aging-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
-                <div style="background: var(--md-surface); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                        <strong style="font-size: 16px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                        <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-aging-bucket')?.remove(); document.getElementById('aging-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                        </button>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
-                        <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Pending Bill${list.length === 1 ? '' : 's'}</span>
-                        <strong style="font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
-                    </div>
-                    <div class="search-container" style="position: relative; margin-bottom: 12px; flex-shrink: 0;">
-                        <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
-                        <input type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterAgingBucketList) window._filterAgingBucketList(this.value)" style="width: 100%; padding: 12px; border: none; font-size: 16px; background: transparent; outline: none;">
-                    </div>
-                </div>
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <strong style="font-size: 16px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
+                            <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-aging-bucket')?.remove(); document.getElementById('aging-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
+                                <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
+                            </button>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
+                            <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Pending Bill${list.length === 1 ? '' : 's'}</span>
+                            <strong style="font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
+                        </div>
+                        <div class="search-container" style="position: relative; margin-bottom: 12px; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
+                            <input type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterAgingBucketList) window._filterAgingBucketList(this.value)" style="width: 100%; padding: 12px; border: none; font-size: 16px; background: transparent; outline: none;">
+                        </div>
+                    </div>
                     <ul id="aging-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(list)}</ul>
                 </div>
             </div>`;
@@ -1651,6 +1656,7 @@ const app = {
     openSilentCustomersReport: () => {
         if (window.UI) window.UI.openActivity('activity-silent-customers-report');
         app.state.silentRadarMode = 'all';
+        app.state._silentCustomersCache = app.computeSilentCustomers();
         document.querySelectorAll('#silent-radar-tabs .erp-segment-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === 'all'));
         const searchEl = document.getElementById('search-silent-customers');
         if (searchEl) searchEl.value = '';
@@ -1659,7 +1665,7 @@ const app = {
     renderSilentCustomersReport: () => {
         const listEl = document.getElementById('silent-customers-list');
         if (!listEl) return;
-        const all = app.computeSilentCustomers();
+        const all = Array.isArray(app.state._silentCustomersCache) ? app.state._silentCustomersCache : app.computeSilentCustomers();
         const mode = app.state.silentRadarMode || 'all';
         const modeFiltered = mode === 'all' ? all : all.filter(x => x.reason === mode);
         const searchEl = document.getElementById('search-silent-customers');
@@ -1729,11 +1735,18 @@ const app = {
             </div>`;
         }).join('');
     },
-    sendSilentCheckInWA: (phone, partyName, pendingDue = 0, focusItem = '') => {
+    sendSilentCheckInWA: async (phone, partyName, pendingDue = 0, focusItem = '') => {
         const clean = String(phone || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
         if (!clean) return;
         const waPhone = clean.length === 10 ? ('91' + clean) : clean;
-        const firmName = String((window.AppState && (window.AppState.profileName || window.AppState.businessName)) || 'our team').trim();
+        let firmName = String((window.AppState && (window.AppState.profileName || window.AppState.businessName)) || '').trim();
+        if (!firmName && typeof window.getRecordById === 'function') {
+            try {
+                const prof = await window.getRecordById('businessProfile', app.state.firmId);
+                if (prof && prof.name) firmName = String(prof.name).trim();
+            } catch (e) {}
+        }
+        if (!firmName) firmName = 'our team';
         const dueNum = parseFloat(pendingDue) || 0;
         const dueStr = dueNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const itemRef = focusItem ? ` for *${focusItem}*` : '';
@@ -1931,6 +1944,7 @@ const app = {
         });
         let stockValue = 0, gstStockVal = 0, nonGstStockVal = 0, inStockCount = 0, totalUnits = 0;
         items.forEach(it => {
+            if (it.skipStockTracking) return;
             const rawGst = parseFloat(it.stockGst);
             const rawNon = parseFloat(it.stockNonGst);
             const gq = isNaN(rawGst) ? (parseFloat(it.stock) || 0) : rawGst;
@@ -2504,26 +2518,26 @@ const app = {
         const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
         const html = `<div id="fulfillment-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
             <div id="sheet-fulfillment-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
-                <div style="background: var(--md-surface); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                        <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                        <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); document.getElementById('fulfillment-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                        </button>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
-                        <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${orderCount} ${statusKey === 'Revenue' ? 'Invoice' : 'Order'}${orderCount === 1 ? '' : 's'}</span>
-                        <div style="text-align: right;">
-                            <strong style="display: block; font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
-                            ${statusKey === 'Shipped' ? `<small style="display: block; font-size: 11px; font-weight: 700; color: ${shippedPendingTotal > 0.5 ? 'var(--md-error)' : 'var(--md-success)'}; margin-top: 2px; font-variant-numeric: tabular-nums;">Pending: ${fmt(shippedPendingTotal)}</small>` : ''}
+                <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
+                            <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); document.getElementById('fulfillment-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
+                                <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
+                            </button>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
+                            <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${orderCount} ${statusKey === 'Revenue' ? 'Invoice' : 'Order'}${orderCount === 1 ? '' : 's'}</span>
+                            <div style="text-align: right;">
+                                <strong style="display: block; font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
+                                ${statusKey === 'Shipped' ? `<small style="display: block; font-size: 11px; font-weight: 700; color: ${shippedPendingTotal > 0.5 ? 'var(--md-error)' : 'var(--md-success)'}; margin-top: 2px; font-variant-numeric: tabular-nums;">Pending: ${fmt(shippedPendingTotal)}</small>` : ''}
+                            </div>
+                        </div>
+                        <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
+                            <input type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterFulfillmentBucketList) window._filterFulfillmentBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
                         </div>
                     </div>
-                    <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
-                        <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
-                        <input type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterFulfillmentBucketList) window._filterFulfillmentBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
-                    </div>
-                </div>
-                <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <ul id="fulfillment-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(list)}</ul>
                 </div>
             </div>`;
@@ -2584,93 +2598,140 @@ const app = {
         const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
         const html = `<div id="overdue-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-overdue-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
             <div id="sheet-overdue-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
-                <div style="background: var(--md-surface); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                        <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                        <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-overdue-bucket')?.remove(); document.getElementById('overdue-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                        </button>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
-                        <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Overdue Bill${list.length === 1 ? '' : 's'}</span>
-                        <strong style="font-size: 15px; font-weight: 800; color: var(--md-error); font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
-                    </div>
-                    <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
-                        <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
-                        <input type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterOverdueBucketList) window._filterOverdueBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
-                    </div>
-                </div>
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
+                            <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-overdue-bucket')?.remove(); document.getElementById('overdue-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
+                                <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
+                            </button>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
+                            <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Overdue Bill${list.length === 1 ? '' : 's'}</span>
+                            <strong style="font-size: 15px; font-weight: 800; color: var(--md-error); font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
+                        </div>
+                        <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
+                            <input type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterOverdueBucketList) window._filterOverdueBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
+                        </div>
+                    </div>
                     <ul id="overdue-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(list)}</ul>
                 </div>
             </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
         document.body.style.overflow = 'hidden';
     },
-    openWarehouseCapitalModal: (title = 'Warehouse Capital') => {
+    openWarehouseCapitalModal: (title = 'Warehouse Capital', preserveTab = false) => {
         window._activeFulfillmentBucket = null;
+        if (typeof app.recomputeWarehouseCapital === 'function') app.recomputeWarehouseCapital();
+        const prevSearch = preserveTab ? (document.getElementById('warehouse-capital-search')?.value || '') : '';
+        const initialTab = (preserveTab && window._wcModalActiveTab === 'imbalance') ? 'imbalance' : 'stock';
         const rawList = Array.isArray(window._warehouseCapitalList) ? window._warehouseCapitalList.filter(Boolean) : [];
         const list = rawList.slice().sort((a, b) => (parseFloat(b.valuation) || 0) - (parseFloat(a.valuation) || 0));
+        const rawImb = Array.isArray(window._warehouseImbalanceList) ? window._warehouseImbalanceList.filter(Boolean) : [];
+        const imbList = rawImb.slice().sort((a, b) => (parseFloat(a.totalStock) || 0) - (parseFloat(b.totalStock) || 0));
         const existingSheet = document.getElementById('sheet-fulfillment-bucket');
         const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
         if (existingSheet) existingSheet.remove();
         if (existingOverlay) existingOverlay.remove();
         const total = list.reduce((sum, x) => sum + (parseFloat(x.valuation) || 0), 0);
-        const fmt = (n) => '₹' + (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const fmt = (n) => {
+            const v = parseFloat(n) || 0;
+            return (v < 0 ? '-₹' : '₹') + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        };
         const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        const renderRows = (items) => items.length === 0
-            ? '<li style="padding: 36px 16px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No items in stock.</li>'
+        let activeTab = initialTab;
+        window._wcModalActiveTab = activeTab;
+        const renderRows = (items, isImbalanceTab = false) => items.length === 0
+            ? `<li style="padding: 36px 16px; text-align: center; color: var(--md-text-muted); font-size: 13px;">${isImbalanceTab ? 'No negative or imbalanced stock found.' : 'No items in stock.'}</li>`
             : items.map(item => {
                 const safeId = String(item.id || '').replace(/'/g, "\\'");
                 const safeName = String(item.name || 'Unnamed Item').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 const fmtQty = (q) => Number.isInteger(q) ? String(q) : (parseFloat(q) || 0).toFixed(2);
                 const uomLabel = item.uom ? ' ' + item.uom : '';
                 const costUnit = item.uom ? ' / ' + item.uom : '';
+                const gstColor = item.gstStock < -0.0001 ? 'var(--md-error)' : 'var(--md-text-muted)';
+                const nonGstColor = item.nonGstStock < -0.0001 ? 'var(--md-error)' : 'var(--md-text-muted)';
+                const isNeg = item.totalStock < -0.0001;
+                const isPoolMismatch = !isNeg && (item.gstStock < -0.0001 || item.nonGstStock < -0.0001);
+                const badgeBg = (isNeg || isPoolMismatch) ? 'rgba(186, 26, 26, 0.12)' : 'rgba(0, 97, 164, 0.12)';
+                const badgeColor = (isNeg || isPoolMismatch) ? 'var(--md-error)' : 'var(--md-primary)';
+                const badgeText = isPoolMismatch ? `Pool Mismatch (${fmtQty(item.totalStock)}${uomLabel})` : `${fmtQty(item.totalStock)}${uomLabel}`;
+                const valColor = isNeg ? 'var(--md-error)' : 'var(--md-on-surface)';
                 return `
                 <li class="tap-target" data-sollo-action="item-ledger" data-id="${window.escAttr ? window.escAttr(item.id) : safeId}" data-name="${window.escAttr ? window.escAttr(item.name || '') : safeName}" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 12px;">
                     <div style="flex: 1; min-width: 0;">
                         <div style="font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.name)}</div>
-                        <div style="font-size: 12px; color: var(--md-text-muted); font-weight: 600; margin-top: 3px;">GST: ${esc(fmtQty(item.gstStock))} • Non-GST: ${esc(fmtQty(item.nonGstStock))}</div>
+                        <div style="font-size: 12px; font-weight: 600; margin-top: 3px;"><span style="color: ${gstColor};">GST: ${esc(fmtQty(item.gstStock))}</span> <span style="color: var(--md-text-muted);">•</span> <span style="color: ${nonGstColor};">Non-GST: ${esc(fmtQty(item.nonGstStock))}</span></div>
                         <div style="font-size: 11.5px; color: var(--md-text-muted); margin-top: 2px;">Avg Cost: ${fmt(item.trueCost)}${esc(costUnit)}</div>
                     </div>
                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
-                        <div style="font-size: 14.5px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(item.valuation)}</div>
-                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(0, 97, 164, 0.12); color: var(--md-primary);">${esc(fmtQty(item.totalStock))}${esc(uomLabel)}</span>
+                        <div style="font-size: 14.5px; font-weight: 800; color: ${valColor}; font-variant-numeric: tabular-nums;">${fmt(item.valuation)}</div>
+                        <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${badgeBg}; color: ${badgeColor};">${esc(badgeText)}</span>
                     </div>
                 </li>`;
             }).join('');
-        window._filterWarehouseCapitalList = (q) => {
+        const updateModalList = () => {
             const ul = document.getElementById('warehouse-capital-results');
+            const searchEl = document.getElementById('warehouse-capital-search');
             if (!ul) return;
-            const term = String(q || '').trim().toLowerCase();
-            const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, x.name || ''));
-            ul.innerHTML = renderRows(filtered);
+            const term = String(searchEl ? searchEl.value : '').trim().toLowerCase();
+            const source = activeTab === 'imbalance' ? imbList : list;
+            const filtered = !term ? source : source.filter(x => window.fuzzyMatch(term, x.name || ''));
+            ul.innerHTML = renderRows(filtered, activeTab === 'imbalance');
         };
+        window._switchWarehouseCapitalTab = (tab) => {
+            activeTab = tab;
+            window._wcModalActiveTab = tab;
+            const btnStock = document.getElementById('wc-modal-tab-stock');
+            const btnImb = document.getElementById('wc-modal-tab-imb');
+            if (btnStock) {
+                btnStock.style.background = tab === 'stock' ? 'var(--md-primary)' : 'transparent';
+                btnStock.style.color = tab === 'stock' ? '#ffffff' : 'var(--md-text-muted)';
+            }
+            if (btnImb) {
+                btnImb.style.background = tab === 'imbalance' ? 'var(--md-error)' : 'transparent';
+                btnImb.style.color = tab === 'imbalance' ? '#ffffff' : (imbList.length > 0 ? 'var(--md-error)' : 'var(--md-text-muted)');
+            }
+            updateModalList();
+        };
+        window._filterWarehouseCapitalList = () => updateModalList();
         const _z = window._getTopZ ? window._getTopZ() : 5200;
         const html = `<div id="fulfillment-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
             <div id="sheet-fulfillment-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
-                <div style="background: var(--md-surface); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                        <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                        <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); document.getElementById('fulfillment-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                        </button>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
-                        <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Item${list.length === 1 ? '' : 's'} in Stock</span>
-                        <strong style="font-size: 15px; font-weight: 800; color: var(--md-primary); font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
-                    </div>
-                    <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
-                        <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
-                        <input type="text" placeholder="Search product..." autocomplete="off" oninput="if(window._filterWarehouseCapitalList) window._filterWarehouseCapitalList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
-                    </div>
-                </div>
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
-                    <ul id="warehouse-capital-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(list)}</ul>
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
+                            <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); document.getElementById('fulfillment-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
+                                <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
+                            </button>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 10px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
+                            <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Item${list.length === 1 ? '' : 's'} in Stock</span>
+                            <strong style="font-size: 15px; font-weight: 800; color: var(--md-primary); font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; background: var(--md-surface-variant); border-radius: 10px; margin-bottom: 10px;">
+                            <button type="button" id="wc-modal-tab-stock" class="tap-target" onclick="if(window._switchWarehouseCapitalTab) window._switchWarehouseCapitalTab('stock')" style="border: none; border-radius: 8px; padding: 7px 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; background: var(--md-primary); color: #ffffff;">In Stock (${list.length})</button>
+                            <button type="button" id="wc-modal-tab-imb" class="tap-target" onclick="if(window._switchWarehouseCapitalTab) window._switchWarehouseCapitalTab('imbalance')" style="border: none; border-radius: 8px; padding: 7px 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; background: transparent; color: ${imbList.length > 0 ? 'var(--md-error)' : 'var(--md-text-muted)'};">Imbalances (${imbList.length})</button>
+                        </div>
+                        <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
+                            <input type="text" id="warehouse-capital-search" placeholder="Search product..." autocomplete="off" oninput="if(window._filterWarehouseCapitalList) window._filterWarehouseCapitalList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
+                        </div>
+                    </div>
+                    <ul id="warehouse-capital-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(list, false)}</ul>
                 </div>
             </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
         document.body.style.overflow = 'hidden';
+        if (prevSearch) {
+            const sEl = document.getElementById('warehouse-capital-search');
+            if (sEl) sEl.value = prevSearch;
+        }
+        if (initialTab === 'imbalance' || prevSearch) {
+            window._switchWarehouseCapitalTab(initialTab);
+        }
     },
     openNetProfitModal: (title = 'True Net Profit') => {
         window._activeFulfillmentBucket = null;
@@ -2752,6 +2813,9 @@ const app = {
             window.UI.renderDashboard(true);
             if (typeof window.UI.updateSettingsHealth === 'function') window.UI.updateSettingsHealth();
             if (typeof window.UI.renderBankBalances === 'function') window.UI.renderBankBalances();
+        }
+        if (document.getElementById('warehouse-capital-results') && typeof app.openWarehouseCapitalModal === 'function') {
+            app.openWarehouseCapitalModal('Warehouse Capital', true);
         }
         if (typeof app.updateHomeSilentAlert === 'function') app.updateHomeSilentAlert();
         
@@ -4493,6 +4557,8 @@ const app = {
             } else if (type === 'product') {
                 const stockCard = document.getElementById('product-ledger-card');
                 if (stockCard) stockCard.style.setProperty('display', id ? 'block' : 'none', 'important');
+                const skipEl = document.getElementById('prod-skip-stock');
+                if (skipEl && !id) skipEl.checked = false;
             }
 
             if (type === 'sales' || type === 'purchase') {
@@ -5084,9 +5150,11 @@ const app = {
             
             // NEW: Calculate and display the Total Stock Valuation!
             if (type === 'product') {
+                const skipEl = document.getElementById('prod-skip-stock');
+                if (skipEl) skipEl.checked = Boolean(record.skipStockTracking);
                 const valCard = document.getElementById('product-valuation-card');
                 if (valCard) {
-                    valCard.classList.remove('hidden');
+                    valCard.classList.toggle('hidden', Boolean(record.skipStockTracking));
                     
                     const totalStock = parseFloat(record.stock) || 0;
                     const buyPrice = parseFloat(record.buyPrice) || 0;
@@ -5292,7 +5360,7 @@ const app = {
                         for (const row of items) {
                             // ENTERPRISE FIX: Direct O(1) DB lookup. Stops the "Pre-Save" RAM freeze!
                             const dbItem = await getRecordById('items', row.itemId);
-                            if (dbItem) {
+                            if (dbItem && !dbItem.skipStockTracking) {
                                 // Isolate the exact stock pool being targeted (Bulletproof Math)
                                 const rawGst = parseFloat(dbItem.stockGst);
                                 const rawNon = parseFloat(dbItem.stockNonGst);
@@ -5736,6 +5804,8 @@ if (data.id && splitConfirmed) {
                     data.buyPrice = parseFloat(data.buyPrice) || 0;
                     data.minStock = parseFloat(data.minStock) || 0;
                     data.gst = parseFloat(data.gst) || 0;
+                    const skipEl = document.getElementById('prod-skip-stock');
+                    data.skipStockTracking = skipEl ? Boolean(skipEl.checked) : false;
                     if (data.sellPrice < 0 || data.buyPrice < 0 || data.minStock < 0) {
                         if (window.Utils) window.Utils.alertModal("Prices and Minimum Stock cannot be negative.", "Invalid Product Value");
                         return;
@@ -5930,8 +6000,22 @@ if (data.id && splitConfirmed) {
                     if (type === 'account' && document.getElementById('activity-report-viewer') && document.getElementById('activity-report-viewer').classList.contains('open')) {
                         app.openAccountLedger(data.id);
                     }
-                    if (type === 'product' && document.getElementById('activity-item-ledger') && document.getElementById('activity-item-ledger').classList.contains('open')) {
-                        if (window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm(data.id, data.name);
+                    if (type === 'product') {
+                        if (document.getElementById('activity-item-ledger') && document.getElementById('activity-item-ledger').classList.contains('open')) {
+                            if (window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm(data.id, data.name);
+                        }
+                        if (document.getElementById('warehouse-capital-results')) {
+                            app.openWarehouseCapitalModal('Warehouse Capital', true);
+                        }
+                        if (document.getElementById('activity-working-capital-report')?.classList.contains('open') && typeof app.openWorkingCapitalReport === 'function') {
+                            app.openWorkingCapitalReport();
+                        }
+                        if (document.getElementById('activity-reorder-report')?.classList.contains('open') && typeof app.openReorderReport === 'function') {
+                            app.openReorderReport();
+                        }
+                        if (document.getElementById('activity-dead-stock-report')?.classList.contains('open') && typeof app.generateDeadStockReport === 'function') {
+                            app.generateDeadStockReport();
+                        }
                     }
                 }
                 
@@ -7902,22 +7986,32 @@ if (data.id && splitConfirmed) {
         if (!record) return window.Utils ? window.Utils.showToast("⚠️ Document not found.") : null;
         
         const isSale = type === 'sales';
-        const partyName = isSale ? record.customerName : record.supplierName;
-        const docName = isSale ? (record.documentType === 'return' ? 'Credit Note' : 'Invoice') : (record.documentType === 'return' ? 'Debit Note' : 'Purchase Order');
+        const partyName = (isSale ? record.customerName : record.supplierName) || 'Sir/Madam';
+        const docType = String(record.documentType || '').toLowerCase();
+        const docName = isSale
+            ? (docType === 'return' ? 'Credit Note' : (docType === 'quotation' || docType === 'estimate' ? 'Quotation' : (docType === 'proforma' ? 'Proforma Invoice' : 'Invoice')))
+            : (docType === 'return' ? 'Debit Note' : 'Purchase Order');
         const docNo = record.invoiceNo || record.orderNo || record.poNo || 'Draft';
-        const amt = parseFloat(record.grandTotal).toLocaleString('en-IN', {minimumFractionDigits: 2});
+        const docDate = record.date ? ` (${window.Utils && window.Utils.formatDate ? window.Utils.formatDate(record.date) : record.date})` : '';
+        const grandNum = parseFloat(record.grandTotal) || 0;
+        const paidNum = parseFloat(record.amountPaid || record.paidAmount || 0) || 0;
+        const dueNum = record.balance !== undefined ? (parseFloat(record.balance) || 0) : Math.max(0, grandNum - paidNum);
+        const amt = grandNum.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const firmData = await window.getRecordById('businessProfile', app.state.firmId);
+        const firmName = (firmData && firmData.name) ? firmData.name.trim() : 'Our Team';
         
-        let msg = `Dear ${partyName},\n\nPlease find attached ${docName} #${docNo} for the amount of ₹${amt}.\n`;
-        
-        if (record.status === 'Completed') {
-            msg += `\nThis document is fully settled. Thank you!`;
-        } else if (isSale) {
-            msg += `\nKindly process the payment at your earliest convenience.`;
-            const firmData = await window.getRecordById('businessProfile', app.state.firmId);
-            if (firmData && firmData.upiId) msg += `\n\nUPI: ${firmData.upiId}`;
+        let msg = `Dear *${partyName}*,\n\nPlease find attached *${docName} #${docNo}*${docDate} for *₹${amt}*.\n`;
+        if (record.status === 'Completed' || (isSale && docType !== 'quotation' && docType !== 'estimate' && dueNum <= 0.01)) {
+            msg += `\nStatus: *Paid / Settled*. Thank you for your business!`;
+        } else if (isSale && docType !== 'quotation' && docType !== 'estimate') {
+            if (dueNum > 0.01 && dueNum < grandNum - 0.01) {
+                const dueStr = dueNum.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                msg += `\nBalance Due: *₹${dueStr}*`;
+            }
+            msg += `\nKindly arrange the payment at your earliest convenience.`;
+            if (firmData && firmData.upiId) msg += `\n\n*UPI ID:* ${firmData.upiId}`;
         }
-        
-        msg += `\n\nRegards,\nTeam SOLLO`;
+        msg += `\n\nRegards,\n*${firmName}*`;
         
         const msgBox = document.getElementById('smart-share-msg');
         if (msgBox) msgBox.value = msg;
@@ -7951,6 +8045,7 @@ if (data.id && splitConfirmed) {
                 
                 // Yield the main thread for 50ms so the screen updates
                 setTimeout(() => {
+                    if (id) app.state.currentEditId = id;
                     window.app.generatePDF(type);
                     if (navigator.clipboard) navigator.clipboard.writeText(msg);
                     setTimeout(() => { if (window.Utils) window.Utils.showToast("✅ Message copied to clipboard!"); }, 1000);
@@ -9833,7 +9928,12 @@ if (data.id && splitConfirmed) {
         if (typeof app.generateItemProfitReport === 'function') app.generateItemProfitReport();
         if (typeof app.generateExpenseReport === 'function') app.generateExpenseReport();
     },
-    filterDedReportList: (containerId, query) => {
+    filterDedReportList: (containerId, query, _immediate = false) => {
+        if (!_immediate) {
+            clearTimeout(app.state._dedFilterTimer);
+            app.state._dedFilterTimer = setTimeout(() => app.filterDedReportList(containerId, query, true), 90);
+            return;
+        }
         const host = document.getElementById(containerId);
         if (!host) return;
         const q = String(query || '').trim();
@@ -9961,6 +10061,7 @@ if (data.id && splitConfirmed) {
         let estimatedCost = 0;
         const reorderItems = [];
         firmItems.forEach(i => {
+            if (i.skipStockTracking) return;
             const minStock = parseFloat(i.minStock) || 0;
             if (minStock > 0) {
                 const currentStock = parseFloat(i.stock) || 0;
@@ -10167,6 +10268,7 @@ if (data.id && splitConfirmed) {
             const reorderRows = [];
             let totalCost = 0;
             firmItems.forEach(i => {
+                if (i.skipStockTracking) return;
                 const minStock = parseFloat(i.minStock) || 0;
                 const currentStock = parseFloat(i.stock) || 0;
                 if (minStock > 0 && currentStock < minStock) {
@@ -11218,6 +11320,7 @@ if (data.id && splitConfirmed) {
         });
 
         items.forEach(item => {
+            if (item.skipStockTracking) return;
             const stock = parseFloat(item.stock) || 0;
             if (stock > 0) {
                 const lastSaleTime = lastSaleMap[item.id];
@@ -11482,21 +11585,23 @@ if (data.id && splitConfirmed) {
                     .kpi-label { font-size: 10px; text-transform: uppercase; color: var(--md-text-muted); font-weight: 800; letter-spacing: 0.5px; margin-bottom: 4px; }
                     .kpi-value { font-size: 17px; font-weight: 900; color: var(--md-primary); font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
                 </style>
-                <div class="activity-header" style="display: flex; justify-content: space-between; align-items: center; position: relative;">
-                    <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; z-index: 2;">
-                        <span class="material-symbols-outlined tap-target" onclick="if(window.UI) UI.closeActivity('activity-universal-report')" style="padding: 4px; margin-left: -4px;">arrow_back</span>
-                        <strong id="uni-report-title" style="font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; position: static !important; transform: none !important; margin: 0 !important;">Financial Report</strong>
-                    </div>
+                <div class="activity-content" style="background: var(--md-background); padding: 0 16px 16px 16px; overflow-y: auto;">
+                    <div class="sticky-glass-top">
+                        <div class="activity-header" style="display: flex; justify-content: space-between; align-items: center; position: relative; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px 16px; border-bottom: none !important;">
+                            <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; z-index: 2;">
+                                <span class="material-symbols-outlined tap-target" onclick="if(window.UI) UI.closeActivity('activity-universal-report')" style="padding: 4px; margin-left: -4px;">arrow_back</span>
+                                <strong id="uni-report-title" style="font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; position: static !important; transform: none !important; margin: 0 !important;">Financial Report</strong>
+                            </div>
                     
-                    <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportUniversalReportPDF()" style="color: var(--md-primary); padding: 4px; flex-shrink: 0; position: relative; z-index: 2;">picture_as_pdf</span>
-                </div>
-                <div class="activity-content" style="background: var(--md-background); padding: 16px;">
+                            <span class="material-symbols-outlined tap-target" onclick="if(window.app) window.app.exportUniversalReportPDF()" style="color: var(--md-primary); padding: 4px; flex-shrink: 0; position: relative; z-index: 2;">picture_as_pdf</span>
+                        </div>
                     
-                    <div id="uni-report-searchbar" class="search-bar ws-trans-search-bar uni-edge-searchbar">
-                        <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                        <input type="search" id="uni-report-search" enterkeyhint="search" placeholder="Search..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.scheduleUniversalReportRender()">
-                        <div id="uni-report-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openUniversalFilterSheet()">This Year</div>
-                        <span id="uni-report-tune-btn" class="material-symbols-outlined tap-target uni-tune-btn" onclick="app.openUniversalFilterSheet()">tune</span>
+                        <div id="uni-report-searchbar" class="search-bar ws-trans-search-bar uni-edge-searchbar" style="position: static !important; width: 100% !important; margin: 0 !important; background: transparent !important;">
+                            <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
+                            <input type="search" id="uni-report-search" enterkeyhint="search" placeholder="Search..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.scheduleUniversalReportRender()">
+                            <div id="uni-report-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openUniversalFilterSheet()">This Year</div>
+                            <span id="uni-report-tune-btn" class="material-symbols-outlined tap-target uni-tune-btn" onclick="app.openUniversalFilterSheet()">tune</span>
+                        </div>
                     </div>
                     <!-- KPIs -->
                     <div id="uni-report-kpis"></div>
@@ -12177,24 +12282,24 @@ if (data.id && splitConfirmed) {
         let sheet = document.getElementById('sheet-pnl-subdetail');
         if (!sheet) {
             const shell = `<div id="sheet-pnl-subdetail" class="bottom-sheet hidden" data-no-swipe="true" style="top:16px;bottom:16px;left:16px;right:16px;width:auto;height:calc(100% - 32px);max-height:none;border-radius:12px;display:flex;flex-direction:column;padding:0;box-shadow:0 12px 40px rgba(0,0,0,0.3);border:1px solid var(--md-outline-variant);background:var(--md-surface);overflow:hidden;">
-                <div style="background:var(--md-surface);position:sticky;top:0;z-index:10;flex-shrink:0;padding:12px 16px 0 16px;border-bottom:1px solid var(--md-outline-variant);">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:12px;">
-                        <div style="min-width:0;flex:1;">
-                            <strong id="pnl-sub-title" style="display:block;font-size:16px;font-weight:700;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></strong>
-                            <small id="pnl-sub-subtitle" style="display:block;font-size:12px;color:var(--md-text-muted);margin-top:2px;"></small>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
-                            <span id="pnl-sub-pdf-btn" class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:22px;cursor:pointer;padding:2px;" onclick="if(window.app) window.app.exportPnlSubDetailPDF()">picture_as_pdf</span>
-                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-pnl-subdetail')">close</span>
-                        </div>
-                    </div>
-                    <div id="pnl-sub-summary" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 12px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);"></div>
-                    <div class="search-container" style="position:relative;margin-bottom:12px;flex-shrink:0;">
-                        <span class="material-symbols-outlined" style="position:absolute;left:12px;top:12px;color:var(--md-outline);">search</span>
-                        <input type="text" id="pnl-sub-search" placeholder="Search..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window._filterPnlSubList) window._filterPnlSubList(this.value)" style="width:100%;padding:12px;border:none;font-size:16px;background:transparent;outline:none;">
-                    </div>
-                </div>
                 <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:12px;">
+                            <div style="min-width:0;flex:1;">
+                                <strong id="pnl-sub-title" style="display:block;font-size:16px;font-weight:700;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></strong>
+                                <small id="pnl-sub-subtitle" style="display:block;font-size:12px;color:var(--md-text-muted);margin-top:2px;"></small>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+                                <span id="pnl-sub-pdf-btn" class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:22px;cursor:pointer;padding:2px;" onclick="if(window.app) window.app.exportPnlSubDetailPDF()">picture_as_pdf</span>
+                                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-pnl-subdetail')">close</span>
+                            </div>
+                        </div>
+                        <div id="pnl-sub-summary" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 12px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);"></div>
+                        <div class="search-container" style="position:relative;margin-bottom:12px;flex-shrink:0;">
+                            <span class="material-symbols-outlined" style="position:absolute;left:12px;top:12px;color:var(--md-outline);">search</span>
+                            <input type="text" id="pnl-sub-search" placeholder="Search..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window._filterPnlSubList) window._filterPnlSubList(this.value)" style="width:100%;padding:12px;border:none;font-size:16px;background:transparent;outline:none;">
+                        </div>
+                    </div>
                     <ul id="pnl-sub-list" style="margin:0;padding:0 0 16px 0;border:none;list-style:none;display:flex;flex-direction:column;"></ul>
                 </div>
             </div>`;
@@ -14452,7 +14557,7 @@ document.addEventListener('input', (e) => {
                 isPressing = false;
                 
                 // 1. Trigger Heavy Haptic to simulate a physical "click" into the screen
-                if (window.navigator && window.navigator.vibrate) window.navigator.vibrate([40, 50, 40]);
+                if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('heavy');
                 
                 // 2. Visual Lift Effect (Mimics Apple iOS)
                 target.style.transform = 'scale(0.96)';
@@ -14504,7 +14609,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!lastBackup || (now - parseInt(lastBackup, 10)) > sevenDays) {
             if (window.Utils && typeof window.Utils.showToast === 'function') {
                 window.Utils.showToast("⚠️ Security Alert: It's been over 7 days since your last backup! Please go to Settings -> Export Data.");
-                if (window.navigator && window.navigator.vibrate) window.navigator.vibrate([50, 100, 50]);
+                if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('error');
             }
         }
     }, 5000); // Wait 5 seconds after boot so we don't interrupt the user's workflow
@@ -14543,7 +14648,7 @@ const triggerPrivacyLock = () => {
         lockScreen.style.transition = 'opacity 0.2s ease';
         lockScreen.style.opacity = '1';
         lockScreen.style.display = 'flex';
-        if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(40);
+        if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('medium');
     }
 };
 const resetInactivityTimer = (force) => {
@@ -14830,6 +14935,7 @@ window.openBalanceSheetPreview = async function() {
         const activeFirmId = window.app && window.app.state ? window.app.state.firmId : null;
         let closingStockValue = 0;
         (window.UI.state.rawData.items || []).forEach(i => {
+            if (i.skipStockTracking) return;
             if (!activeFirmId || i.firmId === activeFirmId) {
                 let stock = parseFloat(i.stock) || 0;
                 (window.UI.state.rawData.sales || []).forEach(s => {

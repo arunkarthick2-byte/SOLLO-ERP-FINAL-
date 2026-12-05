@@ -11577,13 +11577,16 @@ html body.dark-mode #activity-customer-profit-detail {
 html body #activity-customer-profit-detail .cpd-header {
     display: flex !important;
     align-items: center !important;
-    padding: 12px 16px !important;
-    background: var(--md-surface, #ffffff) !important;
-    border-bottom: 1px solid var(--md-outline-variant) !important;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px 16px !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.78) 100%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.10) !important;
+    box-shadow: none !important;
 }
 html body.dark-mode #activity-customer-profit-detail .cpd-header {
-    background: #000000 !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.76) 100%) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
 }
 html body #activity-customer-profit-detail .cpd-header-left {
     display: flex;
@@ -12556,12 +12559,22 @@ html body #sheet-overlay.sheet-overlay:not(#_):not(#_),
 html body #khata-overlay:not(#_):not(#_) {
     background: rgba(0, 0, 0, 0.48) !important;
 }
+html body .bottom-sheet:not(#_):not(#_):not(#___) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    overscroll-behavior: contain !important;
+}
+html body .bottom-sheet > div:not(#_):not(#_):not(#___) {
+    overscroll-behavior: contain !important;
+    -webkit-overflow-scrolling: touch !important;
+}
 html body .bottom-sheet:not(.centered-modal):not(#_):not(#_) {
     background: #ffffff !important;
     border: none !important;
     border-top: 1px solid rgba(15, 23, 42, 0.10) !important;
     border-radius: 18px 18px 0 0 !important;
     box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.14) !important;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s !important;
 }
 html body.dark-mode .bottom-sheet:not(.centered-modal):not(#_):not(#_) {
@@ -12578,6 +12591,30 @@ html body .bottom-sheet:not(.centered-modal)::before {
 }
 html body.dark-mode .bottom-sheet:not(.centered-modal)::before {
     background: rgba(255, 255, 255, 0.24) !important;
+}
+html body #sheet-smart-search:not(#_):not(#_):not(#___),
+html body #sheet-document-formats:not(#_):not(#_):not(#___),
+html body #sheet-simple-master:not(#_):not(#_):not(#___),
+html body #sheet-bs-breakdown:not(#_):not(#_):not(#___),
+html body #sheet-products:not(#_):not(#_):not(#___),
+html body #sheet-linked-docs:not(#_):not(#_):not(#___) {
+    top: calc(14px + env(safe-area-inset-top, 0px)) !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    height: auto !important;
+    padding-bottom: 0 !important;
+    border-radius: 16px !important;
+}
+html body #sheet-smart-search::before,
+html body #sheet-document-formats::before,
+html body #sheet-simple-master::before,
+html body #sheet-bs-breakdown::before,
+html body #sheet-products::before,
+html body #sheet-linked-docs::before {
+    display: none !important;
+}
+html body.dark-mode #sheet-stock-adjustment.centered-modal:not(#_):not(#_):not(#___) {
+    background: #18181b !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
 }
 html body #toast-container:not(#_):not(#_) {
     top: calc(14px + env(safe-area-inset-top, 0px)) !important;
@@ -13179,4 +13216,529 @@ html body.dark-mode #in-app-excel-viewer tr:first-child:not(#_):not(#__):not(#__
 }
 html body.dark-mode #in-app-excel-viewer td:not(#_):not(#__):not(#___) {
     border-color: rgba(255, 255, 255, 0.10) !important;
+}
+html body #main-bottom-nav.bottom-nav:not(#_):not(#__):not(#___),
+html body #sheet-overlay.sheet-overlay:not(#_):not(#__):not(#___),
+html body #khata-overlay:not(#_):not(#__):not(#___),
+html body .sub-modal-overlay:not(#_):not(#__):not(#___),
+html body .form-sticky-footer:not(#_):not(#__):not(#___),
+html body #app-shell #tab-workspace .search-bar:not(#_):not(#__):not(#___),
+html body #activity-report-viewer .search-bar:not(#_):not(#__):not(#___),
+html body #activity-item-ledger .activity-content > div:has(#adv-item-search):not(#_):not(#__):not(#___) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+#sales-list > li,
+#purchases-list > li,
+#cashbook-list > li,
+#master-list-container > li,
+#timeline-list > li,
+#expense-history-container > li {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 74px;
+}
+html body .sheet-sticky-glass:not(#_):not(#__):not(#___) {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 20 !important;
+    margin: 0 -16px 0 -16px !important;
+    padding: 12px 16px 0 16px !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.72) 72%, rgba(255, 255, 255, 0.32) 100%) !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transition: background 0.18s ease !important;
+}
+html body.dark-mode .sheet-sticky-glass:not(#_):not(#__):not(#___) {
+    background: linear-gradient(180deg, rgba(18, 18, 20, 0.86) 0%, rgba(18, 18, 20, 0.72) 72%, rgba(18, 18, 20, 0.32) 100%) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+html body .sheet-sticky-glass:focus-within:not(#_):not(#__):not(#___) {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 255, 255, 0.93) 100%) !important;
+}
+html body.dark-mode .sheet-sticky-glass:focus-within:not(#_):not(#__):not(#___) {
+    background: linear-gradient(180deg, rgba(18, 18, 20, 0.97) 0%, rgba(18, 18, 20, 0.93) 100%) !important;
+}
+html body .sheet-sticky-glass .search-container:not(#_):not(#__):not(#___) {
+    background: transparent !important;
+}
+html body .sheet-sticky-glass.sheet-sticky-flush:not(#_):not(#__):not(#___) {
+    margin: 0 !important;
+}
+body.numpad-open .activity-screen.open .activity-content {
+    padding-bottom: 340px !important;
+}
+body.numpad-open .bottom-sheet.open > div {
+    padding-bottom: 300px !important;
+}
+html body .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
+html body .sticky-glass-top .search-bar:focus-within:not(#_):not(#__):not(#___):not(#____) {
+    width: 100% !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
+    border-bottom: none !important;
+}
+html body.dark-mode .sticky-glass-top .search-bar:not(#_):not(#__):not(#___):not(#____),
+html body.dark-mode .sticky-glass-top .search-bar:focus-within:not(#_):not(#__):not(#___):not(#____) {
+    width: 100% !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-bottom: none !important;
+}
+html body #tab-dashboard .dashboard-top-bar:not(#_):not(#__):not(#___) {
+    margin-bottom: 16px !important;
+}
+html body.dark-mode #tab-dashboard #dash-ai-insights .dash-ai-title:not(#_):not(#__):not(#___),
+html body.dark-mode #tab-dashboard #dash-ai-insights .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #a5b4fc !important;
+}
+html body #app-shell #tab-dashboard .m3-card.dash-royal-hero #dash-action-analytics > .dash-chevron:not(#_):not(#__):not(#___) {
+    color: var(--md-text-muted) !important;
+    opacity: 0.6 !important;
+    margin: 0 !important;
+}
+html body.dark-mode #app-shell #tab-dashboard .m3-card.dash-royal-hero #dash-action-sales .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #60a5fa !important;
+}
+html body.dark-mode #app-shell #tab-dashboard .m3-card.dash-royal-hero #dash-action-profit .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #34d399 !important;
+}
+html body.dark-mode #app-shell #tab-dashboard .dash-fulfillment-row[data-status="Open"] .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #f87171 !important;
+}
+html body.dark-mode #app-shell #tab-dashboard .dash-fulfillment-row[data-status="Shipped"] .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #fbbf24 !important;
+}
+html body.dark-mode #app-shell #tab-dashboard .dash-fulfillment-row[data-status="Completed"] .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #34d399 !important;
+}
+html body.dark-mode #tab-dashboard #home-silent-customer-banner span[style*="#f57f17"]:not(#_):not(#__):not(#___),
+html body.dark-mode #tab-dashboard #home-silent-customer-banner .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #fbbf24 !important;
+}
+html body #tab-dashboard .dash-fulfillment-value:not(#_):not(#__):not(#___) {
+    font-variant-numeric: tabular-nums !important;
+}
+html body #tab-workspace .ws-create-card:active:not(#_):not(#__):not(#___),
+html body #workspace-master-grid .master-action-btn:active:not(#_):not(#__):not(#___) {
+    transform: scale(0.96) !important;
+    transition: transform 0.12s ease !important;
+}
+html body.dark-mode #tab-workspace .ws-create-icon[style*="#0061a4"]:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.16) !important;
+    color: #60a5fa !important;
+}
+html body.dark-mode #tab-workspace .ws-create-icon[style*="#2e7d32"]:not(#_):not(#__):not(#___) {
+    background: rgba(52, 211, 153, 0.16) !important;
+    color: #34d399 !important;
+}
+html body.dark-mode #tab-workspace .ws-create-icon[style*="#d84315"]:not(#_):not(#__):not(#___) {
+    background: rgba(251, 146, 60, 0.16) !important;
+    color: #fb923c !important;
+}
+html body.dark-mode #tab-workspace .ws-create-icon[style*="#ba1a1a"]:not(#_):not(#__):not(#___) {
+    background: rgba(248, 113, 113, 0.16) !important;
+    color: #f87171 !important;
+}
+html body.dark-mode #tab-workspace .ws-create-icon[style*="#6a1b9a"]:not(#_):not(#__):not(#___) {
+    background: rgba(192, 132, 252, 0.16) !important;
+    color: #c084fc !important;
+}
+html body.dark-mode #tab-workspace .ws-trans-sum-badge:not(#_):not(#__):not(#___),
+html body.dark-mode #activity-master-view #sum-masters:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.12) !important;
+    color: #60a5fa !important;
+    border-color: rgba(96, 165, 250, 0.24) !important;
+    font-variant-numeric: tabular-nums !important;
+}
+html body #activity-master-view #sum-masters:not(#_):not(#__):not(#___) {
+    font-variant-numeric: tabular-nums !important;
+}
+html body.dark-mode #workspace-master-grid .master-action-btn > .material-symbols-outlined:last-child:not(#_):not(#__):not(#___) {
+    color: var(--md-text-muted) !important;
+    opacity: 0.65 !important;
+}
+html body.dark-mode #workspace-master-grid [id^="ws-count-"]:not(#_):not(#__):not(#___) {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #cbd5e1 !important;
+}
+html body.dark-mode .filter-chips .chip:not(.active):not(#_):not(#__):not(#___) {
+    background: #16181d !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #cbd5e1 !important;
+}
+html body #activity-report-viewer #btn-call-ledger:not(#_):not(#__):not(#___),
+html body #activity-report-viewer #btn-wa-ledger:not(#_):not(#__):not(#___) {
+    color: #16a34a !important;
+    background: rgba(22, 163, 74, 0.12) !important;
+}
+html body #activity-report-viewer #btn-call-ledger .material-symbols-outlined:not(#_):not(#__):not(#___),
+html body #activity-report-viewer #btn-wa-ledger svg:not(#_):not(#__):not(#___) {
+    color: #16a34a !important;
+}
+html body #activity-report-viewer #btn-edit-ledger:not(#_):not(#__):not(#___),
+html body #activity-item-ledger #action-edit-item-ledger:not(#_):not(#__):not(#___) {
+    color: var(--md-primary) !important;
+    background: rgba(0, 97, 164, 0.10) !important;
+}
+html body #activity-report-viewer #btn-edit-ledger .material-symbols-outlined:not(#_):not(#__):not(#___),
+html body #activity-item-ledger #action-edit-item-ledger .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: var(--md-primary) !important;
+}
+html body #activity-report-viewer .activity-header .icon-circle[onclick*="downloadStatementPDF"]:not(#_):not(#__):not(#___),
+html body #activity-item-ledger #action-pdf-item-ledger:not(#_):not(#__):not(#___) {
+    color: var(--md-error) !important;
+    background: rgba(186, 26, 26, 0.10) !important;
+}
+html body #activity-report-viewer .activity-header .icon-circle[onclick*="downloadStatementPDF"] .material-symbols-outlined:not(#_):not(#__):not(#___),
+html body #activity-item-ledger #action-pdf-item-ledger .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: var(--md-error) !important;
+}
+html body.dark-mode #activity-report-viewer #btn-call-ledger:not(#_):not(#__):not(#___),
+html body.dark-mode #activity-report-viewer #btn-wa-ledger:not(#_):not(#__):not(#___) {
+    background: rgba(74, 222, 128, 0.14) !important;
+    color: #4ade80 !important;
+    border: none !important;
+}
+html body.dark-mode #activity-report-viewer #btn-call-ledger .material-symbols-outlined:not(#_):not(#__):not(#___),
+html body.dark-mode #activity-report-viewer #btn-wa-ledger svg:not(#_):not(#__):not(#___) {
+    color: #4ade80 !important;
+}
+html body.dark-mode #activity-report-viewer #btn-edit-ledger:not(#_):not(#__):not(#___),
+html body.dark-mode #activity-item-ledger #action-edit-item-ledger:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.14) !important;
+    color: #60a5fa !important;
+    border: none !important;
+}
+html body.dark-mode #activity-report-viewer #btn-edit-ledger .material-symbols-outlined:not(#_):not(#__):not(#___),
+html body.dark-mode #activity-item-ledger #action-edit-item-ledger .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #60a5fa !important;
+}
+html body.dark-mode #activity-report-viewer .activity-header .icon-circle[onclick*="downloadStatementPDF"]:not(#_):not(#__):not(#___),
+html body.dark-mode #activity-item-ledger #action-pdf-item-ledger:not(#_):not(#__):not(#___) {
+    background: rgba(248, 113, 113, 0.14) !important;
+    color: #f87171 !important;
+    border: none !important;
+}
+html body.dark-mode #activity-report-viewer .activity-header .icon-circle[onclick*="downloadStatementPDF"] .material-symbols-outlined:not(#_):not(#__):not(#___),
+html body.dark-mode #activity-item-ledger #action-pdf-item-ledger .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #f87171 !important;
+}
+html body #activity-report-viewer #report-party-balance:not(#_):not(#__):not(#___),
+html body #activity-report-viewer #ledger-total-debit:not(#_):not(#__):not(#___),
+html body #activity-report-viewer #ledger-total-credit:not(#_):not(#__):not(#___),
+html body #activity-item-ledger #item-ledger-total-in:not(#_):not(#__):not(#___),
+html body #activity-item-ledger #item-ledger-total-out:not(#_):not(#__):not(#___) {
+    font-variant-numeric: tabular-nums !important;
+}
+html body #ledger-sticky-action-bar:not(#_):not(#__):not(#___) {
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)) 14px !important;
+    gap: 10px !important;
+}
+html body #ledger-sticky-action-bar > button:not(#_):not(#__):not(#___) {
+    height: 46px !important;
+    min-height: 46px !important;
+    border-radius: 10px !important;
+    padding: 0 12px !important;
+    font-size: 13.5px !important;
+    font-weight: 800 !important;
+    box-shadow: none !important;
+    transition: transform 0.12s ease, opacity 0.15s ease !important;
+}
+html body #ledger-sticky-action-bar > button:active:not(#_):not(#__):not(#___) {
+    transform: scale(0.97) !important;
+    opacity: 0.9 !important;
+}
+html body.dark-mode #ledger-sticky-action-bar #btn-ledger-quick-bill:not(#_):not(#__):not(#___),
+html body.dark-mode #ledger-sticky-action-bar #btn-ledger-quick-bill span:not(#_):not(#__):not(#___) {
+    color: #0f172a !important;
+}
+html body #activity-invoice-overview #overview-top-actions .tap-target:not(#_):not(#__):not(#___) {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 50% !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: transform 0.12s ease, background-color 0.14s ease !important;
+}
+html body #activity-invoice-overview #overview-top-actions .tap-target:active:not(#_):not(#__):not(#___) {
+    transform: scale(0.9) !important;
+}
+html body #overview-bottom-bar:not(#_):not(#__):not(#___) {
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)) 14px !important;
+    gap: 8px !important;
+}
+html body #overview-bottom-bar > .tap-target:not(#_):not(#__):not(#___) {
+    height: 46px !important;
+    min-height: 46px !important;
+    border-radius: 12px !important;
+    transition: transform 0.12s ease, opacity 0.14s ease !important;
+}
+html body #overview-bottom-bar > .tap-target:active:not(#_):not(#__):not(#___) {
+    transform: scale(0.95) !important;
+    opacity: 0.9 !important;
+}
+html body.dark-mode #overview-bottom-bar > div[onclick*="shareDocumentWhatsApp"]:not(#_):not(#__):not(#___) {
+    background: rgba(74, 222, 128, 0.16) !important;
+    color: #4ade80 !important;
+}
+html body.dark-mode #sheet-invoice-more-options .material-symbols-outlined[style*="#f57f17"]:not(#_):not(#__):not(#___) {
+    color: #fbbf24 !important;
+}
+html body.dark-mode #sheet-invoice-more-options .material-symbols-outlined[style*="#ba1a1a"]:not(#_):not(#__):not(#___) {
+    color: #f87171 !important;
+}
+html body #in-app-pdf-viewer #pdf-preview-content:not(#_):not(#__):not(#___) {
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+    padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)) !important;
+}
+html body #in-app-pdf-viewer #pdf-header-actions .tap-target:active:not(#_):not(#__):not(#___) {
+    transform: scale(0.9) !important;
+}
+html body.dark-mode #tab-menu .icon-circle[style*="#0061a4"]:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.15) !important;
+    color: #60a5fa !important;
+    border: none !important;
+}
+html body.dark-mode #tab-menu .icon-circle[style*="#16a34a"]:not(#_):not(#__):not(#___) {
+    background: rgba(74, 222, 128, 0.15) !important;
+    color: #4ade80 !important;
+    border: none !important;
+}
+html body.dark-mode #tab-menu .icon-circle[style*="#6a1b9a"]:not(#_):not(#__):not(#___) {
+    background: rgba(192, 132, 252, 0.15) !important;
+    color: #c084fc !important;
+    border: none !important;
+}
+html body.dark-mode #tab-menu .icon-circle[style*="#ba1a1a"]:not(#_):not(#__):not(#___) {
+    background: rgba(248, 113, 113, 0.15) !important;
+    color: #f87171 !important;
+    border: none !important;
+}
+html body.dark-mode #tab-menu .icon-circle[style*="#d84315"]:not(#_):not(#__):not(#___) {
+    background: rgba(251, 146, 60, 0.15) !important;
+    color: #fb923c !important;
+    border: none !important;
+}
+html body.dark-mode #tab-menu .icon-circle[style*="#f57f17"]:not(#_):not(#__):not(#___),
+html body.dark-mode #tab-menu .icon-circle[style*="#f59e0b"]:not(#_):not(#__):not(#___) {
+    background: rgba(251, 191, 36, 0.15) !important;
+    color: #fbbf24 !important;
+    border: none !important;
+}
+html body #tab-menu .setting-btn[data-action="export"]:active:not(#_):not(#__):not(#___),
+html body #tab-menu .setting-btn[data-action="import"]:active:not(#_):not(#__):not(#___) {
+    transform: scale(0.97) !important;
+}
+html body #form-business-profile > div:first-child label.tap-target:not(#_):not(#__):not(#___) {
+    border: 1.5px dashed rgba(0, 97, 164, 0.32) !important;
+    background: rgba(0, 97, 164, 0.04) !important;
+    border-radius: 12px !important;
+}
+html body.dark-mode #form-business-profile > div:first-child label.tap-target:not(#_):not(#__):not(#___) {
+    border: 1.5px dashed rgba(96, 165, 250, 0.35) !important;
+    background: rgba(96, 165, 250, 0.08) !important;
+}
+html body.dark-mode #form-business-profile > div:first-child img:not(#_):not(#__):not(#___) {
+    background: #ffffff !important;
+    padding: 4px 8px !important;
+    border-radius: 6px !important;
+}
+html body #activity-business-profile > .activity-content:not(#_):not(#__):not(#___) {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+}
+html body .activity-header div[id^="btn-delete-"]:not(#_):not(#__):not(#___) {
+    background: rgba(186, 26, 26, 0.10) !important;
+    color: var(--md-error) !important;
+    border: none !important;
+}
+html body .activity-header div[id^="btn-delete-"] .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: var(--md-error) !important;
+}
+html body.dark-mode .activity-header div[id^="btn-delete-"]:not(#_):not(#__):not(#___) {
+    background: rgba(248, 113, 113, 0.16) !important;
+    color: #f87171 !important;
+    border: none !important;
+}
+html body.dark-mode .activity-header div[id^="btn-delete-"] .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #f87171 !important;
+}
+html body #btn-print-expense:not(#_):not(#__):not(#___) {
+    background: rgba(230, 81, 0, 0.10) !important;
+    color: #e65100 !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+html body #btn-print-expense .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #e65100 !important;
+}
+html body.dark-mode #btn-print-expense:not(#_):not(#__):not(#___) {
+    background: rgba(251, 146, 60, 0.16) !important;
+    color: #fb923c !important;
+    border: none !important;
+}
+html body.dark-mode #btn-print-expense .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #fb923c !important;
+}
+html body #btn-print-receipt-in:not(#_):not(#__):not(#___),
+html body #btn-print-receipt-out:not(#_):not(#__):not(#___) {
+    color: var(--md-primary) !important;
+}
+html body.dark-mode #btn-print-receipt-in:not(#_):not(#__):not(#___),
+html body.dark-mode #btn-print-receipt-out:not(#_):not(#__):not(#___) {
+    color: #60a5fa !important;
+}
+html body #btn-import-contact:not(#_):not(#__):not(#___) {
+    background: rgba(0, 97, 164, 0.10) !important;
+    color: var(--md-primary) !important;
+    border: none !important;
+}
+html body #btn-import-contact .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: var(--md-primary) !important;
+}
+html body.dark-mode #btn-import-contact:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.16) !important;
+    color: #60a5fa !important;
+    border: none !important;
+}
+html body.dark-mode #btn-import-contact .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    color: #60a5fa !important;
+}
+html body.dark-mode #activity-sales-form .icon-circle[style*="0, 97, 164"]:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.16) !important;
+    color: #60a5fa !important;
+    border: none !important;
+}
+html body.dark-mode #activity-purchase-form .icon-circle[style*="#d84315"]:not(#_):not(#__):not(#___) {
+    background: rgba(251, 146, 60, 0.16) !important;
+    color: #fb923c !important;
+    border: none !important;
+}
+html body.dark-mode #activity-purchase-form .material-symbols-outlined[style*="#d84315"]:not(#_):not(#__):not(#___) {
+    color: #fb923c !important;
+}
+html body.dark-mode #activity-purchase-form .material-symbols-outlined[style*="#f57f17"]:not(#_):not(#__):not(#___) {
+    color: #fbbf24 !important;
+}
+html body.dark-mode #activity-expense-form .material-symbols-outlined[onclick*="manageSimpleMaster"]:not(#_):not(#__):not(#___),
+html body.dark-mode #activity-product-form .material-symbols-outlined[onclick*="manageSimpleMaster"]:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.16) !important;
+    color: #60a5fa !important;
+}
+html body .activity-header .icon-circle:not(#_):not(#__):not(#___),
+html body .activity-header .icon-circle:first-child:not(#_):not(#__):not(#___),
+html body .sheet-header .icon-circle:not(#_):not(#__):not(#___),
+html body .sheet-header .icon-circle:first-child:not(#_):not(#__):not(#___) {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 10px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+}
+html body .activity-header .icon-circle .material-symbols-outlined:not(#_):not(#__):not(#___),
+html body .sheet-header .icon-circle .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    font-size: 18px !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+html body .activity-header .icon-circle svg:not(#_):not(#__):not(#___),
+html body .sheet-header .icon-circle svg:not(#_):not(#__):not(#___) {
+    width: 18px !important;
+    height: 18px !important;
+}
+html body.dark-mode .icon-circle[style*="var(--md-on-surface)"]:not(#_):not(#__):not(#___) {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #cbd5e1 !important;
+}
+html body div:has(> label > #sales-print-notes):not(#_):not(#__):not(#___),
+html body div:has(> label > #purchase-print-notes):not(#_):not(#__):not(#___) {
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    padding: 8px 0 0 0 !important;
+    margin-top: 4px !important;
+    box-shadow: none !important;
+}
+html body div:has(> label > #sales-print-notes) > span:not(#_):not(#__):not(#___),
+html body div:has(> label > #purchase-print-notes) > span:not(#_):not(#__):not(#___) {
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: var(--md-text-muted) !important;
+}
+html body #sales-internal-notes:not(#_):not(#__):not(#___),
+html body #sales-internal-notes:focus:not(#_):not(#__):not(#___),
+html body #purchase-internal-notes:not(#_):not(#__):not(#___),
+html body #purchase-internal-notes:focus:not(#_):not(#__):not(#___) {
+    border: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+    min-height: 96px !important;
+    line-height: 1.5 !important;
+    padding: 8px 0 4px 0 !important;
+    margin-bottom: 0 !important;
+}
+html body #activity-invoice-overview #overview-top-actions:not(#_):not(#__):not(#___) {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+}
+html body #activity-invoice-overview #overview-top-actions .tap-target:not(#_):not(#__):not(#___) {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    border-radius: 10px !important;
+    font-size: 18px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    border: none !important;
+}
+html body #activity-invoice-overview #overview-top-actions .tap-target[onclick*="generatePDF"]:not(#_):not(#__):not(#___) {
+    background: rgba(186, 26, 26, 0.10) !important;
+    color: var(--md-error) !important;
+}
+html body.dark-mode #activity-invoice-overview #overview-top-actions .tap-target[onclick*="generatePDF"]:not(#_):not(#__):not(#___) {
+    background: rgba(248, 113, 113, 0.16) !important;
+    color: #f87171 !important;
+}
+html body #activity-invoice-overview #overview-top-actions .tap-target[onclick*="openForm"]:not(#_):not(#__):not(#___) {
+    background: rgba(0, 97, 164, 0.10) !important;
+    color: var(--md-primary) !important;
+}
+html body.dark-mode #activity-invoice-overview #overview-top-actions .tap-target[onclick*="openForm"]:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.16) !important;
+    color: #60a5fa !important;
+}
+html body #overview-bottom-bar > .tap-target:first-child:not(#_):not(#__):not(#___),
+html body #overview-bottom-bar > .tap-target:last-child:not(#_):not(#__):not(#___) {
+    width: 46px !important;
+    min-width: 46px !important;
+    height: 46px !important;
+    min-height: 46px !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+}
+html body #overview-bottom-bar > .tap-target:first-child svg:not(#_):not(#__):not(#___),
+html body #overview-bottom-bar > .tap-target:last-child .material-symbols-outlined:not(#_):not(#__):not(#___) {
+    width: 20px !important;
+    height: 20px !important;
+    font-size: 20px !important;
+}
+html body.dark-mode #overview-main-content .material-symbols-outlined[style*="#16a34a"]:not(#_):not(#__):not(#___) {
+    color: #4ade80 !important;
 }

@@ -26,11 +26,18 @@ const UI = {
 
     // --- PREMIUM UX: NATIVE HAPTICS & SCROLL NAV ---
     triggerHaptic: (type = 'light') => {
-        if (localStorage.getItem('sollo_haptics') === 'false') return; // 🚨 KILL SWITCH
+        if (localStorage.getItem('sollo_haptics') === 'false') return;
         if (!navigator.vibrate) return;
-        if (type === 'light') navigator.vibrate(10);
-        if (type === 'medium') navigator.vibrate(25);
-        if (type === 'heavy') navigator.vibrate([30, 50, 30]);
+        const now = Date.now();
+        if ((type === 'light' || type === 'medium') && UI._lastHapticAt && (now - UI._lastHapticAt) < 35) return;
+        UI._lastHapticAt = now;
+        try {
+            if (type === 'light') navigator.vibrate(8);
+            else if (type === 'medium') navigator.vibrate(15);
+            else if (type === 'success') navigator.vibrate([12, 45, 18]);
+            else if (type === 'error') navigator.vibrate([20, 35, 20, 35, 18]);
+            else if (type === 'heavy' || type === 'delete') navigator.vibrate([22, 40, 22]);
+        } catch (e) {}
     },
 
     initPremiumUX: () => {
@@ -255,14 +262,18 @@ const UI = {
         UI.state.activeNumpadInput = inputElement;
         UI.state.numpadJustOpened = true;
         document.getElementById('numpad-label').innerText = labelText || "Enter Value";
+        const liveValEl = document.getElementById('numpad-live-val');
+        if (liveValEl) liveValEl.innerText = inputElement.value || '0';
         document.getElementById('custom-numpad').classList.add('active');
         document.body.classList.add('sollo-keypad-open');
+        document.body.classList.add('numpad-open');
         setTimeout(() => {
             inputElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 300);
     },
     closeNumpad: () => {
         document.getElementById('custom-numpad').classList.remove('active');
+        document.body.classList.remove('numpad-open');
         if (UI.state.activeNumpadInput) {
             UI.state.activeNumpadInput.classList.remove('numpad-focused');
             UI.state.activeNumpadInput.blur();
@@ -282,6 +293,8 @@ const UI = {
         if (window.UI && window.UI.triggerHaptic) {
             window.UI.triggerHaptic(key === 'DONE' ? 'medium' : 'light');
         }
+        if (key === 'DONE' && typeof window.playPopSound === 'function') window.playPopSound();
+        else if (typeof window.playTickSound === 'function') window.playTickSound();
 
         if (key === 'DONE') {
             UI.closeNumpad();
@@ -297,12 +310,35 @@ const UI = {
         }
         UI.state.numpadJustOpened = false; // Turn off the flag after the first tap
 
+        if (key === 'CLEAR') {
+            input.value = '0';
+            UI.state.numpadJustOpened = true;
+            const liveEl = document.getElementById('numpad-live-val');
+            if (liveEl) liveEl.innerText = '0';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            return;
+        }
+        if (key === 'NEXT') {
+            const scope = input.closest('.activity-screen.open, .bottom-sheet.open') || document;
+            const fields = Array.from(scope.querySelectorAll('input.row-qty, input.row-rate, input[onclick*="openNumpad"], input[inputmode="decimal"]')).filter(el => !el.disabled && el.offsetParent !== null && !el.closest('.hidden'));
+            const idx = fields.indexOf(input);
+            if (idx > -1 && idx + 1 < fields.length) {
+                const nextEl = fields[idx + 1];
+                const nextLbl = nextEl.classList.contains('row-qty') ? 'Quantity' : (nextEl.classList.contains('row-rate') ? 'Rate (₹)' : (nextEl.closest('.form-group')?.querySelector('label')?.innerText || nextEl.placeholder || 'Enter Value'));
+                UI.openNumpad(nextEl, nextLbl);
+            } else {
+                UI.closeNumpad();
+            }
+            return;
+        }
         if (key === 'BKSP') {
             let sliced = currentVal.slice(0, -1);
             input.value = (sliced === '' || sliced === '-') ? '0' : sliced;
         } else {
             if (key === '.' && currentVal.includes('.')) return; 
-            if (currentVal === '0' && key !== '.') {
+            if (key === '.' && currentVal === '') {
+                input.value = '0.';
+            } else if (currentVal === '0' && key !== '.') {
                 input.value = key;
             } else {
                 input.value = currentVal + key;
@@ -319,6 +355,8 @@ const UI = {
             }
         }
         
+        const liveEl = document.getElementById('numpad-live-val');
+        if (liveEl) liveEl.innerText = input.value || '0';
         // Force the app's calculation engine to recalculate the totals instantly!
         input.dispatchEvent(new Event('input', { bubbles: true }));
     },
@@ -375,7 +413,8 @@ const UI = {
             el.classList.remove('shake-error');
             void el.offsetWidth; 
             el.classList.add('shake-error');
-            if (window.navigator && window.navigator.vibrate) window.navigator.vibrate([40, 50, 40]); 
+            if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('error');
+            if (typeof window.playErrorSound === 'function') window.playErrorSound();
             setTimeout(() => el.classList.remove('shake-error'), 500);
         }
     },
@@ -640,7 +679,8 @@ const UI = {
         }
         clearTimeout(UI._successFadeTimer);
         clearTimeout(UI._successHideTimer);
-        if (navigator.vibrate) { try { navigator.vibrate([25, 35, 25]); } catch (e) {} }
+        if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('delete');
+        if (typeof window.playDeleteSound === 'function') window.playDeleteSound();
         const isDark = document.body.classList.contains('dark-mode');
         el.style.cssText = `position:fixed;inset:0;width:100vw;height:100vh;background:${isDark ? '#0f1115' : '#ffffff'};z-index:2000001;display:flex;justify-content:center;align-items:center;pointer-events:none;opacity:1;transition:opacity 0.22s ease;`;
         el.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:16px;"><div style="position:relative;width:92px;height:92px;display:flex;align-items:center;justify-content:center;"><span style="position:absolute;inset:0;border-radius:50%;border:3px solid #ef4444;opacity:0;animation:solloGpayRing 0.65s cubic-bezier(0.22,1,0.36,1) 0.1s forwards;"></span><div style="width:84px;height:84px;border-radius:50%;background:linear-gradient(135deg,#ef4444,#b91c1c);box-shadow:0 12px 28px rgba(185,28,28,0.35);display:flex;align-items:center;justify-content:center;animation:solloGpayPop 0.36s cubic-bezier(0.34,1.56,0.64,1) forwards;"><span class="material-symbols-outlined" style="font-size:40px;color:#ffffff;">delete</span></div></div><div style="font-size:18px;font-weight:800;letter-spacing:-0.2px;color:${isDark ? '#f8fafc' : '#0f172a'};opacity:0;animation:solloGpayLabel 0.28s ease 0.2s forwards;">Deleted</div></div>`;
@@ -2357,7 +2397,7 @@ const UI = {
 
                     if (activeMasterFilter === 'In Stock') matchFilter = tot > 0;
                     else if (activeMasterFilter === 'Out of Stock') matchFilter = tot <= 0;
-                    else if (activeMasterFilter === 'Low Stock') matchFilter = min > 0 && tot <= min;
+                    else if (activeMasterFilter === 'Low Stock') matchFilter = !i.skipStockTracking && min > 0 && tot <= min;
                     else if (activeMasterFilter === 'GST Stock') matchFilter = gst > 0;
                     else if (activeMasterFilter === 'Non-GST Stock') matchFilter = non > 0;
                     
@@ -2396,7 +2436,7 @@ const UI = {
                 UI.renderVirtualList(container, data, (i) => {
                     const currentStock = parseFloat(i.stock) || 0;
                     const minStock = parseFloat(i.minStock) || 0;
-                    const isLowStock = minStock > 0 && currentStock <= minStock;
+                    const isLowStock = !i.skipStockTracking && minStock > 0 && currentStock <= minStock;
                     
                     // Bulletproof Math
                     const rawGst = parseFloat(i.stockGst);
@@ -5260,6 +5300,7 @@ const UI = {
             }
         });
         (UI.state.rawData.items || []).forEach(i => {
+            if (i.skipStockTracking) return;
             if (!activeFirmId || i.firmId === activeFirmId) {
                 const stock = (parseFloat(i.stock) || 0) + (deltaById.get(i.id) || 0) + (i.name ? (deltaByName.get(i.name) || 0) : 0);
                 const buy = parseFloat(i.buyPrice) || 0;
@@ -6088,18 +6129,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         break;
                     case 'autofix':
                         if (window.app && window.app.recalculateAllStock) window.app.recalculateAllStock();
-                        break;
-                    case 'archive':
-                        if (window.executeColdStorageArchive) {
-                            window.Utils.confirmModal("Compress all invoices older than 1 year? This saves space and cannot be undone.", "Archive Data", true).then(confirmed => {
-                                if (confirmed) {
-                                    window.Utils.showToast("Archiving old data... ⏳");
-                                    window.executeColdStorageArchive().then(count => {
-                                        window.Utils.alertModal(`Success! Compressed ${count} old invoices.`, "Archive Complete");
-                                    });
-                                }
-                            });
-                        }
                         break;
                     case 'update':
                         if (window.Utils) window.Utils.showToast('Checking for updates... 🔄');
@@ -7159,77 +7188,142 @@ window.addEventListener('pagehide', () => {
 });
 
 // ==========================================
-// 🚀 ENTERPRISE SAAS: AUDIO & SENSORY ENGINE
+// 🚀 ENTERPRISE SAAS: ZERO-LAG AUDIO & SENSORY ENGINE
 // ==========================================
-// 1. Create a professional, synthesized "Success Ding"
-window.playSuccessSound = () => {
-    if (localStorage.getItem('sollo_sounds') === 'false') return; // 🚨 KILL SWITCH
+window._getSolloAudioCtx = () => {
+    if (localStorage.getItem('sollo_sounds') === 'false') return null;
     try {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) return;
-        const ctx = new AudioContext();
-        const osc = ctx.createOscillator();
-        const gainNode = ctx.createGain();
-        
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ctx.currentTime); 
-        osc.frequency.exponentialRampToValueAtTime(1760, ctx.currentTime + 0.1);
-        
-        gainNode.gain.setValueAtTime(0.1, ctx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
-        
-        osc.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        
-        osc.start();
-        osc.stop(ctx.currentTime + 0.15);
-        
-        // 🚨 CRITICAL FIX: Kill the context to prevent hardware RAM limit crashes!
-        setTimeout(() => { if (ctx.state !== 'closed') ctx.close(); }, 200);
-    } catch (e) { 
-        console.log("Audio engine suppressed by browser policy."); 
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!window._solloAudioCtx || window._solloAudioCtx.state === 'closed') {
+            window._solloAudioCtx = new AudioCtx();
+        }
+        if (window._solloAudioCtx.state === 'suspended') {
+            window._solloAudioCtx.resume().catch(() => {});
+        }
+        return window._solloAudioCtx;
+    } catch (e) {
+        return null;
     }
 };
-
-// 2. Intercept the existing Success Animation and add the Sound + Heavy Vibration
+if (!window._solloAudioUnlockBound) {
+    window._solloAudioUnlockBound = true;
+    document.addEventListener('pointerdown', () => {
+        if (localStorage.getItem('sollo_sounds') !== 'false' && window._solloAudioCtx && window._solloAudioCtx.state === 'suspended') {
+            window._solloAudioCtx.resume().catch(() => {});
+        }
+    }, { passive: true });
+}
+window.playSuccessSound = () => {
+    const ctx = window._getSolloAudioCtx();
+    if (!ctx) return;
+    try {
+        const t = ctx.currentTime;
+        const notes = [
+            { f: 1046.5, start: 0, dur: 0.14, peak: 0.075 },
+            { f: 1318.5, start: 0.065, dur: 0.22, peak: 0.085 },
+            { f: 1568.0, start: 0.125, dur: 0.26, peak: 0.055 }
+        ];
+        notes.forEach(n => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(n.f, t + n.start);
+            g.gain.setValueAtTime(0.0001, t + n.start);
+            g.gain.linearRampToValueAtTime(n.peak, t + n.start + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + n.start + n.dur);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(t + n.start);
+            osc.stop(t + n.start + n.dur + 0.01);
+        });
+    } catch (e) {}
+};
+window.playTickSound = () => {
+    const ctx = window._getSolloAudioCtx();
+    if (!ctx) return;
+    try {
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1100, t);
+        osc.frequency.exponentialRampToValueAtTime(580, t + 0.018);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.045, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.02);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.022);
+    } catch (e) {}
+};
+window.playPopSound = () => {
+    const ctx = window._getSolloAudioCtx();
+    if (!ctx) return;
+    try {
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(480, t);
+        osc.frequency.exponentialRampToValueAtTime(760, t + 0.03);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.04, t + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.035);
+    } catch (e) {}
+};
+window.playDeleteSound = () => {
+    const ctx = window._getSolloAudioCtx();
+    if (!ctx) return;
+    try {
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(300, t);
+        osc.frequency.exponentialRampToValueAtTime(150, t + 0.11);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.065, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.125);
+    } catch (e) {}
+};
+window.playErrorSound = () => {
+    const ctx = window._getSolloAudioCtx();
+    if (!ctx) return;
+    try {
+        const t = ctx.currentTime;
+        [0, 0.075].forEach((offset, idx) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(idx === 0 ? 220 : 175, t + offset);
+            g.gain.setValueAtTime(0.0001, t + offset);
+            g.gain.linearRampToValueAtTime(0.06, t + offset + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.06);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(t + offset);
+            osc.stop(t + offset + 0.065);
+        });
+    } catch (e) {}
+};
 if (window.UI && typeof window.UI.showSuccess === 'function') {
     const originalShowSuccess = window.UI.showSuccess;
     window.UI.showSuccess = function() {
-        // Play the Ding
         window.playSuccessSound();
-        
-        // Trigger a heavy mechanical snap on the phone's vibration motor
-        if (window.UI.triggerHaptic) window.UI.triggerHaptic('heavy');
-        
-        // Run the original green checkmark animation
+        if (window.UI.triggerHaptic) window.UI.triggerHaptic('success');
         originalShowSuccess.apply(this, arguments);
     };
 }
-
-// 3. Add a subtle "Tick" sound when adding items to the cart
-window.playTickSound = () => {
-    if (localStorage.getItem('sollo_sounds') === 'false') return; // 🚨 KILL SWITCH
-    try {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) return;
-        const ctx = new AudioContext();
-        const osc = ctx.createOscillator();
-        const gainNode = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(400, ctx.currentTime);
-        gainNode.gain.setValueAtTime(0.05, ctx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
-        osc.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.05);
-        
-        // 🚨 CRITICAL FIX: Kill the context to prevent hardware RAM limit crashes!
-        setTimeout(() => { if (ctx.state !== 'closed') ctx.close(); }, 100);
-    } catch (e) {}
-};
-
-// Intercept adding a product to play the tick
 if (window.UI && typeof window.UI.addSmartItemRow === 'function') {
     const originalAddItem = window.UI.addSmartItemRow;
     window.UI.addSmartItemRow = function() {
@@ -7237,6 +7331,15 @@ if (window.UI && typeof window.UI.addSmartItemRow === 'function') {
         if (window.UI.triggerHaptic) window.UI.triggerHaptic('light');
         originalAddItem.apply(this, arguments);
     };
+}
+if (!window._solloToggleSensoryBound) {
+    window._solloToggleSensoryBound = true;
+    document.addEventListener('change', (e) => {
+        if (e.target && e.target.type === 'checkbox' && e.target.closest('.ios-toggle-wrapper')) {
+            if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('medium');
+            if (typeof window.playPopSound === 'function') window.playPopSound();
+        }
+    });
 }
 
 // ==========================================
