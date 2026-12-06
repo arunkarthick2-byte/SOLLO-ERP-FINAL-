@@ -1,7 +1,7 @@
 // ==========================================
 // SOLLO ERP - SMART OFFLINE ENGINE (v6.5 Auto-Fresh)
 // ==========================================
-const CACHE_NAME = 'sollo-erp-v7-23';
+const CACHE_NAME = 'sollo-erp-v7-24';
 const LOCAL_APP_ASSETS = [
     './',
     './index.html',

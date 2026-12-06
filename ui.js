@@ -785,6 +785,7 @@ const UI = {
     openActivity: (activityId) => {
         const a = document.getElementById(activityId);
         if(!a) return;
+        if (window.pushSolloHistoryState) window.pushSolloHistoryState();
         const bttBtn = document.getElementById('sollo-back-to-top');
         if (bttBtn) bttBtn.classList.remove('visible');
         const mainScrollEl = document.querySelector('.main-content');
@@ -1595,7 +1596,7 @@ const UI = {
             if (activeFilter && activeFilter !== 'All' && !(tab === 'masters' && window.UI.state.suppressMasterFilterChip)) {
                 const _odChipRaw = parseInt(localStorage.getItem('sollo_overdue_days'), 10);
                 const _odChipDays = Number.isNaN(_odChipRaw) ? 15 : Math.max(0, _odChipRaw);
-                const labelMap = { AdvanceSettle: 'Can Settle with Advance', AdvancePool: 'Advance Pool', Unallocated: 'Unallocated', Pending: 'Pending', Paid: 'Settled', Overdue: `Overdue (>${_odChipDays}d)`, 'Has Phone': 'Has Phone', 'No Phone': 'Missing Phone', Open: tab === 'purchases' ? 'Open / Not Received' : 'Open / Not Shipped' };
+                const labelMap = { AwaitingDelivery: 'Paid — Awaiting Delivery', AdvanceSettle: 'Can Settle with Advance', AdvancePool: 'Advance Pool', Unallocated: 'Unallocated', Pending: 'Pending', Paid: 'Settled', Overdue: `Overdue (>${_odChipDays}d)`, 'Has Phone': 'Has Phone', 'No Phone': 'Missing Phone', Open: tab === 'purchases' ? 'Open / Not Received' : 'Open / Not Shipped' };
                 const chipLabel = labelMap[activeFilter] || activeFilter;
                 chips.push(`<span onclick="if('${tab}'==='masters'){const fm=document.getElementById('filter-master-view');if(fm)fm.value='All';}window.UI.state.activeFilters['${tab}']='All';window.UI.applyFilters('${tab}');" style="${chipStyle}">Filter: ${chipLabel} <span class="material-symbols-outlined" style="font-size:14px;line-height:1;">close</span></span>`);
             }
@@ -1871,7 +1872,7 @@ const UI = {
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return' && (floatingPools[s.invoiceType === 'Non-GST' ? `${s.customerId}_Non` : `${s.customerId}_GST`] || 0) > 0.01;
                 else if (activeFilter === 'Overdue') {
                     matchFilter = false;
-                    if (balance > 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && s.documentType !== 'return') {
+                    if (!s.overdueDismissed && balance > 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && s.documentType !== 'return') {
                         const baseDate = s.shippedDate ? s.shippedDate : s.date;
                         if (baseDate) {
                             const parts = baseDate.split('-'); 
@@ -1896,7 +1897,6 @@ const UI = {
                 const sTaxVal = (document.getElementById('sales-tax-filter') || {}).value || 'All';
                 if (sTaxVal === 'GST' && s.invoiceType === 'Non-GST') return false;
                 if (sTaxVal === 'Non-GST' && s.invoiceType !== 'Non-GST') return false;
-
                 return matchSearch && matchFilter && matchDate;
             });
 
@@ -1997,8 +1997,8 @@ const UI = {
                     // 🚨 ENTERPRISE UX: DASHBOARD SYNCED PULSING DOT
                     let isOverdue = false;
                     let exactDays = 0;
-                    const isMutedCust = (UI.state.rawData.ledgers || []).some(l => l && String(l.id) === String(s.customerId) && l.muteOverdue === true);
-                    if (!isMutedCust && balance > 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && !isReturn) {
+                    const isDismissedBill = s.overdueDismissed === true;
+                    if (!isDismissedBill && balance > 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && !isReturn) {
                         const baseDate = s.shippedDate ? s.shippedDate : s.date;
                         if (baseDate) {
                             const parts = baseDate.split('-'); 
@@ -2100,6 +2100,7 @@ const UI = {
 
                 // ENTERPRISE FIX: The "Ghost Penny" Shield for Purchases!
                 if (activeFilter === 'To Pay') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return';
+                else if (activeFilter === 'AwaitingDelivery') matchFilter = balance <= 0.01 && p.status === 'Unpaid' && p.documentType !== 'return';
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return' && (floatingPools[p.invoiceType === 'Non-GST' ? `${p.supplierId}_Non` : `${p.supplierId}_GST`] || 0) > 0.01;
                 else if (activeFilter === 'Overdue') {
                     matchFilter = false;
@@ -2132,7 +2133,6 @@ const UI = {
                 const pTaxVal = (document.getElementById('purchases-tax-filter') || {}).value || 'All';
                 if (pTaxVal === 'GST' && p.invoiceType === 'Non-GST') return false;
                 if (pTaxVal === 'Non-GST' && p.invoiceType !== 'Non-GST') return false;
-
                 return matchSearch && matchFilter && matchDate;
             });
 
@@ -2421,6 +2421,7 @@ const UI = {
                 // 🚀 ENTERPRISE UPGRADE: Dynamic Warehouse Valuation
                 let totalValuation = 0;
                 data.forEach(i => {
+                    if (i.skipStockTracking) return;
                     const stock = parseFloat(i.stock) || 0;
                     const buy = parseFloat(i.buyPrice) || 0;
                     if (stock > 0) totalValuation += (stock * buy);
@@ -2436,7 +2437,7 @@ const UI = {
                 UI.renderVirtualList(container, data, (i) => {
                     const currentStock = parseFloat(i.stock) || 0;
                     const minStock = parseFloat(i.minStock) || 0;
-                    const isLowStock = !i.skipStockTracking && minStock > 0 && currentStock <= minStock;
+                    const isLowStock = !i.skipStockTracking && minStock > 0 && currentStock < minStock;
                     
                     // Bulletproof Math
                     const rawGst = parseFloat(i.stockGst);
@@ -2756,7 +2757,6 @@ const UI = {
                 if (eStart && eEnd && e.date) matchDate = (e.date >= eStart && e.date <= eEnd);
                 else if (eStart && e.date) matchDate = (e.date >= eStart);
                 else if (eEnd && e.date) matchDate = (e.date <= eEnd);
-
                 return matchSearch && matchFilter && matchDate;
             });
 
@@ -2913,7 +2913,6 @@ const UI = {
                 
                 return matchSearch && matchFilter && matchDate;
             });
-
             // 🚨 ENTERPRISE UPGRADE: Smart Net-Flow Calculator for Cashbook
             let totalIn = 0;
             let totalOut = 0;
@@ -3075,6 +3074,43 @@ const UI = {
             
             const startDate = tStartEl ? tStartEl.value : '';
             const endDate = tEndEl ? tEndEl.value : '';
+            if (UI.state.ledgerViewMode === 'party' && Array.isArray(UI.state.rawData.timelineFull)) {
+                const tlTaxEl = document.getElementById('timeline-tax-filter');
+                const tlTaxPool = (tlTaxEl && (tlTaxEl.value === 'GST' || tlTaxEl.value === 'Non-GST')) ? tlTaxEl.value : 'All';
+                let poolRun = 0;
+                const poolTimeline = [];
+                UI.state.rawData.timelineFull.forEach(item => {
+                    if (tlTaxPool !== 'All' && item._taxPool !== tlTaxPool) return;
+                    poolRun += (item.impact || 0);
+                    poolTimeline.push(Object.assign({}, item, { runningBalance: poolRun }));
+                });
+                UI.state.rawData.timeline = poolTimeline;
+                const balEl = document.getElementById('report-party-balance');
+                if (balEl && window._activeLedgerMeta) {
+                    const asOfRows = endDate ? poolTimeline.filter(r => r.id === 'open-bal' || (r.date && r.date <= endDate)) : poolTimeline;
+                    const pBal = asOfRows.length > 0 ? asOfRows[asOfRows.length - 1].runningBalance : 0;
+                    const fmtBal = '\u20B9' + Math.abs(pBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const pLabel = tlTaxPool === 'All' ? 'Closing Balance:' : `Closing Balance (${tlTaxPool}):`;
+                    const isCust = window._activeLedgerMeta.isCustomer;
+                    let pBadge = 'SETTLED';
+                    let pBg = '#475569';
+                    let pShadow = 'rgba(71,85,105,0.3)';
+                    let pColor = 'var(--md-text-muted)';
+                    if ((isCust && pBal > 0.01) || (!isCust && pBal < -0.01)) {
+                        pBadge = isCust ? 'TO RECEIVE' : 'TO PAY';
+                        pBg = '#dc2626';
+                        pShadow = 'rgba(220,38,38,0.3)';
+                        pColor = 'var(--md-on-surface)';
+                    } else if ((isCust && pBal < -0.01) || (!isCust && pBal > 0.01)) {
+                        pBadge = 'ADVANCE';
+                        pBg = '#16a34a';
+                        pShadow = 'rgba(22,163,74,0.3)';
+                        pColor = 'var(--md-on-surface)';
+                    }
+                    balEl.innerHTML = `${pLabel}<br><span style="font-size: 16px;">${fmtBal}</span> <br><span style="display:inline-block; margin-top:6px; margin-bottom:2px; background:${pBg}; color:#ffffff !important; padding:4px 10px; border-radius:6px; font-weight:900; font-size:11px; letter-spacing:0.5px; box-shadow:0 2px 4px ${pShadow};">${pBadge}</span>` + (window._activeLedgerMeta.subText || '');
+                    balEl.style.color = pColor;
+                }
+            }
 
             data = UI.state.rawData.timeline.filter(t => {
                 const descStr = t.desc || (t.type === 'IN' ? 'Sale / Receipt' : (t.type === 'OUT' ? 'Purchase / Payment' : ''));
@@ -3113,6 +3149,11 @@ const UI = {
                     matchFilter = descStr.toLowerCase().includes('expense');
                 }
                 
+                if (UI.state.ledgerViewMode === 'account') {
+                    const accTaxEl = document.getElementById('timeline-tax-filter');
+                    const accTaxPool = (accTaxEl && (accTaxEl.value === 'GST' || accTaxEl.value === 'Non-GST')) ? accTaxEl.value : 'All';
+                    if (accTaxPool !== 'All' && t._taxPool !== accTaxPool) matchFilter = false;
+                }
                 return matchSearch && matchFilter && matchDate;
             });
 
@@ -3735,11 +3776,10 @@ const UI = {
             }
         });
 
-        const mutedOverduePartyIds = new Set(((window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.ledgers) || []).filter(l => l && l.muteOverdue === true).map(l => String(l.id)));
         const overdueSales = sales.filter(s => {
             // 🚨 BUG FIX: Prevent Cancelled and manually Completed invoices from triggering false Overdue alarms!
             if (s.status === 'Open' || s.status === 'Unpaid' || s.status === 'Completed' || s.status === 'Cancelled' || s.documentType === 'return') return false;
-            if (mutedOverduePartyIds.has(String(s.customerId))) return false;
+            if (s.overdueDismissed === true) return false;
             
             // FIX: Check ALL references to catch cross-linked payments, and respect FIFO completion!
             const uniqueRefs = [...new Set([s.orderNo, s.invoiceNo, s.id].filter(Boolean))];
@@ -3856,6 +3896,66 @@ const UI = {
             window.app.openOverdueBucketModal(window._activeOverdueTitle || 'Overdue Collections');
         }
 
+        const awaitingBanner = document.getElementById('home-awaiting-delivery-banner');
+        const awaitingSub = document.getElementById('home-awaiting-delivery-sub');
+        if (awaitingBanner && awaitingSub) {
+            const pReceipts = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.cashbook) || [];
+            const pFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+            const pRetMap = {};
+            purchases.forEach(d => {
+                if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
+                    pRetMap[d.orderNo] = (pRetMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
+                }
+            });
+            const pPayMap = {};
+            pReceipts.forEach(r => {
+                if (pFirmId && r.firmId !== pFirmId) return;
+                const amt = parseFloat(r.amount) || 0;
+                const imp = r.type === 'out' ? amt : -amt;
+                const lRef = r.invoiceRef || r.linkedInvoice;
+                if (lRef && imp > 0) {
+                    const refs = String(lRef).split(',').map(x => x.trim()).filter(Boolean);
+                    let rem = imp;
+                    refs.forEach(ref => {
+                        const ld = purchases.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
+                        const retA = [ld?.orderNo, ld?.invoiceNo, ld?.poNo, ld?.id, ref].filter(Boolean).reduce((s, x) => s + (pRetMap[x] || 0), 0);
+                        let ap = 0;
+                        if (r.allocationMap && r.allocationMap[ref] !== undefined) {
+                            ap = parseFloat(r.allocationMap[ref]) || 0;
+                            rem -= ap;
+                        } else {
+                            const dt = ld ? Math.max(0, (parseFloat(ld.grandTotal) || 0) - retA) : (imp / refs.length);
+                            ap = Math.min(dt, rem);
+                            if (ap > 0) rem -= ap;
+                        }
+                        if (ap > 0) pPayMap[`${r.ledgerId}_${ref}`] = (pPayMap[`${r.ledgerId}_${ref}`] || 0) + ap;
+                    });
+                }
+            });
+            window._awaitingDeliveryList = [];
+            let awaitingTotal = 0;
+            purchases.forEach(p => {
+                if (p.status !== 'Unpaid' || p.documentType === 'return') return;
+                const uRefs = [...new Set([p.orderNo, p.invoiceNo, p.poNo, p.id].filter(Boolean).map(String))];
+                const paidAmt = uRefs.reduce((s, ref) => s + (pPayMap[`${p.supplierId}_${ref}`] || 0), 0);
+                const retAmt = uRefs.reduce((s, ref) => s + (pRetMap[ref] || 0), 0);
+                const bal = Math.max(0, (parseFloat(p.grandTotal) || 0) - paidAmt - retAmt);
+                if (bal <= 0.01) {
+                    window._awaitingDeliveryList.push(p);
+                    awaitingTotal += (parseFloat(p.grandTotal) || 0);
+                }
+            });
+            const awaitingCount = window._awaitingDeliveryList.length;
+            if (awaitingCount > 0) {
+                awaitingBanner.classList.remove('hidden');
+                awaitingSub.innerText = `${awaitingCount} ${awaitingCount === 1 ? 'bill' : 'bills'} • \u20B9${Math.round(awaitingTotal).toLocaleString('en-IN')} paid, awaiting goods`;
+            } else {
+                awaitingBanner.classList.add('hidden');
+            }
+            if (document.getElementById('sheet-awaiting-delivery') && window.app && typeof window.app.openAwaitingDeliveryModal === 'function') {
+                window.app.openAwaitingDeliveryModal();
+            }
+        }
         // 🚨 SOLLO FIX: Trigger the Chart Engine to render the Financial Overview!
         if (typeof UI.updateChart === 'function') {
             UI.updateChart(totalSales, totalPurchases, totalExpenses);
@@ -4024,6 +4124,7 @@ const UI = {
         if (bttSheet) bttSheet.classList.remove('visible');
         const sheet = document.getElementById(sheetId);
         const overlay = document.getElementById('sheet-overlay');
+        if (sheet && !sheet.classList.contains('open') && window.pushSolloHistoryState) window.pushSolloHistoryState();
         
         if (sheet && sheet.classList.contains('open')) return; 
 
@@ -4064,6 +4165,10 @@ const UI = {
         if (sheetId === 'sheet-payment-in') { UI.toggleDeleteButton('receipt-in', false); UI.setStatusBarColor('#146c2e'); }
         if (sheetId === 'sheet-payment-out') { UI.toggleDeleteButton('receipt-out', false); UI.setStatusBarColor('#ba1a1a'); }
         if (sheetId === 'sheet-stock-adjustment') { UI.setStatusBarColor('#f57f17'); }
+        if (sheetId === 'sheet-timeline-filter') {
+            const taxWrap = document.getElementById('timeline-tax-filter-wrap');
+            if (taxWrap) taxWrap.style.display = (UI.state.ledgerViewMode === 'party' || UI.state.ledgerViewMode === 'account') ? 'block' : 'none';
+        }
 
 
         if (sheetId === 'sheet-customers') {
@@ -4146,34 +4251,9 @@ const UI = {
                 setTimeout(() => hOverlay.classList.add('hidden'), 300);
             }
         }
-        if (sheetId === 'sheet-bank-ledger-select') {
-            const bOverlay = document.getElementById('bank-ledger-overlay');
-            if (bOverlay) bOverlay.remove();
-            setTimeout(() => { if (sheet) sheet.remove(); }, 300);
-        }
-        if (sheetId === 'sheet-khata-select') {
-            const kOverlay = document.getElementById('khata-overlay');
-            if (kOverlay) kOverlay.remove();
-            setTimeout(() => { if (sheet) sheet.remove(); }, 300);
-        }
-        if (sheetId === 'sheet-aging-bucket') {
-            const aOverlay = document.getElementById('aging-bucket-overlay');
-            if (aOverlay) aOverlay.remove();
-            setTimeout(() => { if (sheet) sheet.remove(); }, 300);
-        }
-        if (sheetId === 'sheet-fulfillment-bucket') {
-            const fOverlay = document.getElementById('fulfillment-bucket-overlay');
-            if (fOverlay) fOverlay.remove();
-            setTimeout(() => { if (sheet) sheet.remove(); }, 300);
-        }
-        if (sheetId === 'sheet-overdue-bucket') {
-            const oOverlay = document.getElementById('overdue-bucket-overlay');
-            if (oOverlay) oOverlay.remove();
-            setTimeout(() => { if (sheet) sheet.remove(); }, 300);
-        }
         // --- ENTERPRISE FIX: MULTI-LAYER OVERLAY PROTECTOR ---
         // Only close the dark overlay if NO OTHER bottom sheets are currently open
-        const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu):not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket):not(#sheet-bank-ledger-select):not(#sheet-khata-select)')).filter(s => s.id !== sheetId);
+        const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(s => s.id !== sheetId);
         const overlay = document.getElementById('sheet-overlay');
 
         if (remainingSheets.length === 0 && overlay) {
@@ -4191,11 +4271,15 @@ const UI = {
 
         // Wait for the exact native CSS transition to finish before hiding!
         UI.awaitAnim(sheet, 350).then(() => {
-            if (sheet) {
-                sheet.classList.add('hidden');
-                sheet.style.zIndex = ''; 
+            if (sheet && !sheet.classList.contains('open')) {
+                if (sheet.dataset && sheet.dataset.removeOnClose === 'true') {
+                    sheet.remove();
+                } else {
+                    sheet.classList.add('hidden');
+                    sheet.style.zIndex = '';
+                }
             }
-            const currentlyOpen = document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu):not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket):not(#sheet-bank-ledger-select):not(#sheet-khata-select)').length;
+            const currentlyOpen = document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)').length;
             if (currentlyOpen === 0 && overlay) {
                 overlay.classList.add('hidden');
                 document.body.style.overflow = '';
@@ -4733,27 +4817,25 @@ const UI = {
 
     closeAllBottomSheets: () => {
         let closedSomething = false;
-        document.querySelectorAll('.bottom-sheet.open:not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket):not(#sheet-bs-breakdown):not(#sheet-pnl-subdetail):not([data-keep-open="true"])').forEach(sheet => {
+        document.querySelectorAll('.bottom-sheet.open:not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket):not(#sheet-awaiting-delivery):not(#sheet-bs-breakdown):not(#sheet-pnl-subdetail):not([data-keep-open="true"])').forEach(sheet => {
             sheet.classList.remove('open');
-            setTimeout(() => sheet.classList.add('hidden'), 300);
+            setTimeout(() => { if (!sheet.classList.contains('open')) sheet.classList.add('hidden'); }, 300);
             closedSomething = true;
         });
-        document.getElementById('bank-ledger-overlay')?.remove();
-        document.getElementById('khata-overlay')?.remove();
         const overlay = document.getElementById('sheet-overlay');
-        const keptSheets = Array.from(document.querySelectorAll('#sheet-bs-breakdown.open, #sheet-pnl-subdetail.open, .bottom-sheet.open[data-keep-open="true"]'));
+        const keptSheets = Array.from(document.querySelectorAll('#sheet-aging-bucket.open, #sheet-fulfillment-bucket.open, #sheet-overdue-bucket.open, #sheet-awaiting-delivery.open, #sheet-bs-breakdown.open, #sheet-pnl-subdetail.open, .bottom-sheet.open[data-keep-open="true"]'));
         if (overlay && overlay.classList.contains('open') && keptSheets.length === 0) {
             overlay.classList.remove('open');
             setTimeout(() => {
-                // STRICT ERP LOGIC: Re-check dynamically so rapid tapping doesn't break the background!
-                const currentlyOpen = document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu):not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket)').length;
+                const currentlyOpen = document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)').length;
                 if (currentlyOpen === 0) {
                     overlay.classList.add('hidden');
-                    document.body.style.overflow = ''; // 🚨 PREMIUM UX: Unlock background scroll
+                    document.body.style.overflow = '';
                 }
             }, 300);
             closedSomething = true;
-        } else if (overlay && keptSheets.length > 0) {
+        }
+        else if (overlay && keptSheets.length > 0) {
             let maxKeptZ = 5110;
             keptSheets.forEach(el => {
                 const z = parseInt(window.getComputedStyle(el).zIndex, 10);
@@ -4888,7 +4970,7 @@ const UI = {
             const currentStock = parseFloat(item.stock) || 0;
             const minStock = parseFloat(item.minStock) || 0;
             // 🚨 FIX: Sync visual badge with Reorder Report math (strictly less than minimum!)
-            const isLowStock = minStock > 0 && currentStock < minStock;
+            const isLowStock = !item.skipStockTracking && minStock > 0 && currentStock < minStock;
             
             const rawGst = parseFloat(item.stockGst);
             const rawNon = parseFloat(item.stockNonGst);
@@ -5188,7 +5270,8 @@ const UI = {
             UI.state.rawData.adjustments.forEach(adj => {
                 if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= startDate && adj.date <= endDate) {
                     const product = UI.state.rawData.items.find(i => i.id === adj.itemId);
-                    const value = (parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
+                    if (product && product.skipStockTracking) return;
+                    const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
                     if (adj.type === 'reduce') stockLoss += value;
                     else if (adj.type === 'add') stockGain += value;
                 }
@@ -5286,7 +5369,8 @@ const UI = {
             }
         });
         (UI.state.rawData.purchases || []).forEach(p => {
-            if (p.status !== 'Open' && p.status !== 'Cancelled' && p.date > asOfDate && (!activeFirmId || p.firmId === activeFirmId)) {
+            const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
+            if (pStockActive && p.date > asOfDate && (!activeFirmId || p.firmId === activeFirmId)) {
                 (p.items || []).forEach(it => {
                     const q = Math.abs(parseFloat(it.qty) || 0);
                     addDelta(it.id || it.itemId, it.name, p.documentType === 'return' ? q : -q);
@@ -5297,6 +5381,14 @@ const UI = {
             if (adj.itemId && adj.date > asOfDate && (!activeFirmId || adj.firmId === activeFirmId)) {
                 const q = Math.abs(parseFloat(adj.qty) || 0);
                 addDelta(adj.itemId, null, adj.type === 'reduce' ? q : -q);
+            }
+        });
+        (UI.state.rawData.expenses || []).forEach(e => {
+            if (e.date > asOfDate && (!activeFirmId || e.firmId === activeFirmId)) {
+                (e.items || []).forEach(it => {
+                    const q = Math.abs(parseFloat(it.qty) || 0);
+                    addDelta(it.itemId || it.id, it.name, q);
+                });
             }
         });
         (UI.state.rawData.items || []).forEach(i => {
@@ -5349,7 +5441,9 @@ const UI = {
         const ledgers = UI.state.rawData.ledgers.filter(l => (!activeFirmId || l.firmId === activeFirmId));
         ledgers.forEach(l => {
             const isCust = String(l.type).toLowerCase() === 'customer';
-            const ob = parseFloat(l.openingBalance) || 0;
+            const isSupp = String(l.type).toLowerCase() === 'supplier';
+            if (!isCust && !isSupp) return;
+            const ob = Math.abs(parseFloat(l.openingBalance) || 0);
             const bType = String(l.balanceType || '').toLowerCase();
             const isAdv = isCust ? (bType.includes('pay') || bType.includes('credit')) : (bType.includes('receive') || bType.includes('debit'));
             let balGST = 0;
@@ -5357,7 +5451,7 @@ const UI = {
             const pDocs = isCust ? (UI.state.rawData.sales || []) : (UI.state.rawData.purchases || []);
             pDocs.forEach(d => {
                 if (d.status !== 'Open' && d.status !== 'Cancelled' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? d.customerId === l.id : d.supplierId === l.id)) {
-                    const amt = parseFloat(d.grandTotal) || 0;
+                    const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                     const imp = d.documentType === 'return' ? -amt : amt;
                     if (d.invoiceType === 'Non-GST') balNon += imp; else balGST += imp;
                 }
@@ -5374,18 +5468,18 @@ const UI = {
                             if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNon = false;
                         }
                     }
-                    const amt = parseFloat(r.amount) || 0;
+                    const amt = Math.abs(parseFloat(r.amount) || 0);
                     const imp = isCust ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
                     if (isNon) balNon += imp; else balGST += imp;
                 }
             });
             [[balGST, 'GST'], [balNon, 'Non-GST']].forEach(([val, pool]) => {
                 if (val > 0.01) {
-                    if (isCust) { sundryDebtors += val; window.UI.state.bsBreakdown.debtors.push({ id: l.id, partyType: l.type || 'Customer', rawName: l.name, name: `${l.name} (${pool})`, desc: l.phone || 'Customer', amount: val }); }
-                    else { sundryCreditors += val; window.UI.state.bsBreakdown.creditors.push({ id: l.id, partyType: l.type || 'Supplier', rawName: l.name, name: `${l.name} (${pool})`, desc: l.phone || 'Supplier', amount: val }); }
+                    if (isCust) { sundryDebtors += val; window.UI.state.bsBreakdown.debtors.push({ id: l.id, partyType: l.type || 'Customer', pool: pool, rawName: l.name, name: `${l.name} (${pool})`, desc: l.phone || 'Customer', amount: val }); }
+                    else { sundryCreditors += val; window.UI.state.bsBreakdown.creditors.push({ id: l.id, partyType: l.type || 'Supplier', pool: pool, rawName: l.name, name: `${l.name} (${pool})`, desc: l.phone || 'Supplier', amount: val }); }
                 } else if (val < -0.01) {
-                    if (isCust) { customerAdvances += Math.abs(val); window.UI.state.bsBreakdown.custAdv.push({ id: l.id, partyType: l.type || 'Customer', rawName: l.name, name: `${l.name} (${pool} Adv)`, desc: l.phone || 'Customer', amount: Math.abs(val) }); }
-                    else { supplierAdvances += Math.abs(val); window.UI.state.bsBreakdown.suppAdv.push({ id: l.id, partyType: l.type || 'Supplier', rawName: l.name, name: `${l.name} (${pool} Adv)`, desc: l.phone || 'Supplier', amount: Math.abs(val) }); }
+                    if (isCust) { customerAdvances += Math.abs(val); window.UI.state.bsBreakdown.custAdv.push({ id: l.id, partyType: l.type || 'Customer', pool: pool, rawName: l.name, name: `${l.name} (${pool} Adv)`, desc: l.phone || 'Customer', amount: Math.abs(val) }); }
+                    else { supplierAdvances += Math.abs(val); window.UI.state.bsBreakdown.suppAdv.push({ id: l.id, partyType: l.type || 'Supplier', pool: pool, rawName: l.name, name: `${l.name} (${pool} Adv)`, desc: l.phone || 'Supplier', amount: Math.abs(val) }); }
                 }
             });
         });
@@ -5603,7 +5697,8 @@ const UI = {
                 UI.state.rawData.adjustments.forEach(adj => {
                     if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= start && adj.date <= end) {
                         const product = UI.state.rawData.items.find(i => i.id === adj.itemId);
-                        const value = (parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
+                        if (product && product.skipStockTracking) return;
+                        const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
                         if (adj.type === 'reduce') stockLoss += value;
                         else if (adj.type === 'add') stockGain += value;
                     }
@@ -5778,7 +5873,8 @@ const UI = {
                 UI.state.rawData.adjustments.forEach(adj => {
                     if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= start && adj.date <= end) {
                         const product = UI.state.rawData.items.find(i => i.id === adj.itemId);
-                        const value = (parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
+                        if (product && product.skipStockTracking) return;
+                        const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
                         if (adj.type === 'reduce') stockLoss += value;
                         else if (adj.type === 'add') stockGain += value;
                     }
@@ -6593,7 +6689,13 @@ const closeTopmostView = () => {
     window.isHardwareSwiping = true;
     setTimeout(() => { window.isHardwareSwiping = false; }, 400);
 
-    // 0. Catch In-App Excel Viewer, PDF Viewer, Restore Overlay, or AI Analytics Modal
+    // 0. Catch Custom Select / AI Analytics / Month Picker Modals first so they never orphan over PDF or Split Payment
+    const topSelectOrAiModal = document.querySelector('[id^="ai-analytics-modal-"], #sollo-month-picker-overlay');
+    if (topSelectOrAiModal) {
+        topSelectOrAiModal.remove();
+        if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer')) document.body.style.overflow = '';
+        return true;
+    }
     const excelViewer = document.getElementById('in-app-excel-viewer');
     if (excelViewer) {
         const closeExcelBtn = document.getElementById('excel-action-close');
@@ -6699,13 +6801,7 @@ const closeTopmostView = () => {
             return true;
         }
         if (topLayer.classList.contains('bottom-sheet')) {
-            if (topLayer.id === 'sheet-bank-ledger-select' || topLayer.id === 'sheet-khata-select' || topLayer.id === 'sheet-aging-bucket' || topLayer.id === 'sheet-fulfillment-bucket' || topLayer.id === 'sheet-overdue-bucket') {
-                const ovId = topLayer.id === 'sheet-bank-ledger-select' ? 'bank-ledger-overlay' : (topLayer.id === 'sheet-khata-select' ? 'khata-overlay' : (topLayer.id === 'sheet-aging-bucket' ? 'aging-bucket-overlay' : (topLayer.id === 'sheet-fulfillment-bucket' ? 'fulfillment-bucket-overlay' : 'overdue-bucket-overlay')));
-                const ov = document.getElementById(ovId);
-                if (ov) ov.remove();
-                topLayer.remove();
-                if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow = '';
-            } else if (window.UI) {
+            if (window.UI) {
                 window.UI.closeBottomSheet(topLayer.id);
             }
             return true;
@@ -6721,8 +6817,18 @@ const closeTopmostView = () => {
     return false;
 };
 // 1. PUSH NATIVE STATE ON CLICK
+window.pushSolloHistoryState = () => {
+    if (window.isRoutingLocked) return;
+    window.isRoutingLocked = true;
+    setTimeout(() => { window.isRoutingLocked = false; }, 150);
+    try {
+        if (window.history && window.history.pushState) {
+            window.history.pushState({ internalRoute: true, t: Date.now() }, '');
+        }
+    } catch (e) {}
+};
 document.addEventListener('click', (e) => {
-    const delegated = e.target.closest('.create-action-btn, .master-action-btn, .report-btn, .dropdown-btn, .setting-btn[data-action="profile"], .setting-btn[data-action="defaulters"], .setting-btn[data-action="docformats"], .setting-btn[data-action="trash"], [id^="dash-action-"], #btn-edit-ledger, #btn-export-adv-report');
+    const delegated = e.target.closest('.nav-item:not(#nav-dash), .create-action-btn, .master-action-btn, .report-btn, .dropdown-btn, .setting-btn[data-action="profile"], .setting-btn[data-action="defaulters"], .setting-btn[data-action="docformats"], .setting-btn[data-action="trash"], [id^="dash-action-"], #btn-edit-ledger, #btn-export-adv-report');
     const target = e.target.closest('[onclick*="open"], [onclick*="trigger"], [onclick*="execute"], [onclick*="manage"], [onclick*="generate"], [onclick*="show"], [onclick*="download"], [onclick*="export"], [onclick*="processPDF"]');
     let shouldPush = Boolean(delegated);
     if (!shouldPush && target) {
@@ -6738,7 +6844,7 @@ document.addEventListener('click', (e) => {
             action.includes('openProfitLeakageReport') || action.includes('openSettleSheet') || action.includes('openContraTransfer') ||
             action.includes('openMasterSort') || action.includes('openPinSetupModal') || action.includes('openBankLedgerMenu') ||
             action.includes('generateTimeMachineSnapshot') || action.includes('triggerLedgerQuick') ||
-            action.includes('openAgingBucketModal') || action.includes('openOverdueBucketModal') || action.includes('showBSBreakdown') ||
+            action.includes('openAgingBucketModal') || action.includes('openOverdueBucketModal') || action.includes('showBSBreakdown') || action.includes('openBSDetailSheet') ||
             action.includes('_openFullPnLFromModal') || action.includes('openFulfillmentBucketModal') || action.includes('openWarehouseCapitalModal') ||
             action.includes('openNetProfitModal') || action.includes('openPartyDueAgingModal') || action.includes('downloadStatementPDF') ||
             action.includes('generatePDF') || action.includes('generateReceiptPDF') || action.includes('generateExpenseVoucherPDF') ||
@@ -6750,11 +6856,8 @@ document.addEventListener('click', (e) => {
             shouldPush = true;
         }
     }
-    if (shouldPush) {
-        if (window.isRoutingLocked) return;
-        window.isRoutingLocked = true;
-        setTimeout(() => { window.isRoutingLocked = false; }, 400);
-        window.history.pushState({ internalRoute: true }, '');
+    if (shouldPush && window.pushSolloHistoryState) {
+        window.pushSolloHistoryState();
     }
 });
 (function initBackToTop() {
@@ -6916,7 +7019,11 @@ window.filterAdvReportView = (q) => {
 // 2. INTERCEPT HARDWARE BACK BUTTON
 const rearmBackGuard = () => {
     setTimeout(() => {
-        try { if (window.history && window.history.pushState) window.history.pushState({ internalRoute: true }, ''); } catch (e) {}
+        try {
+            if (window.history && window.history.pushState && (!window.history.state || !window.history.state.internalRoute)) {
+                window.history.pushState({ internalRoute: true }, '');
+            }
+        } catch (e) {}
     }, 50);
 };
 document.addEventListener('pointerdown', () => {
@@ -6924,16 +7031,36 @@ document.addEventListener('pointerdown', () => {
 }, { once: true, passive: true });
 if (window.navigation) {
     window.navigation.addEventListener('navigate', (event) => {
-        if (event.navigationType === 'traverse' || event.navigationType === 'back') {
+        if (event.navigationType === 'traverse') {
             if (!event.canIntercept) return;
+            const curIdx = window.navigation.currentEntry ? window.navigation.currentEntry.index : 0;
+            const destIdx = event.destination ? event.destination.index : -1;
+            if (destIdx >= curIdx) return;
+            const lockEl = document.getElementById('app-lock-screen');
+            if (lockEl && window.getComputedStyle(lockEl).display !== 'none') return;
+            if (window.softwareBackLock || window.isHardwareSwiping) {
+                event.intercept({ handler() { if (destIdx === 0) rearmBackGuard(); } });
+                return;
+            }
             const dashBanner = document.getElementById('return-to-dash-banner');
             const isDashBannerActive = dashBanner && dashBanner.style.display !== 'none' && document.getElementById('tab-workspace') && !document.getElementById('tab-workspace').classList.contains('hidden');
             const isAnythingOpen = isDashBannerActive || Array.from(document.querySelectorAll('.sub-modal-overlay[id^="popup-"]')).some(el => el.style.display === 'flex') || document.querySelectorAll('.bottom-sheet.open, .bottom-sheet.active, .activity-screen.open, .activity-screen.active, #activity-khata-viewer.open, #activity-account-viewer.open, #custom-numpad.active, #custom-numpad.open, #in-app-pdf-viewer, #in-app-excel-viewer, #manual-restore-overlay, [id^="ai-analytics-modal-"], #sollo-month-picker-overlay, #sollo-item-date-modal, #sollo-pdf-date-modal, #sheet-party-due-aging, #sheet-pin-setup.pin-modal-open, #split-tender-modal.open, .flatpickr-calendar.open, #enterprise-dialog:not(.hidden), #enterprise-confirm:not(.hidden), #enterprise-swipe:not(.hidden)').length > 0;
+            const dashTab = document.getElementById('tab-dashboard');
+            const isOnNonHomeTab = dashTab && !dashTab.classList.contains('active-screen');
             if (isAnythingOpen) {
+                window.exitAppPrompted = false;
                 event.intercept({
                     async handler() {
                         closeTopmostView();
-                        rearmBackGuard();
+                        if (destIdx === 0) rearmBackGuard();
+                    }
+                });
+            } else if (isOnNonHomeTab) {
+                window.exitAppPrompted = false;
+                event.intercept({
+                    handler() {
+                        if (window.UI) window.UI.switchTab('tab-dashboard', 'Home', document.getElementById('nav-dash'));
+                        if (destIdx === 0) rearmBackGuard();
                     }
                 });
             } else {
@@ -6942,8 +7069,17 @@ if (window.navigation) {
                     if (window.Utils) window.Utils.showToast("Press back again to exit");
                     event.intercept({
                         handler() {
-                            rearmBackGuard();
-                            setTimeout(() => { window.exitAppPrompted = false; }, 2000);
+                            clearTimeout(window._exitPromptTimer);
+                            window._exitPromptTimer = setTimeout(() => {
+                                window.exitAppPrompted = false;
+                                if (destIdx === 0) rearmBackGuard();
+                            }, 2000);
+                        }
+                    });
+                } else if (destIdx > 0) {
+                    event.intercept({
+                        handler() {
+                            window.history.go(-(curIdx + 1));
                         }
                     });
                 }
@@ -7977,6 +8113,20 @@ window.openInvoiceOverview = function(type, id) {
                 <span class="material-symbols-outlined" style="font-size: 24px;">more_vert</span>
             </div>
         `;
+        const optOverdueRow = document.getElementById('doc-opt-overdue-dismiss');
+        if (optOverdueRow) {
+            const canToggleOverdue = type === 'sales' && doc.status !== 'Cancelled' && doc.status !== 'Completed' && doc.documentType !== 'return';
+            optOverdueRow.style.display = canToggleOverdue ? 'flex' : 'none';
+            if (canToggleOverdue) {
+                const isDismissed = doc.overdueDismissed === true;
+                const iconEl = optOverdueRow.querySelector('.material-symbols-outlined');
+                const titleEl = optOverdueRow.querySelector('.sub-radio-text');
+                const subEl = optOverdueRow.querySelector('.doc-opt-overdue-sub');
+                if (iconEl) iconEl.textContent = isDismissed ? 'notifications_active' : 'notifications_off';
+                if (titleEl) titleEl.textContent = isDismissed ? 'Restore Overdue Alert' : 'Dismiss Overdue Alert';
+                if (subEl) subEl.textContent = isDismissed ? 'Show this bill in overdue alerts again' : 'Hide this bill from overdue alerts';
+            }
+        }
         UI.openActivity('activity-invoice-overview');
         
     } catch (error) {
@@ -8281,11 +8431,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 window.openSolloSelectModal = function(sel) {
     if (!sel || !sel.options || sel.options.length === 0) return;
-    if (!window.isRoutingLocked) {
-        window.isRoutingLocked = true;
-        setTimeout(() => { window.isRoutingLocked = false; }, 400);
-        window.history.pushState({ internalRoute: true }, '');
-    }
+    if (window.pushSolloHistoryState) window.pushSolloHistoryState();
     const oldEl = document.getElementById('ai-analytics-modal-select');
     if (oldEl) oldEl.remove();
     const overlay = document.createElement('div');
@@ -8321,7 +8467,7 @@ window.openSolloSelectModal = function(sel) {
         const safeText = (opt.text || opt.value || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         return `<div class="sub-radio-row ${isSel ? 'selected' : ''}" data-idx="${idx}" style="padding: 14px 20px;"><span class="sub-radio-text" style="font-size: 15px; font-weight: ${isSel ? '700' : '500'};">${safeText}</span><div class="sub-radio-circle"></div></div>`;
     }).join('');
-    overlay.innerHTML = `<div class="sub-modal-card" onclick="event.stopPropagation()" style="width: 86%; max-width: 340px; max-height: 75vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;"><div style="padding: 18px 20px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;"><span>${title || 'Select Option'}</span><span class="material-symbols-outlined tap-target" style="font-size: 24px; color: var(--md-primary); cursor: pointer;" onclick="const el=document.getElementById('ai-analytics-modal-select'); if(el) el.remove();">close</span></div><div style="flex: 1; overflow-y: auto; padding: 4px 0;">${optsHtml}</div></div>`;
+    overlay.innerHTML = `<div class="sub-modal-card" onclick="event.stopPropagation()" style="width: 86%; max-width: 340px; max-height: 75vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;"><div style="padding: 18px 20px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;"><span>${title || 'Select Option'}</span><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('ai-analytics-modal-select'); if(el) el.remove();"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="flex: 1; overflow-y: auto; padding: 4px 0;">${optsHtml}</div></div>`;
     overlay.querySelectorAll('.sub-radio-row').forEach(r => {
         r.onclick = function() {
             const idx = parseInt(this.getAttribute('data-idx'), 10);

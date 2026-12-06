@@ -13056,9 +13056,18 @@ html body.dark-mode #activity-gst-report .sticky-glass-top .search-bar:not(#_):n
     border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
     border-bottom: none !important;
 }
+html body #activity-item-ledger .sticky-glass-top:not(#_):not(#__):not(#___):not(#____) {
+    border-bottom: none !important;
+}
+html body #activity-item-ledger .sticky-glass-top .activity-header:not(#_):not(#__):not(#___):not(#____) {
+    height: 56px !important;
+    min-height: 56px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+}
 html body #activity-item-ledger .activity-content > div:has(#adv-item-search):not(#_):not(#__):not(#___):not(#____) {
-    top: calc(60px + env(safe-area-inset-top, 0px)) !important;
-    border-top: none !important;
+    top: 56px !important;
+    border-top: 1px solid var(--md-outline-variant) !important;
 }
 html body .search-bar input:not(#_):not(#__):not(#___):not(#____),
 html body .search-container input:not(#_):not(#__):not(#___):not(#____),
@@ -13315,7 +13324,9 @@ html body.dark-mode #app-shell #tab-dashboard .dash-fulfillment-row[data-status=
     color: #34d399 !important;
 }
 html body.dark-mode #tab-dashboard #home-silent-customer-banner span[style*="#f57f17"]:not(#_):not(#__):not(#___),
-html body.dark-mode #tab-dashboard #home-silent-customer-banner .material-symbols-outlined:not(#_):not(#__):not(#___) {
+html body.dark-mode #tab-dashboard #home-silent-customer-banner .material-symbols-outlined:not(#_):not(#__):not(#___),
+html body.dark-mode #tab-dashboard #home-awaiting-delivery-banner span[style*="#f57f17"]:not(#_):not(#__):not(#___),
+html body.dark-mode #tab-dashboard #home-awaiting-delivery-banner .material-symbols-outlined:not(#_):not(#__):not(#___) {
     color: #fbbf24 !important;
 }
 html body #tab-dashboard .dash-fulfillment-value:not(#_):not(#__):not(#___) {
@@ -13741,4 +13752,165 @@ html body #overview-bottom-bar > .tap-target:last-child .material-symbols-outlin
 }
 html body.dark-mode #overview-main-content .material-symbols-outlined[style*="#16a34a"]:not(#_):not(#__):not(#___) {
     color: #4ade80 !important;
+}
+html body #sheet-awaiting-delivery:not(#_):not(#__):not(#___) {
+    border: 1px solid var(--md-outline-variant) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+html body #awaiting-delivery-overlay:not(#_):not(#__):not(#___) {
+    background: rgba(0, 0, 0, 0.48) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+html body.dark-mode #sheet-awaiting-delivery:not(#_):not(#__):not(#___) {
+    background: #121212 !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.78) !important;
+}
+html body.dark-mode #sheet-awaiting-delivery > div:not(.sheet-sticky-glass):not(#_):not(#__):not(#___) {
+    background: #121212 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+}
+html body.dark-mode #sheet-awaiting-delivery button[aria-label="Close"]:not(#_):not(#__):not(#___) {
+    background: rgba(96, 165, 250, 0.16) !important;
+    border-color: rgba(96, 165, 250, 0.3) !important;
+    color: #60A5FA !important;
+}
+html body.dark-mode #sheet-awaiting-delivery li:not(#_):not(#__):not(#___) {
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+html body.dark-mode #sheet-awaiting-delivery li.tap-target:active:not(#_):not(#__):not(#___) {
+    background: rgba(255, 255, 255, 0.05) !important;
+}
+html body #sheet-awaiting-delivery button[aria-label="Close"]:not(#_):not(#__):not(#___),
+html body #sheet-fulfillment-bucket button[aria-label="Close"]:not(#_):not(#__):not(#___),
+html body #sheet-overdue-bucket button[aria-label="Close"]:not(#_):not(#__):not(#___),
+html body #sheet-aging-bucket button[aria-label="Close"]:not(#_):not(#__):not(#___) {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
+    margin: 0 -6px 0 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 50% !important;
+    color: var(--md-primary) !important;
+}
+html body.dark-mode #sheet-awaiting-delivery button[aria-label="Close"]:not(#_):not(#__):not(#___),
+html body.dark-mode #sheet-fulfillment-bucket button[aria-label="Close"]:not(#_):not(#__):not(#___),
+html body.dark-mode #sheet-overdue-bucket button[aria-label="Close"]:not(#_):not(#__):not(#___),
+html body.dark-mode #sheet-aging-bucket button[aria-label="Close"]:not(#_):not(#__):not(#___) {
+    background: transparent !important;
+    border: none !important;
+    color: #60a5fa !important;
+}
+html body #sheet-overlay.sheet-overlay.open:not(#_):not(#__):not(#___):not(#____) {
+    background: rgba(0, 0, 0, 0.45) !important;
+    backdrop-filter: blur(6px) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
+    transition: opacity 0.24s ease, visibility 0.24s ease !important;
+}
+html body.dark-mode #sheet-overlay.sheet-overlay.open:not(#_):not(#__):not(#___):not(#____) {
+    background: rgba(0, 0, 0, 0.72) !important;
+}
+html body .bottom-sheet.drilldown-sheet:not(#_):not(#__):not(#___),
+html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal):not(#_):not(#__):not(#___) {
+    top: 16px !important;
+    bottom: 16px !important;
+    left: 16px !important;
+    right: 16px !important;
+    width: auto !important;
+    height: calc(100% - 32px) !important;
+    max-height: none !important;
+    padding: 0 !important;
+    border-radius: 16px !important;
+    border: 1px solid var(--md-outline-variant) !important;
+    background: var(--md-surface, #ffffff) !important;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28) !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    opacity: 0 !important;
+    transform: translate3d(0, 48px, 0) scale(0.98) !important;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, visibility 0.28s !important;
+}
+html body .bottom-sheet.drilldown-sheet.open:not(#_):not(#__):not(#___),
+html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal).open:not(#_):not(#__):not(#___) {
+    opacity: 1 !important;
+    transform: translate3d(0, 0, 0) scale(1) !important;
+    visibility: visible !important;
+}
+html body .bottom-sheet.drilldown-sheet::before,
+html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal)::before {
+    display: none !important;
+}
+html body.dark-mode .bottom-sheet.drilldown-sheet:not(#_):not(#__):not(#___),
+html body.dark-mode .bottom-sheet[data-no-swipe="true"]:not(.centered-modal):not(#_):not(#__):not(#___) {
+    background: #121212 !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    box-shadow: 0 18px 54px rgba(0, 0, 0, 0.75) !important;
+}
+/* Duplicate 34px close button rule removed; unified 36px rule below applies */
+html body .bottom-sheet.drilldown-sheet .search-container:not(#_):not(#__):not(#___),
+html body .bottom-sheet.drilldown-sheet .search-container:focus-within:not(#_):not(#__):not(#___),
+html body #sheet-awaiting-delivery .search-container:not(#_):not(#__):not(#___),
+html body #sheet-awaiting-delivery .search-container:focus-within:not(#_):not(#__):not(#___),
+html body #sheet-fulfillment-bucket .search-container:not(#_):not(#__):not(#___),
+html body #sheet-fulfillment-bucket .search-container:focus-within:not(#_):not(#__):not(#___),
+html body #sheet-overdue-bucket .search-container:not(#_):not(#__):not(#___),
+html body #sheet-overdue-bucket .search-container:focus-within:not(#_):not(#__):not(#___),
+html body #sheet-aging-bucket .search-container:not(#_):not(#__):not(#___),
+html body #sheet-aging-bucket .search-container:focus-within:not(#_):not(#__):not(#___) {
+    margin: 0 -16px 0 -16px !important;
+    width: calc(100% + 32px) !important;
+    border-top: none !important;
+    border-bottom: none !important;
+    background: transparent !important;
+}
+html body button.drilldown-close-btn:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    max-width: 36px !important;
+    max-height: 36px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 50% !important;
+    background: rgba(11, 87, 208, 0.10) !important;
+    border: 1px solid rgba(11, 87, 208, 0.22) !important;
+    color: var(--md-primary, #0B57D0) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+}
+html body.dark-mode button.drilldown-close-btn:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    background: rgba(96, 165, 250, 0.16) !important;
+    border: 1px solid rgba(96, 165, 250, 0.30) !important;
+    color: #60A5FA !important;
+}
+html body button.drilldown-close-btn:active:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    transform: scale(0.92) !important;
+    background: rgba(11, 87, 208, 0.18) !important;
+}
+html body.dark-mode button.drilldown-close-btn:active:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    background: rgba(96, 165, 250, 0.26) !important;
+}
+html body button.drilldown-close-btn .material-symbols-outlined:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    font-size: 20px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    color: inherit !important;
+    margin: 0 !important;
+    padding: 0 !important;
 }

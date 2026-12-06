@@ -718,12 +718,16 @@ const app = {
 
                     const purchaseMap = {};
                     (UI.state.rawData.purchases || []).forEach(p => {
-                        if (p.status !== 'Open' && p.status !== 'Cancelled') {
+                        const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
+                        if (pStockActive) {
+                            const pSub = (p.items || []).reduce((s, it) => s + (Math.abs(parseFloat(it.qty) || 0) * Math.abs(parseFloat(it.rate) || 0)), 0);
+                            const discRaw = Math.abs(parseFloat(p.discount) || 0);
+                            const discRatio = pSub > 0 ? Math.min(1, p.discountType === '%' ? (discRaw / 100) : (discRaw / pSub)) : 0;
                             (p.items || []).forEach(row => {
                                 const id = String(row.itemId || row.id);
                                 if (!purchaseMap[id]) purchaseMap[id] = { qty: 0, val: 0 };
-                                let q = parseFloat(row.qty) || 0;
-                                let r = parseFloat(row.rate) || 0;
+                                let q = Math.abs(parseFloat(row.qty) || 0);
+                                let r = Math.max(0, (parseFloat(row.rate) || 0) * (1 - discRatio));
                                 if (p.documentType === 'return') { purchaseMap[id].qty -= q; purchaseMap[id].val -= (q * r); } 
                                 else { purchaseMap[id].qty += q; purchaseMap[id].val += (q * r); }
                             });
@@ -758,8 +762,8 @@ const app = {
                         const nonGstStock = isNaN(rawNon) ? 0 : rawNon;
                         const totalStock = gstStock + nonGstStock;
                         const pData = purchaseMap[String(i.id)] || { qty: 0, val: 0 };
-                        let trueCost = parseFloat(i.buyPrice) || 0;
-                        if (pData.qty > 0) trueCost = pData.val / pData.qty;
+                        const buyCost = parseFloat(i.buyPrice) || 0;
+                        let trueCost = buyCost > 0 ? buyCost : (pData.qty > 0 && pData.val > 0 ? (pData.val / pData.qty) : 0);
                         const valuation = totalStock * trueCost;
                         const entry = {
                             id: i.id,
@@ -931,31 +935,27 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || ''} ${x.invoiceNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
-        const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
-        const html = `<div id="aging-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-aging-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
-            <div id="sheet-aging-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
+        const html = `<div id="sheet-aging-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                            <strong style="font-size: 16px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                            <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-aging-bucket')?.remove(); document.getElementById('aging-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                                <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                            </button>
+                            <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-aging-bucket')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
                             <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Pending Bill${list.length === 1 ? '' : 's'}</span>
                             <strong style="font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
                         </div>
-                        <div class="search-container" style="position: relative; margin-bottom: 12px; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
-                            <input type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterAgingBucketList) window._filterAgingBucketList(this.value)" style="width: 100%; padding: 12px; border: none; font-size: 16px; background: transparent; outline: none;">
+                        <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
+                            <input type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterAgingBucketList) window._filterAgingBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
                         </div>
                     </div>
                     <ul id="aging-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(list)}</ul>
                 </div>
             </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
-        document.body.style.overflow = 'hidden';
+        if (window.UI) window.UI.openBottomSheet('sheet-aging-bucket');
     },
     openRateCardReport: () => {
         if (window.UI) window.UI.openActivity('activity-rate-card-report');
@@ -1931,17 +1931,21 @@ const app = {
         });
         const wcPurchaseMap = {};
         purchases.forEach(p => {
-            if (p.status !== 'Open' && p.status !== 'Cancelled') {
-                (p.items || []).forEach(row => {
-                    const id = String(row.itemId || row.id);
-                    if (!wcPurchaseMap[id]) wcPurchaseMap[id] = { qty: 0, val: 0 };
-                    const q = parseFloat(row.qty) || 0;
-                    const r = parseFloat(row.rate) || 0;
-                    if (p.documentType === 'return') { wcPurchaseMap[id].qty -= q; wcPurchaseMap[id].val -= (q * r); }
-                    else { wcPurchaseMap[id].qty += q; wcPurchaseMap[id].val += (q * r); }
-                });
-            }
+            const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
+            if (!pStockActive) return;
+            const pSub = (p.items || []).reduce((s, it) => s + (Math.abs(parseFloat(it.qty) || 0) * Math.abs(parseFloat(it.rate) || 0)), 0);
+            const discRaw = Math.abs(parseFloat(p.discount) || 0);
+            const discRatio = pSub > 0 ? Math.min(1, p.discountType === '%' ? (discRaw / 100) : (discRaw / pSub)) : 0;
+            (p.items || []).forEach(row => {
+                const id = String(row.itemId || row.id);
+                if (!wcPurchaseMap[id]) wcPurchaseMap[id] = { qty: 0, val: 0 };
+                const q = Math.abs(parseFloat(row.qty) || 0);
+                const r = Math.max(0, (parseFloat(row.rate) || 0) * (1 - discRatio));
+                if (p.documentType === 'return') { wcPurchaseMap[id].qty -= q; wcPurchaseMap[id].val -= (q * r); }
+                else { wcPurchaseMap[id].qty += q; wcPurchaseMap[id].val += (q * r); }
+            });
         });
+        const wcBreakdown = { stock: [], debtors: [], creditors: [], custAdv: [], suppAdv: [] };
         let stockValue = 0, gstStockVal = 0, nonGstStockVal = 0, inStockCount = 0, totalUnits = 0;
         items.forEach(it => {
             if (it.skipStockTracking) return;
@@ -1951,13 +1955,17 @@ const app = {
             const nq = isNaN(rawNon) ? 0 : rawNon;
             const qty = gq + nq;
             const pData = wcPurchaseMap[String(it.id)] || { qty: 0, val: 0 };
-            const cost = pData.qty > 0 ? (pData.val / pData.qty) : (parseFloat(it.buyPrice) || 0);
+            const buyCost = parseFloat(it.buyPrice) || 0;
+            const cost = buyCost > 0 ? buyCost : (pData.qty > 0 && pData.val > 0 ? (pData.val / pData.qty) : 0);
             if (qty > 0) {
                 inStockCount++;
                 totalUnits += qty;
                 stockValue += qty * cost;
                 gstStockVal += gq * cost;
                 nonGstStockVal += nq * cost;
+                if (qty * cost > 0.01) {
+                    wcBreakdown.stock.push({ id: it.id, name: it.name || 'Item', rawName: it.name || 'Item', desc: `${qty} ${it.unit || 'Pcs'} @ \u20B9${cost.toFixed(2)}`, amount: qty * cost });
+                }
             }
         });
         let outputTax = 0, inputTax = 0;
@@ -2032,13 +2040,19 @@ const app = {
                 if (isNon) balNon += imp; else balGST += imp;
             });
             let hasDue = false, hasAdv = false;
-            [balGST, balNon].forEach(val => {
+            const pPhone = l.phone || (isCust ? 'Customer' : 'Supplier');
+            const pType = isCust ? 'Customer' : 'Supplier';
+            [{ pool: 'GST', val: balGST }, { pool: 'Non-GST', val: balNon }].forEach(({ pool, val }) => {
                 if (val > 0.01) {
                     hasDue = true;
-                    if (isCust) sundryDebtors += val; else sundryCreditors += val;
+                    const row = { id: l.id, partyType: pType, pool: pool, name: `${l.name} (${pool})`, rawName: l.name, desc: pPhone, amount: val };
+                    if (isCust) { sundryDebtors += val; wcBreakdown.debtors.push(row); }
+                    else { sundryCreditors += val; wcBreakdown.creditors.push(row); }
                 } else if (val < -0.01) {
                     hasAdv = true;
-                    if (isCust) customerAdvances += Math.abs(val); else supplierAdvances += Math.abs(val);
+                    const row = { id: l.id, partyType: pType, pool: pool, name: `${l.name} (${pool})`, rawName: l.name, desc: pPhone, amount: Math.abs(val) };
+                    if (isCust) { customerAdvances += Math.abs(val); wcBreakdown.custAdv.push(row); }
+                    else { supplierAdvances += Math.abs(val); wcBreakdown.suppAdv.push(row); }
                 }
             });
             if (hasDue) { if (isCust) debtorCount++; else creditorCount++; }
@@ -2051,7 +2065,7 @@ const app = {
         const currentRatio = currentLiabilities > 1 ? (currentAssets / currentLiabilities) : null;
         const quickAssets = cashAndBank + sundryDebtors;
         const quickRatio = currentLiabilities > 1 ? (quickAssets / currentLiabilities) : null;
-        return { cashInHand, bankAccounts, bankList, cashAndBank, stockValue, gstStockVal, nonGstStockVal, inStockCount, totalUnits, sundryDebtors, debtorCount, supplierAdvances, suppAdvCount, netTaxReceivable, sundryCreditors, creditorCount, customerAdvances, custAdvCount, netTaxLiability, currentAssets, currentLiabilities, netWorkingCapital, currentRatio, quickRatio };
+        return { cashInHand, bankAccounts, bankList, cashAndBank, stockValue, gstStockVal, nonGstStockVal, inStockCount, totalUnits, sundryDebtors, debtorCount, supplierAdvances, suppAdvCount, netTaxReceivable, sundryCreditors, creditorCount, customerAdvances, custAdvCount, netTaxLiability, currentAssets, currentLiabilities, netWorkingCapital, currentRatio, quickRatio, breakdown: wcBreakdown };
     },
     openWCMasterDrill: async (type, title, presetFilter) => {
         if (!window.UI) return;
@@ -2103,29 +2117,31 @@ const app = {
         const listHost = document.getElementById('wc-breakdown-list');
         if (listHost) {
             const renderRow = (r) => `<div class="tap-target" onclick="${r.tap}" style="display:flex;align-items:center;gap:12px;padding:13px 16px;background:var(--md-surface);border-bottom:1px solid var(--md-outline-variant);cursor:pointer;"><div class="icon-circle" style="background:${r.bg};color:${r.col};width:38px;height:38px;flex-shrink:0;box-shadow:none;"><span class="material-symbols-outlined" style="font-size:19px;">${r.icon}</span></div><div style="flex:1;min-width:0;"><strong style="font-size:14px;color:var(--md-on-surface);display:block;">${r.title}</strong><small style="font-size:11.5px;color:var(--md-text-muted);">${r.sub}</small></div><div style="text-align:right;flex-shrink:0;display:flex;align-items:center;gap:4px;"><strong style="font-size:14px;color:${r.valCol};font-variant-numeric:tabular-nums;">${r.val}</strong><span class="material-symbols-outlined" style="font-size:18px;color:var(--md-outline);">chevron_right</span></div></div>`;
+            if (window.UI && window.UI.state) window.UI.state.bsBreakdown = wc.breakdown;
             const assetRows = [
-                { icon: 'payments', bg: 'rgba(20, 108, 46, 0.1)', col: '#16a34a', title: 'Cash in Hand', sub: 'Tap to open Cash Drawer statement', val: fmt(wc.cashInHand), valCol: wc.cashInHand >= 0 ? 'var(--md-success)' : 'var(--md-error)', tap: "if(window.app) window.app.openAccountLedger('cash');" }
+                { icon: 'payments', bg: 'rgba(20, 108, 46, 0.1)', col: '#16a34a', title: 'Cash in Hand', sub: 'Tap for Cash Drawer entries', val: fmt(wc.cashInHand), valCol: wc.cashInHand >= 0 ? 'var(--md-success)' : 'var(--md-error)', tap: "if(window.app) window.app.openBSDetailSheet('cash', 'cash', 'Cash Drawer', '', '', '');" }
             ];
             wc.bankList.forEach(b => {
                 const safeId = String(b.id).replace(/'/g, "\\'");
-                assetRows.push({ icon: 'account_balance', bg: 'rgba(0, 97, 164, 0.1)', col: 'var(--md-primary)', title: esc(b.name), sub: 'Bank account • Tap for statement', val: fmt(b.balance), valCol: b.balance >= 0 ? 'var(--md-success)' : 'var(--md-error)', tap: `if(window.app) window.app.openAccountLedger('${safeId}');` });
+                const safeName = String(b.name || 'Bank Account').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                assetRows.push({ icon: 'account_balance', bg: 'rgba(0, 97, 164, 0.1)', col: 'var(--md-primary)', title: esc(b.name), sub: 'Bank account • Tap for entries', val: fmt(b.balance), valCol: b.balance >= 0 ? 'var(--md-success)' : 'var(--md-error)', tap: `if(window.app) window.app.openBSDetailSheet('bank', '${safeId}', '${safeName}', '', '', '');` });
             });
             const stockSub = `${wc.inStockCount.toLocaleString('en-IN')} in-stock • GST ${fmt(wc.gstStockVal)} | Non-GST ${fmt(wc.nonGstStockVal)}`;
             assetRows.push(
-                { icon: 'inventory_2', bg: 'rgba(0, 97, 164, 0.1)', col: 'var(--md-primary)', title: 'Closing Stock (at Cost)', sub: stockSub, val: fmt(wc.stockValue), valCol: 'var(--md-primary)', tap: "if(window.app) window.app.openWCMasterDrill('products', 'Inventory Master', 'In Stock');" },
-                { icon: 'call_received', bg: 'rgba(245, 127, 23, 0.12)', col: '#f57f17', title: 'Sundry Debtors (Receivables)', sub: `${wc.debtorCount.toLocaleString('en-IN')} customer${wc.debtorCount === 1 ? '' : 's'} • Tap for aging`, val: fmt(wc.sundryDebtors), valCol: '#f57f17', tap: "if(window.app && window.app.openPartyDueAgingModal) window.app.openPartyDueAgingModal('receivables');" }
+                { icon: 'inventory_2', bg: 'rgba(0, 97, 164, 0.1)', col: 'var(--md-primary)', title: 'Closing Stock (at Cost)', sub: stockSub, val: fmt(wc.stockValue), valCol: 'var(--md-primary)', tap: "if(window.app) window.app.showBSBreakdown('stock', 'Closing Stock (at Cost)', 'var(--md-primary)', '');" },
+                { icon: 'call_received', bg: 'rgba(245, 127, 23, 0.12)', col: '#f57f17', title: 'Sundry Debtors (Receivables)', sub: `${wc.debtorCount.toLocaleString('en-IN')} customer${wc.debtorCount === 1 ? '' : 's'} • Tap for breakdown`, val: fmt(wc.sundryDebtors), valCol: '#f57f17', tap: "if(window.app) window.app.showBSBreakdown('debtors', 'Sundry Debtors', '#f57f17', '');" }
             );
             if (wc.supplierAdvances > 0.01) {
-                assetRows.push({ icon: 'outbox', bg: 'rgba(124, 58, 237, 0.1)', col: '#7c3aed', title: 'Supplier Advances', sub: `${wc.suppAdvCount.toLocaleString('en-IN')} supplier${wc.suppAdvCount === 1 ? '' : 's'} with advance • Tap to filter`, val: fmt(wc.supplierAdvances), valCol: '#7c3aed', tap: "if(window.app) window.app.openWCMasterDrill('suppliers', 'Supplier Master', 'Advance');" });
+                assetRows.push({ icon: 'outbox', bg: 'rgba(124, 58, 237, 0.1)', col: '#7c3aed', title: 'Supplier Advances', sub: `${wc.suppAdvCount.toLocaleString('en-IN')} supplier${wc.suppAdvCount === 1 ? '' : 's'} with advance • Tap for breakdown`, val: fmt(wc.supplierAdvances), valCol: '#7c3aed', tap: "if(window.app) window.app.showBSBreakdown('suppAdv', 'Supplier Advances', '#7c3aed', '');" });
             }
             if (wc.netTaxReceivable > 0.01) {
                 assetRows.push({ icon: 'request_quote', bg: 'rgba(124, 58, 237, 0.1)', col: '#7c3aed', title: 'Net GST ITC Receivable', sub: 'Excess Input Tax Credit • Tap for GST', val: fmt(wc.netTaxReceivable), valCol: '#7c3aed', tap: "if(window.app && window.app.openGSTReport) window.app.openGSTReport();" });
             }
             const liabRows = [
-                { icon: 'call_made', bg: 'rgba(186, 26, 26, 0.1)', col: 'var(--md-error)', title: 'Sundry Creditors (Payables)', sub: `${wc.creditorCount.toLocaleString('en-IN')} supplier${wc.creditorCount === 1 ? '' : 's'} • Tap for aging`, val: fmt(wc.sundryCreditors), valCol: 'var(--md-error)', tap: "if(window.app && window.app.openPartyDueAgingModal) window.app.openPartyDueAgingModal('payables');" }
+                { icon: 'call_made', bg: 'rgba(186, 26, 26, 0.1)', col: 'var(--md-error)', title: 'Sundry Creditors (Payables)', sub: `${wc.creditorCount.toLocaleString('en-IN')} supplier${wc.creditorCount === 1 ? '' : 's'} • Tap for breakdown`, val: fmt(wc.sundryCreditors), valCol: 'var(--md-error)', tap: "if(window.app) window.app.showBSBreakdown('creditors', 'Sundry Creditors', 'var(--md-error)', '');" }
             ];
             if (wc.customerAdvances > 0.01) {
-                liabRows.push({ icon: 'savings', bg: 'rgba(186, 26, 26, 0.1)', col: 'var(--md-error)', title: 'Customer Advances', sub: `${wc.custAdvCount.toLocaleString('en-IN')} customer${wc.custAdvCount === 1 ? '' : 's'} with credit • Tap to filter`, val: fmt(wc.customerAdvances), valCol: 'var(--md-error)', tap: "if(window.app) window.app.openWCMasterDrill('customers', 'Customer Master', 'Advance');" });
+                liabRows.push({ icon: 'savings', bg: 'rgba(186, 26, 26, 0.1)', col: 'var(--md-error)', title: 'Customer Advances', sub: `${wc.custAdvCount.toLocaleString('en-IN')} customer${wc.custAdvCount === 1 ? '' : 's'} with credit • Tap for breakdown`, val: fmt(wc.customerAdvances), valCol: 'var(--md-error)', tap: "if(window.app) window.app.showBSBreakdown('custAdv', 'Customer Advances', 'var(--md-error)', '');" });
             }
             if (wc.netTaxLiability > 0.01) {
                 liabRows.push({ icon: 'request_quote', bg: 'rgba(186, 26, 26, 0.1)', col: 'var(--md-error)', title: 'Net GST Payable', sub: 'Output GST minus ITC • Tap for GST', val: fmt(wc.netTaxLiability), valCol: 'var(--md-error)', tap: "if(window.app && window.app.openGSTReport) window.app.openGSTReport();" });
@@ -2344,46 +2360,38 @@ const app = {
             });
         };
         window._closePartyDueAging = () => {
-            const s = document.getElementById('sheet-party-due-aging');
-            const o = document.getElementById('party-due-aging-overlay');
-            if (s) s.remove();
-            if (o) o.remove();
-            if (!document.querySelector('.bottom-sheet.open, .activity-screen.open')) {
-                document.body.style.overflow = '';
-            }
+            if (window.UI) window.UI.closeBottomSheet('sheet-party-due-aging');
         };
         window._setPartyDueBucket = (b) => { activeBucket = b; refreshUI(); };
         window._filterPartyDueAging = (val) => { activeTerm = String(val || '').trim(); refreshUI(); };
         const initTotal = pendingEntries.reduce((s, x) => s + x.balance, 0);
-        const _z = window._getTopZ ? window._getTopZ() : 5200;
-        const html = `
-            <div id="party-due-aging-overlay" onclick="if(window._closePartyDueAging) window._closePartyDueAging()" style="position:fixed;inset:0;background:rgba(0,0,0,0.58);z-index:${_z - 5};"></div>
-            <div id="sheet-party-due-aging" style="position:fixed;top:16px;bottom:16px;left:16px;right:16px;max-width:520px;margin:0 auto;border-radius:12px;border:1px solid ${borderCol};display:flex;flex-direction:column;padding:0;z-index:${_z};box-shadow:0 12px 40px rgba(0,0,0,0.35);background:${bgSurf};color:${fgMain};overflow:hidden;">
-                <div style="background:${bgSurf};flex-shrink:0;padding:14px 16px 0 16px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                        <strong style="font-size:16px;font-weight:700;color:${fgMain};flex:1;">${esc(title)}</strong>
-                        <span class="material-symbols-outlined tap-target" onclick="if(window._closePartyDueAging) window._closePartyDueAging()" style="color:var(--md-primary);font-size:24px;cursor:pointer;padding:2px;">close</span>
+        const html = `<div id="sheet-party-due-aging" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+                <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                            <strong style="font-size:17px;font-weight:700;color:var(--md-on-surface);flex:1;padding-right:12px;">${esc(title)}</strong>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window._closePartyDueAging) window._closePartyDueAging()"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 10px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);">
+                            <span id="party-due-aging-count" style="font-size:12px;font-weight:600;color:var(--md-text-muted);">${pendingEntries.length} Pending Bill${pendingEntries.length === 1 ? '' : 's'}</span>
+                            <strong id="party-due-aging-total" style="font-size:15px;font-weight:800;color:${isRec ? '#ef4444' : '#f59e0b'};font-variant-numeric:tabular-nums;">${fmt(initTotal)}</strong>
+                        </div>
+                        <div id="party-due-aging-tabs" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:${bgVar};padding:4px;border-radius:8px;border:1px solid ${borderCol};margin-bottom:10px;">
+                            <button type="button" data-b="all" onclick="window._setPartyDueBucket('all')" style="padding:7px 4px;border-radius:6px;border:none;background:${primaryCol};color:${isDark ? '#000000' : '#ffffff'};font-size:11px;font-weight:700;cursor:pointer;">All</button>
+                            <button type="button" data-b="30" onclick="window._setPartyDueBucket('30')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">0–30d</button>
+                            <button type="button" data-b="60" onclick="window._setPartyDueBucket('60')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">31–60d</button>
+                            <button type="button" data-b="90" onclick="window._setPartyDueBucket('90')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">60+d</button>
+                        </div>
+                        <div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;">
+                            <span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span>
+                            <input type="text" placeholder="Search party, bill or order no..." autocomplete="off" oninput="if(window._filterPartyDueAging) window._filterPartyDueAging(this.value)" style="width:100%;border:none;font-size:15.5px;background:transparent;color:${fgMain};outline:none;">
+                        </div>
                     </div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                        <span id="party-due-aging-count" style="font-size:12px;font-weight:600;color:${fgMuted};">${pendingEntries.length} Pending Bill${pendingEntries.length === 1 ? '' : 's'}</span>
-                        <strong id="party-due-aging-total" style="font-size:15px;font-weight:800;color:${isRec ? '#ef4444' : '#f59e0b'};font-variant-numeric:tabular-nums;">${fmt(initTotal)}</strong>
-                    </div>
-                    <div id="party-due-aging-tabs" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:${bgVar};padding:4px;border-radius:8px;border:1px solid ${borderCol};margin-bottom:10px;">
-                        <button type="button" data-b="all" onclick="window._setPartyDueBucket('all')" style="padding:7px 4px;border-radius:6px;border:none;background:${primaryCol};color:${isDark ? '#000000' : '#ffffff'};font-size:11px;font-weight:700;cursor:pointer;">All</button>
-                        <button type="button" data-b="30" onclick="window._setPartyDueBucket('30')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">0–30d</button>
-                        <button type="button" data-b="60" onclick="window._setPartyDueBucket('60')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">31–60d</button>
-                        <button type="button" data-b="90" onclick="window._setPartyDueBucket('90')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">60+d</button>
-                    </div>
-                    <div class="search-container" style="position:relative;margin:0 -16px 0 -16px;flex-shrink:0;">
-                        <input type="text" placeholder="Search party, bill or order no..." autocomplete="off" oninput="if(window._filterPartyDueAging) window._filterPartyDueAging(this.value)" style="width:100%;border:none;font-size:16px;background:transparent;color:${fgMain};outline:none;">
-                    </div>
-                </div>
-                <div style="flex:1 1 auto;overflow-y:auto;background:${bgSurf};position:relative;padding:0;">
                     <ul id="party-due-aging-results" style="margin:0;padding:0 0 16px 0;border:none;list-style:none;display:flex;flex-direction:column;">${renderRows(pendingEntries)}</ul>
                 </div>
             </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
-        document.body.style.overflow = 'hidden';
+        if (window.UI) window.UI.openBottomSheet('sheet-party-due-aging');
     },
     openFulfillmentBucketModal: (statusKey, title) => {
         const buckets = window._fulfillmentBuckets || { Open: [], Shipped: [], Completed: [] };
@@ -2515,16 +2523,12 @@ const app = {
                 shippedPendingTotal += Math.max(0, (parseFloat(item.grandTotal) || 0) - paidH);
             });
         }
-        const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
-        const html = `<div id="fulfillment-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
-            <div id="sheet-fulfillment-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
+        const html = `<div id="sheet-fulfillment-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                             <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                            <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); document.getElementById('fulfillment-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                                <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                            </button>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-fulfillment-bucket')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
                             <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${orderCount} ${statusKey === 'Revenue' ? 'Invoice' : 'Order'}${orderCount === 1 ? '' : 's'}</span>
@@ -2542,7 +2546,109 @@ const app = {
                 </div>
             </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
-        document.body.style.overflow = 'hidden';
+        if (window.UI) window.UI.openBottomSheet('sheet-fulfillment-bucket');
+    },
+    openAwaitingDeliveryModal: (title = 'Paid — Awaiting Delivery') => {
+        const rawList = Array.isArray(window._awaitingDeliveryList) ? window._awaitingDeliveryList : [];
+        const list = rawList.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (parseFloat(b.grandTotal) || 0) - (parseFloat(a.grandTotal) || 0));
+        const existingSheet = document.getElementById('sheet-awaiting-delivery');
+        const existingOverlay = document.getElementById('awaiting-delivery-overlay');
+        const prevZ = existingSheet ? parseInt(existingSheet.style.zIndex, 10) : 0;
+        if (existingSheet) existingSheet.remove();
+        if (existingOverlay) existingOverlay.remove();
+        const total = list.reduce((sum, p) => sum + (parseFloat(p.grandTotal) || 0), 0);
+        const fmt = (n) => '₹' + (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const renderRows = (items) => items.length === 0
+            ? '<li style="padding: 36px 16px; text-align: center; color: var(--md-text-muted); font-size: 13px;">All paid purchases have been received!</li>'
+            : items.map(item => {
+                const safeId = String(item.id || '').replace(/'/g, "\\'");
+                const amt = parseFloat(item.grandTotal) || 0;
+                const partyName = item.supplierName || 'Unknown Supplier';
+                const pBill = (item.invoiceNo || item.poNo || '').trim();
+                const pOrd = (item.orderNo || '').trim();
+                const smartPo = /^po\b/i.test(pOrd) ? pOrd : (pOrd ? `PO: ${pOrd}` : '');
+                const docNo = (pBill && pOrd && pBill !== pOrd) ? `${pBill} • ${smartPo}` : (pBill || pOrd || 'Bill');
+                const fmtDate = (window.Utils && window.Utils.formatDateDisplay && item.date) ? window.Utils.formatDateDisplay(item.date) : (item.date || '-');
+                const badgeHTML = `<div style="display: inline-flex; align-items: center; gap: 4px;"><span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(20, 108, 46, 0.12); color: var(--md-success);">Paid</span><span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(245, 127, 23, 0.14); color: #f57f17;">Not Received</span></div>`;
+                return `
+                <li class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('purchase', '${safeId}');" style="display: flex; flex-direction: column; gap: 6px; padding: 13px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
+                    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+                        <div style="flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(partyName)}</div>
+                        <div style="flex-shrink: 0; font-size: 15px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(amt)}</div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div style="flex: 1; min-width: 0; font-size: 12px; font-weight: 600; color: var(--md-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(docNo)}</div>
+                        <div style="flex-shrink: 0;">${badgeHTML}</div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
+                        <span style="font-size: 11.5px; font-weight: 600; color: var(--md-text-muted); opacity: 0.9; white-space: nowrap;">${esc(fmtDate)}</span>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('purchase', '${safeId}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
+                            </div>
+                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${safeId}'; window.app.generatePDF('purchase'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                                <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
+                            </div>
+                        </div>
+                    </div>
+                </li>`;
+            }).join('');
+        window._filterAwaitingDeliveryList = (q) => {
+            const ul = document.getElementById('awaiting-delivery-results');
+            if (!ul) return;
+            const term = String(q || '').trim().toLowerCase();
+            const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.supplierName || ''} ${x.orderNo || ''} ${x.poNo || ''} ${x.invoiceNo || ''}`));
+            ul.innerHTML = renderRows(filtered);
+        };
+        const html = `<div id="sheet-awaiting-delivery" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+                <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-awaiting-delivery')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
+                            <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Bill${list.length === 1 ? '' : 's'} Pending Receipt</span>
+                            <strong style="font-size: 15px; font-weight: 800; color: #f57f17; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
+                        </div>
+                        <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
+                            <input type="text" placeholder="Search supplier or bill..." autocomplete="off" oninput="if(window._filterAwaitingDeliveryList) window._filterAwaitingDeliveryList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
+                        </div>
+                    </div>
+                    <ul id="awaiting-delivery-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(list)}</ul>
+                </div>
+            </div>`;
+        document.body.insertAdjacentHTML('beforeend', html);
+        if (window.UI) window.UI.openBottomSheet('sheet-awaiting-delivery');
+    },
+    toggleOverdueDismiss: async (id, forceDismiss = null) => {
+        if (!id) return;
+        const record = await getRecordById('sales', id);
+        if (!record) return;
+        const nextVal = forceDismiss !== null ? Boolean(forceDismiss) : !Boolean(record.overdueDismissed);
+        record.overdueDismissed = nextVal;
+        await saveRecord('sales', record);
+        if (window.AppCache) window.AppCache.sales = null;
+        if (window.UI && window.UI.state && window.UI.state.rawData && Array.isArray(window.UI.state.rawData.sales)) {
+            const idx = window.UI.state.rawData.sales.findIndex(x => String(x.id) === String(id));
+            if (idx !== -1) window.UI.state.rawData.sales[idx].overdueDismissed = nextVal;
+        }
+        const optRow = document.getElementById('doc-opt-overdue-dismiss');
+        if (optRow && String(window.currentOverviewId) === String(id)) {
+            const iconEl = optRow.querySelector('.material-symbols-outlined');
+            const titleEl = optRow.querySelector('.sub-radio-text');
+            const subEl = optRow.querySelector('.doc-opt-overdue-sub');
+            if (iconEl) iconEl.textContent = nextVal ? 'notifications_active' : 'notifications_off';
+            if (titleEl) titleEl.textContent = nextVal ? 'Restore Overdue Alert' : 'Dismiss Overdue Alert';
+            if (subEl) subEl.textContent = nextVal ? 'Show this bill in overdue alerts again' : 'Hide this bill from overdue alerts';
+        }
+        if (window.Utils) window.Utils.showToast(nextVal ? '🔕 Overdue alert dismissed for this bill' : '🔔 Overdue alert restored for this bill');
+        await app.refreshAll();
+        if (nextVal && document.getElementById('sheet-overdue-bucket') && Array.isArray(window._overdueBucketList) && window._overdueBucketList.length === 0) {
+            if (window.UI) window.UI.closeBottomSheet('sheet-overdue-bucket');
+        }
     },
     openOverdueBucketModal: (title = 'Overdue Collections') => {
         const rawList = Array.isArray(window._overdueBucketList) ? window._overdueBucketList : [];
@@ -2595,16 +2701,12 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || ''} ${x.docNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
-        const _z = prevZ || (window._getTopZ ? window._getTopZ() : 5200);
-        const html = `<div id="overdue-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-overdue-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
-            <div id="sheet-overdue-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
+        const html = `<div id="sheet-overdue-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                             <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                            <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-overdue-bucket')?.remove(); document.getElementById('overdue-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                                <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                            </button>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-overdue-bucket')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
                             <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Overdue Bill${list.length === 1 ? '' : 's'}</span>
@@ -2619,7 +2721,7 @@ const app = {
                 </div>
             </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
-        document.body.style.overflow = 'hidden';
+        if (window.UI) window.UI.openBottomSheet('sheet-overdue-bucket');
     },
     openWarehouseCapitalModal: (title = 'Warehouse Capital', preserveTab = false) => {
         window._activeFulfillmentBucket = null;
@@ -2630,10 +2732,8 @@ const app = {
         const list = rawList.slice().sort((a, b) => (parseFloat(b.valuation) || 0) - (parseFloat(a.valuation) || 0));
         const rawImb = Array.isArray(window._warehouseImbalanceList) ? window._warehouseImbalanceList.filter(Boolean) : [];
         const imbList = rawImb.slice().sort((a, b) => (parseFloat(a.totalStock) || 0) - (parseFloat(b.totalStock) || 0));
-        const existingSheet = document.getElementById('sheet-fulfillment-bucket');
-        const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
+        const existingSheet = document.getElementById('sheet-warehouse-capital');
         if (existingSheet) existingSheet.remove();
-        if (existingOverlay) existingOverlay.remove();
         const total = list.reduce((sum, x) => sum + (parseFloat(x.valuation) || 0), 0);
         const fmt = (n) => {
             const v = parseFloat(n) || 0;
@@ -2696,16 +2796,12 @@ const app = {
             updateModalList();
         };
         window._filterWarehouseCapitalList = () => updateModalList();
-        const _z = window._getTopZ ? window._getTopZ() : 5200;
-        const html = `<div id="fulfillment-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
-            <div id="sheet-fulfillment-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
+        const html = `<div id="sheet-warehouse-capital" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                             <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                            <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); document.getElementById('fulfillment-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                                <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                            </button>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-warehouse-capital')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 10px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
                             <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Item${list.length === 1 ? '' : 's'} in Stock</span>
@@ -2724,7 +2820,7 @@ const app = {
                 </div>
             </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
-        document.body.style.overflow = 'hidden';
+        if (window.UI) window.UI.openBottomSheet('sheet-warehouse-capital');
         if (prevSearch) {
             const sEl = document.getElementById('warehouse-capital-search');
             if (sEl) sEl.value = prevSearch;
@@ -2736,10 +2832,8 @@ const app = {
     openNetProfitModal: (title = 'True Net Profit') => {
         window._activeFulfillmentBucket = null;
         const d = window._netProfitBreakdown || { totalSales: 0, outputGst: 0, indirectIncome: 0, netRevenue: 0, cogs: 0, stockGain: 0, grossMargin: 0, totalExpenses: 0, indirectExpense: 0, stockLoss: 0, totalOperatingCosts: 0, trueNetProfit: 0 };
-        const existingSheet = document.getElementById('sheet-fulfillment-bucket');
-        const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
+        const existingSheet = document.getElementById('sheet-profit-breakdown');
         if (existingSheet) existingSheet.remove();
-        if (existingOverlay) existingOverlay.remove();
         const fmt = (n) => {
             const v = parseFloat(n) || 0;
             return (v < 0 ? '-₹' : '₹') + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -2769,32 +2863,28 @@ const app = {
         if (d.indirectExpense) rowsHtml += row('Less: Indirect Expenses', -Math.abs(d.indirectExpense), { color: 'var(--md-error)' });
         if (d.stockLoss) rowsHtml += row('Less: Stock Loss', -Math.abs(d.stockLoss), { color: 'var(--md-error)' });
         rowsHtml += row('True Net Profit', d.trueNetProfit, { bold: true, highlight: true, color: profitColor });
-        const _z = window._getTopZ ? window._getTopZ() : 5200;
-        const html = `<div id="fulfillment-bucket-overlay" class="sheet-overlay open" style="z-index: ${_z - 5};" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); this.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';"></div>
-            <div id="sheet-fulfillment-bucket" class="bottom-sheet open" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 14px; display: flex; flex-direction: column; padding: 0; z-index: ${_z}; box-shadow: 0 16px 48px rgba(0,0,0,0.32); border: 1px solid var(--md-outline-variant); background: var(--md-surface); overflow: hidden;">
-                <div style="background: var(--md-surface); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 14px 16px 0 16px; border-bottom: 1px solid var(--md-outline-variant);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                        <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                        <button type="button" class="tap-target" aria-label="Close" onclick="document.getElementById('sheet-fulfillment-bucket')?.remove(); document.getElementById('fulfillment-bucket-overlay')?.remove(); if(!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow='';" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 97, 164, 0.25); background: rgba(0, 97, 164, 0.12); color: var(--md-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span>
-                        </button>
+        const html = `<div id="sheet-profit-breakdown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+                <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-profit-breakdown')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 0 -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant);">
+                            <span style="font-size: 12px; font-weight: 700; color: var(--md-text-muted);">${esc(marginPct)}</span>
+                            <strong style="font-size: 15px; font-weight: 800; color: ${profitColor}; font-variant-numeric: tabular-nums;">${fmt(d.trueNetProfit)}</strong>
+                        </div>
                     </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant);">
-                        <span style="font-size: 12px; font-weight: 700; color: var(--md-text-muted);">${esc(marginPct)}</span>
-                        <strong style="font-size: 15px; font-weight: 800; color: ${profitColor}; font-variant-numeric: tabular-nums;">${fmt(d.trueNetProfit)}</strong>
-                    </div>
-                </div>
-                <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); padding: 0;">
                     <ul style="margin: 0; padding: 0; border: none; list-style: none;">${rowsHtml}</ul>
                 </div>
                 <div style="padding: 12px 16px; border-top: 1px solid var(--md-outline-variant); background: var(--md-surface); flex-shrink: 0;">
-                    <button type="button" class="btn-primary tap-target" onclick="if(window._openFullPnLFromModal) window._openFullPnLFromModal();" style="width: 100%; height: 44px; border-radius: 10px; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                    <button type="button" class="btn-primary tap-target" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-profit-breakdown'); if(window._openFullPnLFromModal) window._openFullPnLFromModal();" style="width: 100%; height: 44px; border-radius: 10px; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px;">
                         <span class="material-symbols-outlined" style="font-size: 19px;">monitoring</span> Open Full P&amp;L Report
                     </button>
                 </div>
             </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
-        document.body.style.overflow = 'hidden';
+        if (window.UI) window.UI.openBottomSheet('sheet-profit-breakdown');
     },
 
     // ==========================================
@@ -2912,11 +3002,12 @@ const app = {
             const processDocs = (docs, isSale) => {
                 docs.forEach(doc => {
                     if (doc.status === 'Open' || doc.status === 'Cancelled') return; // Skip Drafts & Cancelled!
+                    if (!isSale && doc.documentType !== 'return' && doc.status !== 'Shipped' && doc.status !== 'Completed') return;
                     const isReturn = doc.documentType === 'return';
                     const isNonGST = doc.invoiceType === 'Non-GST';
                     (doc.items || []).forEach(row => {
                         const dbItem = allItems.find(item => String(item.id) === String(row.itemId || row.id));
-                        if (dbItem) {
+                        if (dbItem && !dbItem.skipStockTracking) {
                             // ENTERPRISE FIX: Absolute Math prevents Inverted Returns!
                             // Because Return invoices use negative quantities in the UI, we MUST convert them to absolute numbers first!
                             const absQty = Math.abs(parseFloat(row.qty) || 0);
@@ -2934,7 +3025,7 @@ const app = {
             // 3. Process Manual Stock Adjustments
             allAdjustments.forEach(adj => {
                 const dbItem = allItems.find(item => String(item.id) === String(adj.itemId || adj.id));
-                if (dbItem) {
+                if (dbItem && !dbItem.skipStockTracking) {
                     const qty = Math.abs(parseFloat(adj.qty) || 0);
                     const impact = adj.type === 'add' ? qty : -qty;
                     // ENTERPRISE FIX: If the dropdown saved 'non-gst', the strict 'nongst' check fails and dumps it into the GST pool!
@@ -3533,6 +3624,7 @@ const app = {
                         const cleanNum = (val) => window.Utils.safeNumber(val);
 
                         const data = {
+                            ...(match || {}),
                             id: match ? match.id : Utils.generateId(),
                             firmId: app.state.firmId,
                             name: cols[nameIdx],
@@ -3541,11 +3633,11 @@ const app = {
                             buyPrice: (cols[buyIdx] !== undefined && cols[buyIdx] !== '') ? cleanNum(cols[buyIdx]) : (match ? match.buyPrice : 0),
                             // STRICT ERP LOGIC: Safely preserve the segregated GST and Non-GST stock pools!
                             stock: match ? match.stock : cleanNum(cols[stockIdx]),
-                            stockGst: match ? match.stockGst : cleanNum(cols[stockIdx]),
+                            stockGst: match ? (match.stockGst !== undefined ? match.stockGst : (match.stock || 0)) : cleanNum(cols[stockIdx]),
                             stockNonGst: match ? (match.stockNonGst || 0) : 0,
-                            openingStock: match ? (match.openingStock || match.stock || 0) : cleanNum(cols[stockIdx]),
-                            openingStockGst: match ? (match.openingStockGst || match.stockGst || 0) : cleanNum(cols[stockIdx]),
-                            openingStockNonGst: match ? (match.openingStockNonGst || match.stockNonGst || 0) : 0,
+                            openingStock: match ? (match.openingStock !== undefined ? match.openingStock : (match.stock || 0)) : cleanNum(cols[stockIdx]),
+                            openingStockGst: match ? (match.openingStockGst !== undefined ? match.openingStockGst : (match.openingStock !== undefined ? match.openingStock : (match.stockGst !== undefined ? match.stockGst : (match.stock || 0)))) : cleanNum(cols[stockIdx]),
+                            openingStockNonGst: match ? (match.openingStockNonGst !== undefined ? match.openingStockNonGst : 0) : 0,
                             minStock: (cols[minStockIdx] !== undefined && cols[minStockIdx] !== '') ? cleanNum(cols[minStockIdx]) : (match ? match.minStock : 0),
                             uom: (cols[uomIdx] !== undefined && cols[uomIdx] !== '') ? cols[uomIdx] : (match ? match.uom : 'Pcs'),
                             gst: (cols[gstIdx] !== undefined && cols[gstIdx] !== '') ? cleanNum(cols[gstIdx]) : (match ? match.gst : 0),
@@ -3635,9 +3727,19 @@ const app = {
     // ==========================================
     // 3. LEDGER & RETURNS ENGINE
     // ==========================================
-    openPartyLedger: async (partyId, partyType, partyName) => {
+    openPartyLedger: async (partyId, partyType, partyName, dateOpts = null) => {
         if (window.UI && window.UI.state) window.UI.state.ledgerViewMode = 'party';
         window._activeLedgerAccountId = null;
+        const tlSearch = document.getElementById('search-timeline');
+        if (tlSearch) tlSearch.value = '';
+        const tlStart = document.getElementById('timeline-start-date');
+        const tlEnd = document.getElementById('timeline-end-date');
+        if (dateOpts && typeof dateOpts === 'object') {
+            if (tlStart) { tlStart.setAttribute('data-fy-set', 'true'); tlStart.value = dateOpts.from || ''; }
+            if (tlEnd) tlEnd.value = dateOpts.to || '';
+        } else if (tlStart) {
+            tlStart.removeAttribute('data-fy-set');
+        }
         document.getElementById('report-party-name').innerText = partyName;
         const timelineContainer = document.getElementById('timeline-list');
         
@@ -3718,12 +3820,12 @@ const app = {
                 if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
                 
                 // True Net Revenue (Excluding GST)
-                let freight = parseFloat(s.freightAmount) || parseFloat(s.freight) || 0;
+                let freight = Math.abs(parseFloat(s.freightAmount) || parseFloat(s.freight) || 0);
                 let netRevenue = (rawSubtotal - discountAmt + freight) * mult;
                 
                 let cogs = 0;
                 (s.items || []).forEach(item => {
-                    cogs += (parseFloat(item.qty) || 0) * (parseFloat(item.buyPrice) || 0);
+                    cogs += Math.abs(parseFloat(item.qty) || 0) * Math.abs(parseFloat(item.buyPrice) || 0);
                 });
                 
                 lifetimeRevenue += netRevenue;
@@ -3798,13 +3900,39 @@ const app = {
                         UI.state.rawData.purchases.find(p => p.id === t.id);
                     if (doc && (doc.status === 'Open' || doc.status === 'Cancelled')) return; // Skip Drafts & Cancelled!
                 }
+                if (t.id === 'open-bal') {
+                    t._taxPool = 'Non-GST';
+                } else if (t.isInvoice) {
+                    const pDocs = String(partyType).toLowerCase() === 'customer' ? (UI.state.rawData.sales || []) : (UI.state.rawData.purchases || []);
+                    const pDoc = pDocs.find(d => d.id === t.id);
+                    t._taxPool = (pDoc && pDoc.invoiceType === 'Non-GST') ? 'Non-GST' : 'GST';
+                } else {
+                    const rec = (UI.state.rawData.cashbook || []).find(c => c.id === t.id);
+                    let isNonGstRec = rec ? (rec.taxPool === 'Non-GST') : true;
+                    if (rec && (!rec.taxPool || rec.taxPool === 'All')) {
+                        isNonGstRec = true;
+                        const legacyRef = rec.invoiceRef || rec.linkedInvoice;
+                        if (legacyRef) {
+                            const firstRef = String(legacyRef).split(',')[0].trim();
+                            const pDocs = String(partyType).toLowerCase() === 'customer' ? (UI.state.rawData.sales || []) : (UI.state.rawData.purchases || []);
+                            const linkedDoc = pDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
+                            if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNonGstRec = false;
+                        }
+                    }
+                    t._taxPool = isNonGstRec ? 'Non-GST' : 'GST';
+                }
                 runningBal += (t.impact || 0);
                 t.runningBalance = runningBal;
                 validTimeline.push(t);
             });
             
             statement.timeline = validTimeline;
-            const bal = runningBal; // Use the true calculated balance
+            const asOfTo = (dateOpts && typeof dateOpts === 'object' && dateOpts.to) ? dateOpts.to : '';
+            let bal = runningBal;
+            if (asOfTo) {
+                const asOfRows = validTimeline.filter(t => t.id === 'open-bal' || (t.date && t.date <= asOfTo));
+                bal = asOfRows.length > 0 ? asOfRows[asOfRows.length - 1].runningBalance : 0;
+            }
 
             const balEl = document.getElementById('report-party-balance');
             let balText = '';
@@ -3841,7 +3969,8 @@ const app = {
                 const partyReceipts = window.UI.state.rawData.cashbook || [];
 
                 partyDocs.forEach(d => {
-                    if (d.firmId === activeFirmId && (isCustomer ? d.customerId : d.supplierId) === partyId && d.status !== 'Open' && d.status !== 'Cancelled') {
+                    if (asOfTo && d.date && d.date > asOfTo) return;
+                    if ((!activeFirmId || !d.firmId || d.firmId === activeFirmId) && (isCustomer ? d.customerId : d.supplierId) === partyId && d.status !== 'Open' && d.status !== 'Cancelled') {
                         const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                         const impact = (d.documentType === 'return' ? -amt : amt);
                         if (d.invoiceType === 'Non-GST') trueBalNonGST += impact;
@@ -3850,7 +3979,8 @@ const app = {
                 });
 
                 partyReceipts.forEach(r => {
-                    if (r.firmId === activeFirmId && r.ledgerId === partyId) {
+                    if (asOfTo && r.date && r.date > asOfTo) return;
+                    if ((!activeFirmId || !r.firmId || r.firmId === activeFirmId) && r.ledgerId === partyId) {
                         let isNonGstReceipt = r.taxPool === 'Non-GST';
                         const legacyRef = r.invoiceRef || r.linkedInvoice;
                         
@@ -3874,6 +4004,22 @@ const app = {
                 let debitsGst = Math.max(0, trueBalGST);
                 let debitsNon = Math.max(0, trueBalNonGST);
 
+                const selectedPool = (dateOpts && typeof dateOpts === 'object' && (dateOpts.pool === 'GST' || dateOpts.pool === 'Non-GST')) ? dateOpts.pool : '';
+                if (selectedPool) {
+                    const poolVal = selectedPool === 'GST' ? trueBalGST : trueBalNonGST;
+                    const poolLabel = `Closing Balance (${selectedPool}):`;
+                    if (poolVal > 0.01) {
+                        const badgeText = isCustomer ? 'TO RECEIVE' : 'TO PAY';
+                        balText = `${poolLabel}<br><span style="font-size: 16px;">${formatAmt(poolVal)}</span> <br><span style="display:inline-block; margin-top:6px; margin-bottom:2px; background:#dc2626; color:#ffffff !important; padding:4px 10px; border-radius:6px; font-weight:900; font-size:11px; letter-spacing:0.5px; box-shadow:0 2px 4px rgba(220,38,38,0.3);">${badgeText}</span>`;
+                        balColor = 'var(--md-on-surface)';
+                    } else if (poolVal < -0.01) {
+                        balText = `${poolLabel}<br><span style="font-size: 16px;">${formatAmt(poolVal)}</span> <br><span style="display:inline-block; margin-top:6px; margin-bottom:2px; background:#16a34a; color:#ffffff !important; padding:4px 10px; border-radius:6px; font-weight:900; font-size:11px; letter-spacing:0.5px; box-shadow:0 2px 4px rgba(22,163,74,0.3);">ADVANCE</span>`;
+                        balColor = 'var(--md-on-surface)';
+                    } else {
+                        balText = `${poolLabel}<br><span style="font-size: 16px;">${formatAmt(0)}</span> <br><span style="display:inline-block; margin-top:6px; margin-bottom:2px; background:#475569; color:#ffffff !important; padding:4px 10px; border-radius:6px; font-weight:900; font-size:11px; letter-spacing:0.5px; box-shadow:0 2px 4px rgba(71,85,105,0.3);">SETTLED</span>`;
+                        balColor = 'var(--md-text-muted)';
+                    }
+                }
                 const dueWord = String(partyType).toLowerCase() === 'customer' ? 'Due' : 'To Pay';
                 const headerPills = [];
                 if (trueBalGST > 0.01) headerPills.push(`<span style="color:#dc2626;">GST ${dueWord}: \u20B9${trueBalGST.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2})}</span>`);
@@ -3887,7 +4033,15 @@ const app = {
             balEl.style.color = balColor;
 
             // Move state assignment ABOVE the early return to clear previous memory!
+            UI.state.rawData.timelineFull = statement.timeline;
             UI.state.rawData.timeline = statement.timeline;
+            window._activeLedgerMeta = { isCustomer: String(partyType).toLowerCase() === 'customer', subText: subText };
+            const initPool = (dateOpts && typeof dateOpts === 'object' && (dateOpts.pool === 'GST' || dateOpts.pool === 'Non-GST')) ? dateOpts.pool : 'All';
+            const tlTaxEl = document.getElementById('timeline-tax-filter');
+            if (tlTaxEl) tlTaxEl.value = initPool;
+            document.querySelectorAll('[data-group="timeline-tax-type"]').forEach(btn => {
+                btn.classList.toggle('active', btn.innerText.trim() === initPool);
+            });
 
             // 🚀 ENTERPRISE UPGRADE: Delegate Native Rendering & Financial Year Lock to UI Engine!
             UI.state.activeFilters['timeline'] = 'All';
@@ -3905,9 +4059,28 @@ const app = {
             timelineContainer.innerHTML = '<p class="empty-state" style="color:var(--md-error);">Failed to load statement.</p>';
         }
     },
-        openAccountLedger: async (accountId) => {
-        if (window.UI && window.UI.state) window.UI.state.ledgerViewMode = 'account';
+        openAccountLedger: async (accountId, dateOpts = null) => {
+        if (window.UI && window.UI.state) {
+            window.UI.state.ledgerViewMode = 'account';
+            window.UI.state.rawData.timelineFull = null;
+        }
+        window._activeLedgerMeta = null;
+        const tlTaxEl = document.getElementById('timeline-tax-filter');
+        if (tlTaxEl) tlTaxEl.value = 'All';
+        document.querySelectorAll('[data-group="timeline-tax-type"]').forEach(btn => {
+            btn.classList.toggle('active', btn.innerText.trim() === 'All');
+        });
         window._activeLedgerAccountId = accountId;
+        const tlSearch = document.getElementById('search-timeline');
+        if (tlSearch) tlSearch.value = '';
+        const tlStart = document.getElementById('timeline-start-date');
+        const tlEnd = document.getElementById('timeline-end-date');
+        if (dateOpts && typeof dateOpts === 'object') {
+            if (tlStart) { tlStart.setAttribute('data-fy-set', 'true'); tlStart.value = dateOpts.from || ''; }
+            if (tlEnd) tlEnd.value = dateOpts.to || '';
+        } else if (tlStart) {
+            tlStart.removeAttribute('data-fy-set');
+        }
         let account = await getRecordById('accounts', accountId) || { id: 'cash', name: 'Cash Drawer', type: 'Cash', openingBalance: 0 };
 
         document.getElementById('report-party-name').innerText = account.name;
@@ -3957,14 +4130,15 @@ const app = {
             
             // Filter out only the transactions for this specific Bank/Cash account
             const accountReceipts = receipts.filter(r => {
-                if (r.firmId !== firmId) return false;
+                if (firmId && r.firmId && r.firmId !== firmId) return false;
                 if (accountId === 'cash') return r.accountId === 'cash' || !r.accountId;
                 return r.accountId === accountId;
             });
 
             accountReceipts.forEach(r => {
                 const isMoneyIn = r.type === 'in';
-                const impact = isMoneyIn ? parseFloat(r.amount) : -parseFloat(r.amount);
+                const safeAmt = Math.abs(parseFloat(r.amount) || 0);
+                const impact = isMoneyIn ? safeAmt : -safeAmt;
                 
                 // FIX: Translate cross-linked Invoice/PO/Expense IDs into readable numbers for Bank Verification
                 let displayRefs = '';
@@ -4002,6 +4176,25 @@ const app = {
                     finalRef = finalRef ? `${finalRef} | Docs: ${displayRefs}` : `Docs: ${displayRefs}`;
                 }
 
+                let accPool = '';
+                const isExpOrXfer = String(r.id).startsWith('exp-rec-') || (r.desc || '').toLowerCase().includes('expense') || (r.desc || '').toLowerCase().includes('transfer');
+                if (!isExpOrXfer) {
+                    if (r.taxPool === 'GST') {
+                        accPool = 'GST';
+                    } else if (r.taxPool === 'Non-GST') {
+                        accPool = 'Non-GST';
+                    } else if (r.ledgerId || r.invoiceRef || r.linkedInvoice) {
+                        accPool = 'Non-GST';
+                        const legacyRef = r.invoiceRef || r.linkedInvoice;
+                        if (legacyRef) {
+                            const firstRef = String(legacyRef).split(',')[0].trim();
+                            const sHit = (UI.state.rawData.sales || []).find(d => d.id === firstRef || d.invoiceNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
+                            const pHit = !sHit ? (UI.state.rawData.purchases || []).find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef)) : null;
+                            const hitDoc = sHit || pHit;
+                            if (hitDoc && hitDoc.invoiceType !== 'Non-GST') accPool = 'GST';
+                        }
+                    }
+                }
                 timeline.push({
                     id: r.id,
                     date: r.date,
@@ -4011,6 +4204,7 @@ const app = {
                     amount: parseFloat(r.amount),
                     impact: impact,
                     isInvoice: false,
+                    _taxPool: accPool,
                     ref: finalRef // This automatically passes into the PDF engine!
                 });
             });
@@ -4032,9 +4226,15 @@ const app = {
                 t.runningBalance = runningBalance;
             });
 
+            const asOfTo = (dateOpts && typeof dateOpts === 'object' && dateOpts.to) ? dateOpts.to : '';
+            let displayBal = runningBalance;
+            if (asOfTo) {
+                const asOfRows = timeline.filter(t => t.id === 'open-bal' || (t.date && t.date <= asOfTo));
+                displayBal = asOfRows.length > 0 ? asOfRows[asOfRows.length - 1].runningBalance : 0;
+            }
             const balEl = document.getElementById('report-party-balance');
-            balEl.innerText = `Bal: \u20B9${runningBalance.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
-            balEl.style.color = runningBalance >= 0 ? 'var(--md-success)' : 'var(--md-error)';
+            balEl.innerText = `Bal: \u20B9${displayBal.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            balEl.style.color = displayBal >= 0 ? 'var(--md-success)' : 'var(--md-error)';
 
             // Move state assignment ABOVE the early return!
             UI.state.rawData.timeline = timeline; // Hooks into your existing PDF generator!
@@ -4552,8 +4752,6 @@ const app = {
             if (type === 'ledger') {
                 const khataCard = document.getElementById('ledger-khata-card');
                 if (khataCard) khataCard.style.setProperty('display', id ? 'block' : 'none', 'important');
-                const muteEl = document.getElementById('ledger-mute-overdue');
-                if (muteEl && !id) muteEl.checked = false;
             } else if (type === 'product') {
                 const stockCard = document.getElementById('product-ledger-card');
                 if (stockCard) stockCard.style.setProperty('display', id ? 'block' : 'none', 'important');
@@ -5345,7 +5543,8 @@ const app = {
                     }
 
                     // Negative Inventory Warning (With Edit Recovery Math & Purchase Returns)
-                    const isReducingStock = (type === 'sales' && !isReturn) || (type === 'purchase' && isReturn);
+                    const preCheckStatus = (document.getElementById(`${type}-order-status`) || {}).value || '';
+                    const isReducingStock = preCheckStatus !== 'Open' && preCheckStatus !== 'Cancelled' && ((type === 'sales' && !isReturn) || (type === 'purchase' && isReturn));
                     if (isReducingStock) {
                         let existingInvoice = null;
                         if (app.state.currentEditId) {
@@ -5370,8 +5569,12 @@ const app = {
                                 
                                 // If editing an already-completed invoice, temporarily add the old qty back to the pool
                                 if (existingInvoice && existingInvoice.status !== 'Open' && existingInvoice.status !== 'Cancelled') {
-                                    const oldItem = existingInvoice.items.find(i => i.itemId === row.itemId);
-                                    if (oldItem) effectiveStock += Math.abs(parseFloat(oldItem.qty) || 0);
+                                    const oldIsNonGST = existingInvoice.invoiceType === 'Non-GST';
+                                    const oldWasReducing = (type === 'sales' && existingInvoice.documentType !== 'return') || (type === 'purchase' && existingInvoice.documentType === 'return');
+                                    if (oldIsNonGST === isNonGST && oldWasReducing) {
+                                        const oldQtySum = (existingInvoice.items || []).filter(i => String(i.itemId || i.id) === String(row.itemId)).reduce((s, i) => s + Math.abs(parseFloat(i.qty) || 0), 0);
+                                        effectiveStock += oldQtySum;
+                                    }
                                 }
                                 
                                 if (effectiveStock < parseFloat(row.qty)) {
@@ -5423,10 +5626,12 @@ const app = {
                     const calculatedSgst = isIGSTRowVisible ? 0 : (totalGstVal - calculatedCgst);
                     const calculatedIgst = isIGSTRowVisible ? totalGstVal : 0;
 
+                    const existingSalesDoc = (type === 'sales' && app.state.currentEditId && window.UI && window.UI.state && window.UI.state.rawData && Array.isArray(window.UI.state.rawData.sales)) ? window.UI.state.rawData.sales.find(x => String(x.id) === String(app.state.currentEditId)) : null;
                     const data = {
                         id: app.state.currentEditId || Utils.generateId(),
                         firmId: app.state.firmId,
                         documentType: app.state.currentDocType,
+                        overdueDismissed: Boolean(existingSalesDoc && existingSalesDoc.overdueDismissed),
                         date: document.getElementById(`${type}-date`).value,
                         orderDate: document.getElementById(`${type}-order-date`).value,
                         shippedDate: safeShippedDate,
@@ -5696,6 +5901,7 @@ if (data.id && splitConfirmed) {
                         }
                         
                         UI.showSuccess(); 
+                        saveSucceeded = true;
                         UI.closeActivity(`activity-${type}-form`);
                         
                         // STRICT ERP LOGIC 4: Execute a flawless, synchronized global refresh
@@ -5816,7 +6022,8 @@ if (data.id && splitConfirmed) {
                     }
                     if (app.state.currentMasterId) {
                         const liveRecord = await getRecordById('items', app.state.currentMasterId);
-                        data.stockGst = liveRecord ? parseFloat(liveRecord.stockGst) || 0 : 0;
+                        const liveRawGst = liveRecord ? parseFloat(liveRecord.stockGst) : NaN;
+                        data.stockGst = liveRecord ? (isNaN(liveRawGst) ? (parseFloat(liveRecord.stock) || 0) : liveRawGst) : 0;
                         data.stockNonGst = liveRecord ? parseFloat(liveRecord.stockNonGst) || 0 : 0;
                         if (liveRecord) {
                             data.openingStock = liveRecord.openingStock || 0;
@@ -5837,8 +6044,6 @@ if (data.id && splitConfirmed) {
                     }
                 else if (type === 'ledger') {
                     data.openingBalance = parseFloat(data.openingBalance) || 0;
-                    const muteEl = document.getElementById('ledger-mute-overdue');
-                    data.muteOverdue = muteEl ? Boolean(muteEl.checked) : false;
                     if (data.gst) {
                         data.gst = String(data.gst).replace(/\s+/g, '').toUpperCase();
                         if (data.gst.length !== 15) {
@@ -6091,7 +6296,14 @@ if (data.id && splitConfirmed) {
                     const rawNon = parseFloat(item.stockNonGst);
                     let stockGst = isNaN(rawGst) ? (parseFloat(item.stock) || 0) : rawGst;
                     let stockNonGst = isNaN(rawNon) ? 0 : rawNon;
-                    let targetStock = pool === 'gst' ? stockGst : stockNonGst;
+                    const existingAdjPreview = app.state.currentAdjustmentId ? await getRecordById('adjustments', app.state.currentAdjustmentId) : null;
+                    let previewGst = stockGst, previewNonGst = stockNonGst;
+                    if (existingAdjPreview && String(existingAdjPreview.itemId) === String(itemId)) {
+                        const prevRev = existingAdjPreview.type === 'add' ? -Math.abs(parseFloat(existingAdjPreview.qty) || 0) : Math.abs(parseFloat(existingAdjPreview.qty) || 0);
+                        if (existingAdjPreview.pool === 'gst') previewGst = safeMoney(previewGst + prevRev);
+                        else previewNonGst = safeMoney(previewNonGst + prevRev);
+                    }
+                    let targetStock = pool === 'gst' ? previewGst : previewNonGst;
                     
                     if (type === 'reduce') {
                         if (targetStock - qty < 0) {
@@ -6949,7 +7161,7 @@ if (data.id && splitConfirmed) {
 
         allDocs.forEach(d => {
             if (d.firmId === app.state.firmId && d[partyKey] === partyId && d.status !== 'Open' && d.status !== 'Cancelled') {
-                const amt = parseFloat(d.grandTotal) || 0;
+                const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                 const impact = (d.documentType === 'return' ? -amt : amt);
                 if (d.invoiceType === 'Non-GST') trueBalNonGST += impact;
                 else trueBalGST += impact;
@@ -7057,7 +7269,8 @@ if (data.id && splitConfirmed) {
             // 🚨 STRICT BILL LINKING: Only complete bills that have explicitly linked payments/returns
             
             if (finalBal <= 0.01) {
-                if (item.doc.status === 'Shipped' || item.doc.status === 'Unpaid') {
+                const canAutoComplete = isSales ? (item.doc.status === 'Shipped' || item.doc.status === 'Unpaid') : (item.doc.status === 'Shipped');
+                if (canAutoComplete) {
                     item.doc._preCompleteStatus = item.doc._preCompleteStatus || item.doc.status; 
                     item.doc.status = 'Completed';
                     const fallbackDate = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
@@ -7813,23 +8026,10 @@ if (data.id && splitConfirmed) {
             dashTo = `${cy}-${pad2(cm)}-${pad2(lastD)}`;
         }
         window._openDeepProduct = (id, name) => {
-            if (window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm(id, name);
-            setTimeout(() => {
-                const fEl = document.getElementById('adv-item-from-date');
-                const tEl = document.getElementById('adv-item-to-date');
-                if (fEl) fEl.value = dashFrom;
-                if (tEl) tEl.value = dashTo;
-                if (window.applyAdvancedItemFilters) window.applyAdvancedItemFilters();
-            }, 180);
+            if (window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm(id, name, { from: dashFrom, to: dashTo });
         };
         window._openDeepParty = (id, type, name) => {
-            const sEl = document.getElementById('timeline-start-date');
-            const eEl = document.getElementById('timeline-end-date');
-            const qEl = document.getElementById('search-timeline');
-            if (sEl) { sEl.setAttribute('data-fy-set', 'true'); sEl.value = dashFrom; }
-            if (eEl) eEl.value = dashTo;
-            if (qEl) qEl.value = '';
-            if (window.app) window.app.openPartyLedger(id, type, name);
+            if (window.app) window.app.openPartyLedger(id, type, name, { from: dashFrom, to: dashTo });
         };
         window._openDeepExpense = (cat) => {
             if (!window.UI) return;
@@ -7992,10 +8192,36 @@ if (data.id && splitConfirmed) {
             ? (docType === 'return' ? 'Credit Note' : (docType === 'quotation' || docType === 'estimate' ? 'Quotation' : (docType === 'proforma' ? 'Proforma Invoice' : 'Invoice')))
             : (docType === 'return' ? 'Debit Note' : 'Purchase Order');
         const docNo = record.invoiceNo || record.orderNo || record.poNo || 'Draft';
-        const docDate = record.date ? ` (${window.Utils && window.Utils.formatDate ? window.Utils.formatDate(record.date) : record.date})` : '';
-        const grandNum = parseFloat(record.grandTotal) || 0;
-        const paidNum = parseFloat(record.amountPaid || record.paidAmount || 0) || 0;
-        const dueNum = record.balance !== undefined ? (parseFloat(record.balance) || 0) : Math.max(0, grandNum - paidNum);
+        const docDate = record.date ? ` (${window.Utils && window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(record.date) : record.date})` : '';
+        const grandNum = Math.abs(parseFloat(record.grandTotal) || 0);
+        const sharePartyId = isSale ? record.customerId : record.supplierId;
+        const shareRefs = [...new Set([record.orderNo, record.invoiceNo, record.poNo, record.id].filter(Boolean).map(String))];
+        let paidNum = 0;
+        const shareReceipts = (await window.getAllRecords('receipts', 'firmId', app.state.firmId).catch(() => [])) || [];
+        shareReceipts.forEach(c => {
+            if (sharePartyId && c.ledgerId && String(c.ledgerId) !== String(sharePartyId)) return;
+            const legacyRef = c.invoiceRef || c.linkedInvoice;
+            if (!legacyRef) return;
+            const refs = String(legacyRef).split(',').map(r => r.trim()).filter(Boolean);
+            if (refs.some(r => shareRefs.includes(r))) {
+                let allocAmt = 0;
+                if (c.allocationMap) {
+                    shareRefs.forEach(uRef => { if (c.allocationMap[uRef] !== undefined) allocAmt += parseFloat(c.allocationMap[uRef]) || 0; });
+                }
+                if (allocAmt === 0) allocAmt = (parseFloat(c.amount) || 0) / (refs.length || 1);
+                const sign = isSale ? (c.type === 'in' ? 1 : -1) : (c.type === 'out' ? 1 : -1);
+                paidNum += (allocAmt * sign);
+            }
+        });
+        if (docType !== 'return') {
+            const shareDocs = (await window.getAllRecords(storeName, 'firmId', app.state.firmId).catch(() => [])) || [];
+            shareDocs.forEach(d => {
+                if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && shareRefs.includes(String(d.orderNo))) {
+                    paidNum += Math.abs(parseFloat(d.grandTotal) || 0);
+                }
+            });
+        }
+        const dueNum = Math.max(0, grandNum - paidNum);
         const amt = grandNum.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         const firmData = await window.getRecordById('businessProfile', app.state.firmId);
         const firmName = (firmData && firmData.name) ? firmData.name.trim() : 'Our Team';
@@ -8812,7 +9038,7 @@ if (data.id && splitConfirmed) {
             const html = `<div id="sheet-gst-period-filter" class="bottom-sheet centered-modal" data-no-swipe="true" style="display:flex;flex-direction:column;padding:0;background:var(--md-surface);border:1px solid var(--md-outline-variant);backdrop-filter:none !important;-webkit-backdrop-filter:none !important;">
                 <div style="padding:18px 20px 14px 20px;border-bottom:1px solid var(--md-outline-variant);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
                     <span style="font-size:17px;font-weight:800;color:var(--md-on-surface);">Select Filing Period</span>
-                    <span class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-gst-period-filter')">close</span>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) UI.closeBottomSheet('sheet-gst-period-filter')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
                 <div style="padding:16px 20px 18px 20px;flex:1;overflow-y:auto;overflow-x:hidden;">
                     <label class="erp-section-label" style="margin-top:0;">Quick Presets</label>
@@ -8896,7 +9122,7 @@ if (data.id && splitConfirmed) {
         sh.querySelector('#gst-custom-end').value = active.endDate || '';
         syncModal();
         const ov = document.getElementById('sheet-overlay');
-        if (ov) { ov.style.setProperty('backdrop-filter', 'none', 'important'); ov.style.setProperty('-webkit-backdrop-filter', 'none', 'important'); }
+        if (ov) { ov.style.removeProperty('backdrop-filter'); ov.style.removeProperty('-webkit-backdrop-filter'); }
         if (window.UI && typeof UI.openBottomSheet === 'function') UI.openBottomSheet('sheet-gst-period-filter');
     },
     getGSTOpeningItc: () => {
@@ -8912,7 +9138,7 @@ if (data.id && splitConfirmed) {
             const html = `<div id="sheet-gst-open-itc" class="bottom-sheet centered-modal" data-no-swipe="true" style="display:flex;flex-direction:column;padding:0;background:var(--md-surface);border:1px solid var(--md-outline-variant);backdrop-filter:none !important;-webkit-backdrop-filter:none !important;">
                 <div style="padding:18px 20px 14px 20px;border-bottom:1px solid var(--md-outline-variant);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
                     <span style="font-size:17px;font-weight:800;color:var(--md-on-surface);">Opening ITC Carry-Forward</span>
-                    <span class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-gst-open-itc')">close</span>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) UI.closeBottomSheet('sheet-gst-open-itc')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
                 <div style="padding:16px 20px 18px 20px;flex:1;overflow-y:auto;">
                     <div style="font-size:12px;color:var(--md-text-muted);margin-bottom:14px;">Enter unused Electronic Credit Ledger balance from your previous GST return. Applied automatically in Table 6.1 set-off.</div>
@@ -8950,7 +9176,7 @@ if (data.id && splitConfirmed) {
         sh.querySelector('#gst-open-cgst').value = cur.cgst > 0 ? cur.cgst : '';
         sh.querySelector('#gst-open-sgst').value = cur.sgst > 0 ? cur.sgst : '';
         const ov = document.getElementById('sheet-overlay');
-        if (ov) { ov.style.setProperty('backdrop-filter', 'none', 'important'); ov.style.setProperty('-webkit-backdrop-filter', 'none', 'important'); }
+        if (ov) { ov.style.removeProperty('backdrop-filter'); ov.style.removeProperty('-webkit-backdrop-filter'); }
         if (window.UI && typeof UI.openBottomSheet === 'function') UI.openBottomSheet('sheet-gst-open-itc');
     },
     refreshGSTReport: async () => {
@@ -9270,20 +9496,20 @@ if (data.id && splitConfirmed) {
         }
         list = list.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
         if (!document.getElementById('sheet-gst-drilldown')) {
-            const shell = `<div id="sheet-gst-drilldown" class="bottom-sheet" data-no-swipe="true" style="top:16px;bottom:16px;left:16px;right:16px;width:auto;height:calc(100% - 32px);max-height:none;border-radius:12px;display:flex;flex-direction:column;padding:0;box-shadow:0 12px 40px rgba(0,0,0,0.3);background:var(--md-surface,#ffffff);backdrop-filter:none !important;-webkit-backdrop-filter:none !important;overflow:hidden;">
-                <div style="background:var(--md-surface,#ffffff);position:sticky;top:0;z-index:10;flex-shrink:0;padding:12px 16px 0 16px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
-                        <strong id="gst-drill-title" style="font-size:16px;font-weight:600;color:var(--md-on-surface,#1e293b);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">GST Bills</strong>
-                        <span class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;flex-shrink:0;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-gst-drilldown')">close</span>
+            const shell = `<div id="sheet-gst-drilldown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true">
+                <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;">
+                            <strong id="gst-drill-title" style="font-size:17px;font-weight:700;color:var(--md-on-surface);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">GST Bills</strong>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-gst-drilldown')"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button>
+                        </div>
+                        <div id="gst-drill-summary" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 12px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);font-size:12px;"></div>
+                        <div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;">
+                            <span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span>
+                            <input type="text" id="gst-drill-search" placeholder="Search party, bill no, GSTIN..." enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="width:100%;padding:12px 38px 12px 12px;border:none;font-size:15.5px;background:transparent;outline:none;box-sizing:border-box;">
+                            <span id="gst-drill-clear" class="material-symbols-outlined tap-target hidden" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--md-outline);font-size:18px;padding:6px;cursor:pointer;">close</span>
+                        </div>
                     </div>
-                    <div id="gst-drill-summary" style="display:flex;justify-content:space-between;align-items:center;padding:8px 16px;margin:0 -16px 10px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);font-size:12px;"></div>
-                    <div class="search-container" style="position:relative;margin-bottom:10px;flex-shrink:0;">
-                        <span class="material-symbols-outlined" style="position:absolute;left:12px;top:12px;color:var(--md-outline);">search</span>
-                        <input type="text" id="gst-drill-search" placeholder="Search party, bill no, GSTIN..." enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="width:100%;padding:12px 38px 12px 12px;border:none;font-size:16px;background:transparent;outline:none;box-sizing:border-box;">
-                        <span id="gst-drill-clear" class="material-symbols-outlined tap-target hidden" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--md-outline);font-size:18px;padding:6px;cursor:pointer;">close</span>
-                    </div>
-                </div>
-                <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface,#ffffff);position:relative;padding:0;">
                     <ul id="gst-drill-results" style="margin:0;padding:0 0 16px 0;border:none;list-style:none;display:flex;flex-direction:column;"></ul>
                 </div>
             </div>`;
@@ -9359,7 +9585,7 @@ if (data.id && splitConfirmed) {
         }
         renderRows(list);
         const ov = document.getElementById('sheet-overlay');
-        if (ov) { ov.style.setProperty('backdrop-filter', 'none', 'important'); ov.style.setProperty('-webkit-backdrop-filter', 'none', 'important'); }
+        if (ov) { ov.style.removeProperty('backdrop-filter'); ov.style.removeProperty('-webkit-backdrop-filter'); }
         if (window.UI && typeof UI.openBottomSheet === 'function') UI.openBottomSheet('sheet-gst-drilldown');
     },
     exportGSTPDF: async (reportData) => {
@@ -9712,7 +9938,7 @@ if (data.id && splitConfirmed) {
                 });
                 
                 // 🚨 ENTERPRISE FIX 1: Safe extraction using the exact database property names
-                const freight = parseFloat(s.freight) || parseFloat(s.freightAmount) || 0;
+                const freight = Math.abs(parseFloat(s.freight) || parseFloat(s.freightAmount) || 0);
                 totalFreight += freight * mult;
                 
                 // 🚨 ENTERPRISE FIX 2: Exact Discount Match including % rounding and Credit Note flipping!
@@ -9730,8 +9956,8 @@ if (data.id && splitConfirmed) {
                 totalDiscount += discountAmt * mult;
 
                 // 🚨 ENTERPRISE FIX 3: Exact Round-Off calculation to capture stray pennies!
-                const totalGst = parseFloat(s.totalGst) || 0;
-                const grandTotal = parseFloat(s.grandTotal) || 0;
+                const totalGst = Math.abs(parseFloat(s.totalGst) || 0);
+                const grandTotal = Math.abs(parseFloat(s.grandTotal) || 0);
                 
                 const exactTotal = rawSubtotal + totalGst + freight - discountAmt;
                 let roundOff = grandTotal - exactTotal;
@@ -9783,7 +10009,7 @@ if (data.id && splitConfirmed) {
                 const profitSign = isLoss ? '' : '+';
                 const marginPct = item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(1) : '0.0';
                 const safeName = window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(item.name).replace(/'/g, "\\'") : item.name;
-                rows += `<tr class="tap-target ded-clickable-row" onclick="window.triggerItemLedgerFromForm('${item.id}', '${safeName}')">
+                rows += `<tr class="tap-target ded-clickable-row" onclick="window.triggerItemLedgerFromForm('${item.id}', '${safeName}', {from:'${fromVal}',to:'${toVal}'})">
                     <td class="ded-rank-col">#${idx + 1}</td>
                     <td class="ded-name-col"><strong>${item.name}</strong></td>
                     <td class="number-col">${item.qty} <span class="ded-uom">${item.uom || ''}</span></td>
@@ -9877,7 +10103,7 @@ if (data.id && splitConfirmed) {
             const html = `<div id="sheet-ded-report-filter" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
                 <div style="padding: 20px 20px 14px 20px; border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
                     <span style="font-size: 17px; font-weight: 800; color: var(--md-on-surface);">Filter Report Period</span>
-                    <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-ded-report-filter')">close</span>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) UI.closeBottomSheet('sheet-ded-report-filter')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
                 <div style="padding: 16px 20px 20px 20px; flex: 1; overflow-y: auto; overflow-x: hidden;">
                     <label class="erp-section-label" style="margin-top: 0;">Timeframe</label>
@@ -10031,7 +10257,7 @@ if (data.id && splitConfirmed) {
                 const amt = info.amt;
                 const percentage = totalExpenses > 0 ? ((amt / totalExpenses) * 100).toFixed(1) : '0.0';
                 const safeCat = String(cat || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                rows += `<tr class="tap-target ded-clickable-row" onclick="if(window.UI){ const sEl=document.getElementById('expenses-start-date'); const eEl=document.getElementById('expenses-end-date'); const qEl=document.getElementById('search-expenses'); if(sEl){sEl.value='${fromVal}'; sEl.setAttribute('data-fy-set','true');} if(eEl) eEl.value='${toVal}'; if(qEl) qEl.value='${safeCat}'; UI.state.activeFilters['expenses']='All'; UI.applyFilters('expenses'); UI.openActivity('activity-expense-ledger'); }">
+                rows += `<tr class="tap-target ded-clickable-row" onclick="if(window.UI){ const sEl=document.getElementById('expenses-start-date'); const eEl=document.getElementById('expenses-end-date'); const qEl=document.getElementById('search-expenses'); const mEl=document.getElementById('expenses-mode-filter'); if(sEl){sEl.value='${fromVal}'; sEl.setAttribute('data-fy-set','true');} if(eEl) eEl.value='${toVal}'; if(qEl) qEl.value=''; if(mEl) mEl.value='All'; UI.state.activeFilters['expenses']='${safeCat}'; UI.applyFilters('expenses'); UI.openActivity('activity-expense-ledger'); }">
                     <td class="ded-rank-col">#${idx + 1}</td>
                     <td class="ded-name-col"><strong>${window.escHtml ? window.escHtml(cat) : cat}</strong></td>
                     <td style="text-align:center; font-variant-numeric:tabular-nums;">${info.count}</td>
@@ -11220,6 +11446,7 @@ if (data.id && splitConfirmed) {
         let csvContent = `SOLLO ERP - HISTORICAL STOCK VALUATION AS OF ${targetDateStr}\n\nItem Name,Historical Stock,Buy Price,Total Value\n`;
         
         items.forEach(item => {
+            if (item.skipStockTracking) return;
             let historicalStock = parseFloat(item.stock) || 0;
             const buyPrice = parseFloat(item.buyPrice) || 0;
             
@@ -11229,7 +11456,7 @@ if (data.id && splitConfirmed) {
                     const isReturn = s.documentType === 'return';
                     (s.items || []).forEach(row => {
                         if (String(row.itemId) === String(item.id)) {
-                            const qty = parseFloat(row.qty) || 0;
+                            const qty = Math.abs(parseFloat(row.qty) || 0);
                             historicalStock += isReturn ? -qty : qty;
                         }
                     });
@@ -11237,11 +11464,12 @@ if (data.id && splitConfirmed) {
             });
             
             purchases.forEach(p => {
-                if (p.status !== 'Open' && p.status !== 'Cancelled' && window.Utils.safeDate(p.date) > targetDate) {
+                const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
+                if (pStockActive && window.Utils.safeDate(p.date) > targetDate) {
                     const isReturn = p.documentType === 'return';
                     (p.items || []).forEach(row => {
                         if (String(row.itemId) === String(item.id)) {
-                            const qty = parseFloat(row.qty) || 0;
+                            const qty = Math.abs(parseFloat(row.qty) || 0);
                             historicalStock += isReturn ? qty : -qty;
                         }
                     });
@@ -11250,7 +11478,7 @@ if (data.id && splitConfirmed) {
             
             adjustments.forEach(a => {
                 if (window.Utils.safeDate(a.date) > targetDate && String(a.itemId) === String(item.id)) {
-                    const qty = parseFloat(a.qty) || 0;
+                    const qty = Math.abs(parseFloat(a.qty) || 0);
                     historicalStock += (a.type === 'add') ? -qty : qty;
                 }
             });
@@ -11259,7 +11487,7 @@ if (data.id && splitConfirmed) {
                 if (window.Utils.safeDate(e.date) > targetDate) {
                     (e.items || []).forEach(row => {
                         if (String(row.itemId) === String(item.id)) {
-                            historicalStock += parseFloat(row.qty) || 0;
+                            historicalStock += Math.abs(parseFloat(row.qty) || 0);
                         }
                     });
                 }
@@ -11623,7 +11851,7 @@ if (data.id && splitConfirmed) {
                 const filterSheetHtml = `<div id="sheet-uni-report-filter" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
                     <div style="padding: 20px 20px 14px 20px; border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
                         <span style="font-size: 17px; font-weight: 800; color: var(--md-on-surface);">Filter & Sort Report</span>
-                        <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-uni-report-filter')">close</span>
+                        <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) UI.closeBottomSheet('sheet-uni-report-filter')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                     </div>
                     <div style="padding: 16px 20px 20px 20px; flex: 1; overflow-y: auto; overflow-x: hidden;">
                         <label class="erp-section-label" style="margin-top: 0;">Timeframe</label>
@@ -12281,23 +12509,23 @@ if (data.id && splitConfirmed) {
         if (oldAct) oldAct.remove();
         let sheet = document.getElementById('sheet-pnl-subdetail');
         if (!sheet) {
-            const shell = `<div id="sheet-pnl-subdetail" class="bottom-sheet hidden" data-no-swipe="true" style="top:16px;bottom:16px;left:16px;right:16px;width:auto;height:calc(100% - 32px);max-height:none;border-radius:12px;display:flex;flex-direction:column;padding:0;box-shadow:0 12px 40px rgba(0,0,0,0.3);border:1px solid var(--md-outline-variant);background:var(--md-surface);overflow:hidden;">
+            const shell = `<div id="sheet-pnl-subdetail" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true">
                 <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:12px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;">
                             <div style="min-width:0;flex:1;">
-                                <strong id="pnl-sub-title" style="display:block;font-size:16px;font-weight:700;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></strong>
+                                <strong id="pnl-sub-title" style="display:block;font-size:17px;font-weight:700;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></strong>
                                 <small id="pnl-sub-subtitle" style="display:block;font-size:12px;color:var(--md-text-muted);margin-top:2px;"></small>
                             </div>
                             <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
                                 <span id="pnl-sub-pdf-btn" class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:22px;cursor:pointer;padding:2px;" onclick="if(window.app) window.app.exportPnlSubDetailPDF()">picture_as_pdf</span>
-                                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-pnl-subdetail')">close</span>
+                                <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-pnl-subdetail')"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button>
                             </div>
                         </div>
                         <div id="pnl-sub-summary" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 12px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);"></div>
-                        <div class="search-container" style="position:relative;margin-bottom:12px;flex-shrink:0;">
-                            <span class="material-symbols-outlined" style="position:absolute;left:12px;top:12px;color:var(--md-outline);">search</span>
-                            <input type="text" id="pnl-sub-search" placeholder="Search..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window._filterPnlSubList) window._filterPnlSubList(this.value)" style="width:100%;padding:12px;border:none;font-size:16px;background:transparent;outline:none;">
+                        <div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;">
+                            <span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span>
+                            <input type="text" id="pnl-sub-search" placeholder="Search..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window._filterPnlSubList) window._filterPnlSubList(this.value)" style="width:100%;border:none;font-size:15.5px;background:transparent;outline:none;">
                         </div>
                     </div>
                     <ul id="pnl-sub-list" style="margin:0;padding:0 0 16px 0;border:none;list-style:none;display:flex;flex-direction:column;"></ul>
@@ -12652,7 +12880,7 @@ if (data.id && splitConfirmed) {
                     const safeCsId = String(c.id || '').replace(/'/g, "\\'");
                     const safeCsName = String(c.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                     tableRowsHTML += `
-                    <tr class="tap-target" style="cursor:pointer;" onclick="if(window.app) window.app.openPartyLedger('${safeCsId}', 'Customer', '${safeCsName}')">
+                    <tr class="tap-target" style="cursor:pointer;" onclick="if(window.app) window.app.openPartyLedger('${safeCsId}', 'Customer', '${safeCsName}', {from:'${fromDate}',to:'${toDate}'})">
                         <td style="text-align:center;"><strong>#${idx + 1}</strong></td>
                         <td><strong>${window.escHtml ? window.escHtml(c.name) : c.name}</strong></td>
                         <td style="text-align:center;">${c.count}</td>
@@ -13569,7 +13797,7 @@ if (data.id && splitConfirmed) {
                     const safeItemId = String(c.id || '').replace(/'/g, "\\'");
                     const safeItemName = String(c.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                     tableRowsHTML += `
-                    <tr class="tap-target" style="cursor:pointer;" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${safeItemId}', '${safeItemName}')">
+                    <tr class="tap-target" style="cursor:pointer;" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${safeItemId}', '${safeItemName}', {from:'${fromDate}',to:'${toDate}'})">
                         <td style="text-align:center;"><strong>#${idx+1}</strong></td>
                         <td><strong>${c.name}</strong></td>
                         <td style="text-align:center;">${c.qty.toFixed(2)} <span style="font-size:10px; color:var(--md-text-muted);">${c.uom}</span></td>
@@ -14094,20 +14322,20 @@ if (data.id && splitConfirmed) {
             const oldOverlay = document.getElementById('bank-ledger-overlay');
             if (oldOverlay) oldOverlay.remove();
 
-            const _bz = window._getTopZ ? window._getTopZ() : 5200;
-            let sheetHTML = `
-            <div id="sheet-bank-ledger-select" class="bottom-sheet open" data-no-swipe="true" style="top:16px; bottom:16px; left:16px; right:16px; width:auto; height:calc(100% - 32px); max-height:none; border-radius:12px; display:flex; flex-direction:column; padding:0; z-index:${_bz}; box-shadow:0 12px 40px rgba(0,0,0,0.3); border:1px solid var(--md-outline-variant); background:var(--md-surface); overflow:hidden;">
-                <div style="background:var(--md-surface); padding:14px 16px; border-bottom:1px solid var(--md-outline-variant); display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
-                    <div>
-                        <strong style="font-size:16px; font-weight:700; color:var(--md-on-surface); display:block;">Bank &amp; Cash Ledgers</strong>
-                        <small style="color:var(--md-text-muted); font-size:12px;">Select an account to view passbook</small>
-                    </div>
-                    <span class="material-symbols-outlined tap-target" onclick="this.closest('.bottom-sheet').remove(); document.getElementById('bank-ledger-overlay')?.remove();" style="color: var(--md-primary); font-size: 24px; cursor: pointer;">close</span>
-                </div>
+            let sheetHTML = `<div id="sheet-bank-ledger-select" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
                 <div style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
+                    <div class="sheet-sticky-glass sheet-sticky-flush">
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:12px;">
+                            <div>
+                                <strong style="font-size:17px; font-weight:700; color:var(--md-on-surface); display:block;">Bank &amp; Cash Ledgers</strong>
+                                <small style="color:var(--md-text-muted); font-size:12px;">Select an account to view passbook</small>
+                            </div>
+                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bank-ledger-select')"><span class="material-symbols-outlined" style="font-size:20px; font-weight:700;">close</span></button>
+                        </div>
+                    </div>
                     ${displayAccounts.map(a => `
                         <div class="tap-target" style="padding:14px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;"
-                             onclick="if(window.app) window.app.openAccountLedger('${a.id}'); this.closest('.bottom-sheet').remove(); document.getElementById('bank-ledger-overlay')?.remove();">
+                             onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bank-ledger-select'); if(window.app) window.app.openAccountLedger('${a.id}');">
                             <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
                                 <div class="icon-circle" style="width:38px; height:38px; background:rgba(0, 97, 164, 0.1); color:var(--md-primary); box-shadow:none; flex-shrink:0;">
                                     <span class="material-symbols-outlined" style="font-size:20px;">${a.id === 'cash' ? 'payments' : 'account_balance'}</span>
@@ -14121,10 +14349,9 @@ if (data.id && splitConfirmed) {
                         </div>
                     `).join('')}
                 </div>
-            </div>
-            <div id="bank-ledger-overlay" class="sheet-overlay open" style="z-index:${_bz - 5};" onclick="document.getElementById('sheet-bank-ledger-select')?.remove(); this.remove();"></div>
-            `;
+            </div>`;
             document.body.insertAdjacentHTML('beforeend', sheetHTML);
+            if (window.UI) window.UI.openBottomSheet('sheet-bank-ledger-select');
         } catch (error) {
             console.error("Bank Ledger Error:", error);
             if(window.Utils) window.Utils.showToast("Error loading bank ledgers.");
@@ -14152,40 +14379,39 @@ window.triggerKhataReport = async () => {
     const oldOverlay = document.getElementById('khata-overlay');
     if (oldOverlay) oldOverlay.remove();
 
-    const _kz = window._getTopZ ? window._getTopZ() : 5200;
-    let sheetHTML = `
-    <div id="sheet-khata-select" class="bottom-sheet open" data-no-swipe="true" style="top:16px; bottom:16px; left:16px; right:16px; width:auto; height:calc(100% - 32px); max-height:none; border-radius:12px; display:flex; flex-direction:column; padding:0; z-index:${_kz}; box-shadow:0 12px 40px rgba(0,0,0,0.3); border:1px solid var(--md-outline-variant); background:var(--md-surface); overflow:hidden;">
-        <div style="background:var(--md-surface); padding:14px 16px 0 16px; border-bottom:1px solid var(--md-outline-variant); flex-shrink:0;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <div>
-                    <strong style="font-size:16px; font-weight:700; color:var(--md-on-surface); display:block;">Khata Statement</strong>
-                    <small style="color:var(--md-text-muted); font-size:12px;">Select a party to generate report</small>
-                </div>
-                <span class="material-symbols-outlined tap-target" onclick="this.closest('.bottom-sheet').remove(); document.getElementById('khata-overlay')?.remove();" style="color: var(--md-primary); font-size: 24px; cursor: pointer;">close</span>
-            </div>
-            <div class="search-container" style="position:relative; margin-bottom:10px;">
-                <span class="material-symbols-outlined" style="position:absolute; left:12px; top:12px; color:var(--md-outline);">search</span>
-                <input type="text" id="khata-party-search" placeholder="Search customer or supplier..." autocomplete="off" oninput="const t=this.value.trim().toLowerCase(); document.querySelectorAll('#khata-party-list > div').forEach(r=>{ const hit=!t||(window.fuzzyMatch?window.fuzzyMatch(t,r.textContent):r.textContent.toLowerCase().includes(t)); r.style.display=hit?'flex':'none'; });" style="width:100%; padding:12px; border:none; font-size:15px; background:transparent; outline:none;">
-            </div>
-        </div>
-        <div id="khata-party-list" style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
-            ${parties.map(p => `
-                <div class="tap-target" style="padding:14px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;"
-                     onclick="window.executeKhataReport('${p.id}', '${(p.name || 'Unknown').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;')}', '${p.type}'); this.closest('.bottom-sheet').remove(); document.getElementById('khata-overlay').remove();">
-                    <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
-                        <div class="icon-circle" style="width:38px; height:38px; background:${String(p.type).toLowerCase() === 'customer' ? 'rgba(0, 97, 164, 0.1)' : 'rgba(186, 26, 26, 0.1)'}; color:${String(p.type).toLowerCase() === 'customer' ? '#42a5f5' : 'var(--md-error)'}; box-shadow:none; flex-shrink:0;">
-                            <span class="material-symbols-outlined" style="font-size:20px;">${String(p.type).toLowerCase() === 'customer' ? 'person' : 'storefront'}</span>
-                        </div>
-                        <strong style="font-size:15px; color:var(--md-on-surface); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.name || 'Unknown'}</strong>
+    let sheetHTML = `<div id="sheet-khata-select" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        <div style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
+            <div class="sheet-sticky-glass sheet-sticky-flush">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <div>
+                        <strong style="font-size:17px; font-weight:700; color:var(--md-on-surface); display:block;">Khata Statement</strong>
+                        <small style="color:var(--md-text-muted); font-size:12px;">Select a party to generate report</small>
                     </div>
-                    <span class="material-symbols-outlined" style="color:var(--md-text-muted); flex-shrink:0;">print</span>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-khata-select')"><span class="material-symbols-outlined" style="font-size:20px; font-weight:700;">close</span></button>
                 </div>
-            `).join('')}
+                <div class="search-container" style="position:relative; margin-bottom:0; flex-shrink:0;">
+                    <span class="material-symbols-outlined" style="position:absolute; left:16px; top:50%; transform:translateY(-50%); color:var(--md-outline);">search</span>
+                    <input type="text" id="khata-party-search" placeholder="Search customer or supplier..." autocomplete="off" oninput="const t=this.value.trim().toLowerCase(); document.querySelectorAll('#khata-party-list > div').forEach(r=>{ const hit=!t||(window.fuzzyMatch?window.fuzzyMatch(t,r.textContent):r.textContent.toLowerCase().includes(t)); r.style.display=hit?'flex':'none'; });" style="width:100%; border:none; font-size:15.5px; background:transparent; outline:none;">
+                </div>
+            </div>
+            <div id="khata-party-list">
+                ${parties.map(p => `
+                    <div class="tap-target" style="padding:14px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;"
+                         onclick="if(window.UI) window.UI.closeBottomSheet('sheet-khata-select'); window.executeKhataReport('${p.id}', '${(p.name || 'Unknown').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;')}', '${p.type}');">
+                        <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
+                            <div class="icon-circle" style="width:38px; height:38px; background:${String(p.type).toLowerCase() === 'customer' ? 'rgba(0, 97, 164, 0.1)' : 'rgba(186, 26, 26, 0.1)'}; color:${String(p.type).toLowerCase() === 'customer' ? '#42a5f5' : 'var(--md-error)'}; box-shadow:none; flex-shrink:0;">
+                                <span class="material-symbols-outlined" style="font-size:20px;">${String(p.type).toLowerCase() === 'customer' ? 'person' : 'storefront'}</span>
+                            </div>
+                            <strong style="font-size:15px; color:var(--md-on-surface); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.name || 'Unknown'}</strong>
+                        </div>
+                        <span class="material-symbols-outlined" style="color:var(--md-text-muted); flex-shrink:0;">print</span>
+                    </div>
+                `).join('')}
+            </div>
         </div>
-    </div>
-    <div id="khata-overlay" class="sheet-overlay open" style="z-index:${_kz - 5};" onclick="document.getElementById('sheet-khata-select')?.remove(); this.remove();"></div>
-    `;
+    </div>`;
     document.body.insertAdjacentHTML('beforeend', sheetHTML);
+    if (window.UI) window.UI.openBottomSheet('sheet-khata-select');
 };
 
 
@@ -14536,6 +14762,7 @@ document.addEventListener('input', (e) => {
 // ==========================================
 // Simulates an iOS long-press context menu for rapid document management!
 (function() {
+    if (!window.UI || typeof window.UI.showContextMenu !== 'function') return;
     let pressTimer;
     let isPressing = false;
     let startY = 0;
@@ -14666,12 +14893,6 @@ window.resetSolloInactivityTimer = () => resetInactivityTimer(true);
 ['touchstart', 'click', 'keypress'].forEach(evt => {
     document.addEventListener(evt, () => resetInactivityTimer(false), { passive: true });
 });
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-        if (Date.now() - lastActivityAt >= getIdleTimeout()) triggerPrivacyLock();
-        else resetInactivityTimer(true);
-    }
-});
 resetInactivityTimer(true);
 window.addEventListener('appinstalled', () => {
     window.deferredInstallPrompt = null;
@@ -14779,7 +15000,7 @@ window.AnalyticsEngine = {
             <div style="background:var(--md-surface, #ffffff); color:var(--md-on-surface, #0f172a); padding:0; border-radius:16px; width:100%; max-width:440px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
                 <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--md-outline-variant); padding: 16px 20px;">
                     <h3 style="margin:0; color:var(--md-on-surface); font-size:17px; font-weight:800;">${title}</h3>
-                    <span class="material-symbols-outlined tap-target" style="cursor: pointer; color: var(--md-primary); font-size: 24px;" onclick="document.getElementById('${modalId}').remove(); document.body.style.overflow='';">close</span>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="document.getElementById('${modalId}').remove(); document.body.style.overflow='';"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
                 <div style="background:var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); color:${summaryColor}; padding:14px 20px; font-weight:800; font-size: 14px; text-align:center;">
                     ${summaryText}
@@ -14861,7 +15082,7 @@ window.AnalyticsEngine = {
 // 🚨 BATTERY OPTIMIZATION: PRODUCTION SILENCER
 // ==========================================
 // Destroys hidden background memory leaks caused by console logging during intensive data operations!
-const isLocalDevice = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+const isLocalDevice = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:' || !window.location.hostname;
 if (!isLocalDevice) {
     console.log = function() {};
     console.info = function() {};
@@ -14949,7 +15170,8 @@ window.openBalanceSheetPreview = async function() {
                     }
                 });
                 (window.UI.state.rawData.purchases || []).forEach(p => {
-                    if (p.status !== 'Open' && p.status !== 'Cancelled' && p.date > asOfDate && (!activeFirmId || p.firmId === activeFirmId)) {
+                    const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
+                    if (pStockActive && p.date > asOfDate && (!activeFirmId || p.firmId === activeFirmId)) {
                         (p.items || []).forEach(it => {
                             if (it.id === i.id || it.itemId === i.id || it.name === i.name) {
                                 const q = Math.abs(parseFloat(it.qty) || 0);
@@ -14962,6 +15184,15 @@ window.openBalanceSheetPreview = async function() {
                     if (adj.itemId === i.id && adj.date > asOfDate && (!activeFirmId || adj.firmId === activeFirmId)) {
                         const q = Math.abs(parseFloat(adj.qty) || 0);
                         stock += (adj.type === 'reduce' ? q : -q);
+                    }
+                });
+                (window.UI.state.rawData.expenses || []).forEach(e => {
+                    if (e.date > asOfDate && (!activeFirmId || e.firmId === activeFirmId)) {
+                        (e.items || []).forEach(it => {
+                            if (String(it.itemId || it.id) === String(i.id)) {
+                                stock += Math.abs(parseFloat(it.qty) || 0);
+                            }
+                        });
                     }
                 });
                 if (stock > 0) closingStockValue += (stock * (parseFloat(i.buyPrice) || 0));
@@ -15004,7 +15235,9 @@ window.openBalanceSheetPreview = async function() {
         let sundryDebtors = 0, sundryCreditors = 0, customerAdvances = 0, supplierAdvances = 0;
         (window.UI.state.rawData.ledgers || []).filter(l => (!activeFirmId || l.firmId === activeFirmId)).forEach(l => {
             const isCust = String(l.type).toLowerCase() === 'customer';
-            const ob = parseFloat(l.openingBalance) || 0;
+            const isSupp = String(l.type).toLowerCase() === 'supplier';
+            if (!isCust && !isSupp) return;
+            const ob = Math.abs(parseFloat(l.openingBalance) || 0);
             const bType = String(l.balanceType || '').toLowerCase();
             const isAdv = isCust ? (bType.includes('pay') || bType.includes('credit')) : (bType.includes('receive') || bType.includes('debit'));
             let balGST = 0;
@@ -15012,7 +15245,7 @@ window.openBalanceSheetPreview = async function() {
             const pDocs = isCust ? (window.UI.state.rawData.sales || []) : (window.UI.state.rawData.purchases || []);
             pDocs.forEach(d => {
                 if (d.status !== 'Open' && d.status !== 'Cancelled' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? d.customerId === l.id : d.supplierId === l.id)) {
-                    const amt = parseFloat(d.grandTotal) || 0;
+                    const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                     const imp = d.documentType === 'return' ? -amt : amt;
                     if (d.invoiceType === 'Non-GST') balNon += imp; else balGST += imp;
                 }
@@ -15029,7 +15262,7 @@ window.openBalanceSheetPreview = async function() {
                             if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNon = false;
                         }
                     }
-                    const amt = parseFloat(r.amount) || 0;
+                    const amt = Math.abs(parseFloat(r.amount) || 0);
                     const imp = isCust ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
                     if (isNon) balNon += imp; else balGST += imp;
                 }
@@ -15218,7 +15451,7 @@ window.openBalanceSheetPreview = async function() {
 // 🚨 BALANCE SHEET DRILL-DOWN ENGINE
 // ==========================================
 window.app = window.app || {};
-window.app.showBSBreakdown = function(type, title, color) {
+window.app.showBSBreakdown = function(type, title, color, customAsOf) {
     const data = (window.UI.state.bsBreakdown || {})[type] || [];
     document.getElementById('bs-breakdown-title').innerText = title;
     
@@ -15237,19 +15470,21 @@ window.app.showBSBreakdown = function(type, title, color) {
         data.forEach(item => {
             total += item.amount;
             const safeRaw = String(item.rawName || item.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const bsAsOf = (typeof customAsOf === 'string') ? customAsOf : ((document.getElementById('report-bs-end') || {}).value || '');
             let rowClick = '';
             if (type === 'stock' && item.id) {
-                rowClick = `onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${item.id}', '${safeRaw}');"`;
+                rowClick = `onclick="if(window.app) window.app.openBSDetailSheet('stock', '${item.id}', '${safeRaw}', '', '', '${bsAsOf}');"`;
             } else if ((type === 'bank' || type === 'cash') && item.id) {
-                rowClick = `onclick="if(window.app) window.app.openAccountLedger('${item.id}');"`;
+                rowClick = `onclick="if(window.app) window.app.openBSDetailSheet('${type}', '${item.id}', '${safeRaw}', '', '', '${bsAsOf}');"`;
             } else if (item.id && item.partyType) {
-                rowClick = `onclick="if(window.app) window.app.openPartyLedger('${item.id}', '${item.partyType}', '${safeRaw}');"`;
+                rowClick = `onclick="if(window.app) window.app.openBSDetailSheet('${type}', '${item.id}', '${safeRaw}', '${item.partyType}', '${item.pool || ''}', '${bsAsOf}');"`;
             }
+            const escBs = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             html += `
                 <div class="m3-card ${rowClick ? 'tap-target' : ''}" ${rowClick} style="padding: 14px 16px; margin: 0; display: flex; justify-content: space-between; align-items: center; border-radius: 0; border: none; border-bottom: 1px solid var(--md-outline-variant); box-shadow: none; background: var(--md-surface); ${rowClick ? 'cursor: pointer;' : ''}">
                     <div style="flex: 1; min-width: 0; padding-right: 12px;">
-                        <strong style="display: block; font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.name}</strong>
-                        <small style="color: var(--md-text-muted);">${item.desc}</small>
+                        <strong style="display: block; font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escBs(item.name)}</strong>
+                        <small style="color: var(--md-text-muted);">${escBs(item.desc)}</small>
                     </div>
                     <strong style="font-size: 15px; color: ${color};">₹${item.amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong>
                 </div>
@@ -15271,6 +15506,195 @@ window.app.showBSBreakdown = function(type, title, color) {
         });
     };
     if(window.UI) window.UI.openBottomSheet('sheet-bs-breakdown');
+};
+window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAsOf) {
+    const raw = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : {};
+    const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : '';
+    const firmOk = (f) => !activeFirmId || !f || f === activeFirmId;
+    const inAsOf = (d) => !bsAsOf || !d || d <= bsAsOf;
+    const fmt = (n) => '\u20B9' + Math.abs(parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d && d !== 'Opening') ? window.Utils.formatDateDisplay(d) : (d || '');
+    const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const safeArg = String(rawName || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    const rows = [];
+    let sheetTitle = rawName || 'Details';
+    let subMeta = bsAsOf ? `As of ${fmtDate(bsAsOf)}` : 'All Dates';
+    let footerLabel = 'Closing Balance';
+    let footerValue = fmt(0);
+    let footerColor = 'var(--md-primary)';
+    let fullBtnLabel = 'Open Full Ledger';
+    let fullBtnClick = '';
+    if (type === 'stock') {
+        const prod = (raw.items || []).find(i => i.id === id) || { name: rawName, uom: 'units', openingStock: 0, buyPrice: 0 };
+        const uom = prod.uom || 'units';
+        const buy = parseFloat(prod.buyPrice) || 0;
+        const openQty = parseFloat(prod.openingStock) || 0;
+        if (openQty !== 0) rows.push({ date: 'Opening', title: 'Opening Stock', sub: 'Initial Balance', delta: openQty, isStock: true });
+        (raw.purchases || []).forEach(p => {
+            if (p.status === 'Open' || p.status === 'Cancelled' || !firmOk(p.firmId) || !inAsOf(p.date)) return;
+            if (p.documentType !== 'return' && p.status !== 'Shipped' && p.status !== 'Completed') return;
+            (p.items || []).forEach(it => {
+                if (it.itemId === id) {
+                    const qty = Math.abs(parseFloat(it.qty) || 0);
+                    const isRet = p.documentType === 'return';
+                    rows.push({ date: p.date, title: `${isRet ? 'Purchase Return' : 'Purchase'} • ${p.poNo || p.invoiceNo || ''}`, sub: p.supplierName || 'Supplier', delta: isRet ? -qty : qty, isStock: true });
+                }
+            });
+        });
+        (raw.sales || []).forEach(s => {
+            if (s.status === 'Open' || s.status === 'Cancelled' || !firmOk(s.firmId) || !inAsOf(s.date)) return;
+            (s.items || []).forEach(it => {
+                if (it.itemId === id) {
+                    const qty = Math.abs(parseFloat(it.qty) || 0);
+                    const isRet = s.documentType === 'return';
+                    rows.push({ date: s.date, title: `${isRet ? 'Sales Return' : 'Sale'} • ${s.invoiceNo || s.orderNo || ''}`, sub: s.customerName || 'Customer', delta: isRet ? qty : -qty, isStock: true });
+                }
+            });
+        });
+        (raw.adjustments || []).forEach(a => {
+            if (a.itemId === id && firmOk(a.firmId) && inAsOf(a.date)) {
+                const qty = Math.abs(parseFloat(a.qty) || 0);
+                rows.push({ date: a.date, title: `Stock Adjustment (${a.pool === 'gst' ? 'GST' : 'Non-GST'})`, sub: a.notes || 'Manual Correction', delta: a.type === 'add' ? qty : -qty, isStock: true });
+            }
+        });
+        (raw.expenses || []).forEach(e => {
+            if (!firmOk(e.firmId) || !inAsOf(e.date)) return;
+            (e.items || []).forEach(it => {
+                if (it.itemId === id) rows.push({ date: e.date, title: `Expense • ${e.expenseNo || 'EXP'}`, sub: e.category || 'Consumed', delta: -Math.abs(parseFloat(it.qty) || 0), isStock: true });
+            });
+        });
+        rows.sort((a, b) => a.date === 'Opening' ? -1 : (b.date === 'Opening' ? 1 : String(a.date || '').localeCompare(String(b.date || ''))));
+        let runQty = 0;
+        rows.forEach(r => { runQty += r.delta; r.balText = `Bal: ${runQty} ${uom}`; r.amtText = `${r.delta >= 0 ? '+' : ''}${r.delta} ${uom}`; r.amtColor = r.delta >= 0 ? '#146c2e' : '#ba1a1a'; });
+        subMeta = `${runQty} ${uom} @ ${fmt(buy)}${bsAsOf ? ' • As of ' + fmtDate(bsAsOf) : ''}`;
+        footerLabel = 'Closing Stock Value';
+        footerValue = fmt(runQty * buy);
+        footerColor = '#146c2e';
+        fullBtnLabel = 'Open Full Item Ledger';
+        fullBtnClick = `if(window.UI) window.UI.closeBottomSheet('sheet-bs-detail'); if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${id}', '${safeArg}', {from:'',to:'${bsAsOf}'});`;
+    } else if (type === 'bank' || type === 'cash') {
+        const acc = (raw.accounts || []).find(a => a.id === id) || { id: 'cash', name: rawName || 'Default Cash Drawer', openingBalance: 0 };
+        sheetTitle = acc.name || rawName || 'Account';
+        const openBal = parseFloat(acc.openingBalance) || 0;
+        if (openBal !== 0) rows.push({ date: 'Opening', title: 'Opening Balance', sub: 'Initial Balance', delta: openBal });
+        (raw.cashbook || []).forEach(c => {
+            const cAcc = c.accountId || 'cash';
+            if (cAcc === id && firmOk(c.firmId) && inAsOf(c.date)) {
+                const amt = Math.abs(parseFloat(c.amount) || 0);
+                const isIn = c.type === 'in';
+                rows.push({ date: c.date, title: c.receiptNo ? `${c.receiptNo} • ${c.desc || (isIn ? 'Money In' : 'Money Out')}` : (c.desc || (isIn ? 'Money In' : 'Money Out')), sub: c.ledgerName || '', delta: isIn ? amt : -amt });
+            }
+        });
+        rows.sort((a, b) => a.date === 'Opening' ? -1 : (b.date === 'Opening' ? 1 : String(a.date || '').localeCompare(String(b.date || ''))));
+        let runBal = 0;
+        rows.forEach(r => { runBal += r.delta; r.balText = `Bal: ${runBal < 0 ? '-' : ''}${fmt(runBal)}`; r.amtText = `${r.delta >= 0 ? '+' : '-'}${fmt(r.delta)}`; r.amtColor = r.delta >= 0 ? '#146c2e' : '#ba1a1a'; });
+        footerLabel = 'Closing Balance';
+        footerValue = `${runBal < 0 ? '-' : ''}${fmt(runBal)}`;
+        footerColor = runBal >= 0 ? '#0061a4' : '#ba1a1a';
+        fullBtnLabel = 'Open Full Account Ledger';
+        fullBtnClick = `if(window.UI) window.UI.closeBottomSheet('sheet-bs-detail'); if(window.app) window.app.openAccountLedger('${id}', {from:'',to:'${bsAsOf}'});`;
+    } else {
+        const isCust = String(partyType).toLowerCase() === 'customer';
+        const party = (raw.ledgers || []).find(l => l.id === id) || { openingBalance: 0, balanceType: '' };
+        sheetTitle = pool ? `${rawName} (${pool})` : rawName;
+        const ob = Math.abs(parseFloat(party.openingBalance) || 0);
+        const bType = String(party.balanceType || '').toLowerCase();
+        const isAdv = isCust ? (bType.includes('pay') || bType.includes('credit')) : (bType.includes('receive') || bType.includes('debit'));
+        if (ob > 0 && (!pool || pool === 'Non-GST')) rows.push({ date: 'Opening', title: 'Opening Balance', sub: isAdv ? 'Advance' : (isCust ? 'Receivable' : 'Payable'), delta: !isAdv ? ob : -ob });
+        const pDocs = isCust ? (raw.sales || []) : (raw.purchases || []);
+        pDocs.forEach(d => {
+            if (d.status === 'Open' || d.status === 'Cancelled' || !firmOk(d.firmId) || !inAsOf(d.date)) return;
+            if ((isCust ? d.customerId : d.supplierId) !== id) return;
+            const docPool = d.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
+            if (pool && docPool !== pool) return;
+            const amt = Math.abs(parseFloat(d.grandTotal) || 0);
+            const isRet = d.documentType === 'return';
+            const docNo = d.invoiceNo || d.poNo || d.orderNo || '';
+            rows.push({ date: d.date, title: `${isRet ? (isCust ? 'Sales Return' : 'Purchase Return') : (isCust ? 'Sales Invoice' : 'Purchase Bill')}${docNo ? ' • ' + docNo : ''}`, sub: docPool, delta: isRet ? -amt : amt });
+        });
+        (raw.cashbook || []).forEach(r => {
+            if (r.ledgerId !== id || !firmOk(r.firmId) || !inAsOf(r.date)) return;
+            let isNon = r.taxPool === 'Non-GST';
+            const legacyRef = r.invoiceRef || r.linkedInvoice;
+            if (!r.taxPool || r.taxPool === 'All') {
+                isNon = true;
+                if (legacyRef) {
+                    const firstRef = String(legacyRef).split(',')[0].trim();
+                    const linkedDoc = pDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
+                    if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNon = false;
+                }
+            }
+            const recPool = isNon ? 'Non-GST' : 'GST';
+            if (pool && recPool !== pool) return;
+            const amt = Math.abs(parseFloat(r.amount) || 0);
+            const imp = isCust ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
+            rows.push({ date: r.date, title: r.receiptNo ? `${r.receiptNo} • ${r.type === 'in' ? 'Payment In' : 'Payment Out'}` : (r.type === 'in' ? 'Payment In' : 'Payment Out'), sub: r.desc || recPool, delta: imp });
+        });
+        rows.sort((a, b) => a.date === 'Opening' ? -1 : (b.date === 'Opening' ? 1 : String(a.date || '').localeCompare(String(b.date || ''))));
+        let runBal = 0;
+        rows.forEach(r => { runBal += r.delta; r.balText = `Bal: ${fmt(runBal)}`; r.amtText = `${r.delta >= 0 ? '+' : '-'}${fmt(r.delta)}`; r.amtColor = r.delta >= 0 ? '#ba1a1a' : '#146c2e'; });
+        const statusTag = runBal > 0.01 ? (isCust ? 'To Receive' : 'To Pay') : (runBal < -0.01 ? 'Advance' : 'Settled');
+        footerLabel = `${pool ? pool + ' ' : ''}${statusTag}`;
+        footerValue = fmt(runBal);
+        footerColor = runBal > 0.01 ? '#ba1a1a' : (runBal < -0.01 ? '#146c2e' : 'var(--md-text-muted)');
+        fullBtnLabel = 'Open Full Party Ledger';
+        fullBtnClick = `if(window.UI) window.UI.closeBottomSheet('sheet-bs-detail'); if(window.app) window.app.openPartyLedger('${id}', '${partyType}', '${safeArg}', {from:'',to:'${bsAsOf}',pool:'${pool || ''}'});`;
+    }
+    const existing = document.getElementById('sheet-bs-detail');
+    if (existing) existing.remove();
+    const listHtml = rows.length === 0
+        ? '<div style="padding: 24px; text-align: center; color: var(--md-text-muted);">No transactions found for this period.</div>'
+        : rows.slice().reverse().map(r => `
+            <div class="m3-card" style="padding: 12px 16px; margin: 0; display: flex; justify-content: space-between; align-items: center; border-radius: 0; border: none; border-bottom: 1px solid var(--md-outline-variant); box-shadow: none; background: var(--md-surface);">
+                <div style="flex: 1; min-width: 0; padding-right: 12px;">
+                    <strong style="display: block; font-size: 14px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(r.title)}</strong>
+                    <small style="color: var(--md-text-muted);">${esc(fmtDate(r.date))}${r.sub ? ' • ' + esc(r.sub) : ''}</small>
+                </div>
+                <div style="text-align: right; flex-shrink: 0;">
+                    <strong style="display: block; font-size: 14px; color: ${r.amtColor};">${esc(r.amtText)}</strong>
+                    <small style="color: var(--md-text-muted); font-size: 11px;">${esc(r.balText)}</small>
+                </div>
+            </div>
+        `).join('');
+    const sheetHtml = `
+        <div id="sheet-bs-detail" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+            <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface);">
+                <div class="sheet-sticky-glass sheet-sticky-flush">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px;">
+                        <div style="min-width: 0; flex: 1;">
+                            <strong style="display: block; font-size: 16px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(sheetTitle)}</strong>
+                            <small style="color: var(--md-text-muted); font-size: 12px;">${esc(subMeta)} • ${rows.length} entries</small>
+                        </div>
+                        <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-detail')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
+                    </div>
+                    <div class="search-container" style="position: relative; margin-bottom: 6px;">
+                        <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
+                        <input type="text" id="bs-detail-search" enterkeyhint="search" placeholder="Search bill, date, amount..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsDetail) window._filterBsDetail(this.value)" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 15px; background: transparent; outline: none; box-sizing: border-box;">
+                        <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window._filterBsDetail) window._filterBsDetail('');">close</span>
+                    </div>
+                </div>
+                <div id="bs-detail-list" style="display: flex; flex-direction: column; gap: 0;">${listHtml}</div>
+            </div>
+            <div style="padding: 16px; background: var(--md-surface); border-top: 1px solid var(--md-outline-variant); flex-shrink: 0;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 13px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.5px;">${esc(footerLabel)}</span>
+                    <strong style="font-size: 20px; color: ${footerColor};">${esc(footerValue)}</strong>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.insertAdjacentHTML('beforeend', sheetHtml);
+    window._filterBsDetail = (q) => {
+        const t = String(q || '').trim().toLowerCase();
+        const listEl = document.getElementById('bs-detail-list');
+        if (!listEl) return;
+        Array.from(listEl.children).forEach(row => {
+            const txt = (row.textContent || '').toLowerCase();
+            const hit = !t || (window.fuzzyMatch ? window.fuzzyMatch(t, txt) : txt.includes(t));
+            row.style.display = hit ? 'flex' : 'none';
+        });
+    };
+    if (window.UI) window.UI.openBottomSheet('sheet-bs-detail');
 };
 // 🚀 FINTECH UX: HOME SCREEN APP BADGING
 // ==========================================

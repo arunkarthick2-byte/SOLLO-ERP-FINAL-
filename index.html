@@ -378,6 +378,18 @@
                     <p id="overdue-text" class="hidden"></p>
                     <div id="list-overdue"></div>
                 </div>
+                <div id="home-awaiting-delivery-banner" class="dash-bento-card hidden tap-target" onclick="if(window.app) window.app.openAwaitingDeliveryModal()" style="padding: 13px 16px; margin-bottom: 20px; border-radius: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer;">
+                    <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
+                        <span class="dash-stage-badge" style="background: rgba(245, 127, 23, 0.12); color: #f57f17; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="font-size: 19px;">local_shipping</span>
+                        </span>
+                        <div style="min-width: 0;">
+                            <strong style="display: block; font-size: 14px; color: var(--md-on-surface); line-height: 1.2;">Paid — Awaiting Delivery</strong>
+                            <small id="home-awaiting-delivery-sub" style="display: block; font-size: 12px; color: var(--md-text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Checking pending deliveries...</small>
+                        </div>
+                    </div>
+                    <span style="font-size: 11px; font-weight: 700; color: #f57f17; text-transform: uppercase; letter-spacing: 0.5px; flex-shrink: 0;">View ▸</span>
+                </div>
                 <div id="home-silent-customer-banner" class="dash-bento-card hidden tap-target" onclick="if(window.app) window.app.openSilentCustomersReport()" style="padding: 13px 16px; margin-bottom: 20px; border-radius: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer;">
                     <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
                         <span class="dash-stage-badge" style="background: rgba(245, 127, 23, 0.12); color: #f57f17; flex-shrink: 0;">
@@ -1762,6 +1774,13 @@ Data & Security</strong>
 
         <!-- Flat Rows (Filter Screen Style) -->
         <div style="padding: 0; flex: 1; overflow-y: auto; overflow-x: hidden;">
+            <div id="doc-opt-overdue-dismiss" class="sub-radio-row tap-target" style="display: none; justify-content: flex-start; gap: 16px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-invoice-more-options'); setTimeout(() => { const targetId = window.currentOverviewId || window.app.state.currentEditId; if(window.app && window.app.toggleOverdueDismiss) window.app.toggleOverdueDismiss(targetId); }, 250);">
+                <span class="material-symbols-outlined" style="color: var(--md-primary); font-size: 24px;">notifications_off</span>
+                <div style="display: flex; flex-direction: column;">
+                    <span class="sub-radio-text" style="font-weight: 600;">Dismiss Overdue Alert</span>
+                    <span class="doc-opt-overdue-sub" style="font-size: 12px; color: var(--md-text-muted);">Hide this bill from overdue alerts</span>
+                </div>
+            </div>
             <div class="sub-radio-row tap-target" style="justify-content: flex-start; gap: 16px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-invoice-more-options'); setTimeout(() => { const targetId = window.currentOverviewId || window.app.state.currentEditId; const isSales = window.currentOverviewType ? (window.currentOverviewType === 'sales') : window.UI.state.rawData.sales.some(s => s.id === targetId); window.app.cancelDocument(isSales ? 'sales' : 'purchase', targetId); }, 300);">
                 <span class="material-symbols-outlined" style="color: #f57f17; font-size: 24px;">block</span>
                 <div style="display: flex; flex-direction: column;">
@@ -1845,7 +1864,7 @@ Data & Security</strong>
                 <strong id="smart-search-title" style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Search</strong>
                 <div style="display: flex; align-items: center; gap: 16px;">
                     <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 28px; font-weight: bold;" onpointerdown="event.preventDefault(); event.stopPropagation(); if(window.UI) window.UI.createNewFromSearch();">add</span>
-                    <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-smart-search')">close</span>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-smart-search')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
             </div>
             
@@ -2705,16 +2724,6 @@ Data & Security</strong>
                             </div>
                         </div>
                     </div>
-                    <div class="premium-row" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px;">
-                        <div style="flex: 1; min-width: 0;">
-                            <strong style="display: block; font-size: 14.5px; color: var(--md-on-surface); font-weight: 700;">Mute Overdue Alerts</strong>
-                            <small style="display: block; color: var(--md-text-muted); font-size: 12px; margin-top: 2px;">Hide this party from Home overdue alarms</small>
-                        </div>
-                        <label class="ios-toggle-wrapper tap-target" style="flex-shrink: 0;">
-                            <input type="checkbox" id="ledger-mute-overdue" name="muteOverdue">
-                            <span class="ios-slider"></span>
-                        </label>
-                    </div>
                 </div>
 
                 <div id="ledger-khata-card" style="padding: 0; display: none;">
@@ -3242,7 +3251,7 @@ Data & Security</strong>
     </div>
 
 
-    <div id="sheet-overlay" class="sheet-overlay hidden" onclick="const sheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket):not(#sheet-bank-ledger-select):not(#sheet-khata-select)')).sort((a,b) => (parseInt(window.getComputedStyle(b).zIndex)||0) - (parseInt(window.getComputedStyle(a).zIndex)||0)); if(sheets.length > 0 && window.UI) window.UI.closeBottomSheet(sheets[0].id);"></div>
+    <div id="sheet-overlay" class="sheet-overlay hidden" onclick="const sheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).sort((a,b) => (parseInt(window.getComputedStyle(b).zIndex)||0) - (parseInt(window.getComputedStyle(a).zIndex)||0)); if(sheets.length > 0 && window.UI) window.UI.closeBottomSheet(sheets[0].id);"></div>
 
     <div id="sheet-contra-transfer" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
         <div style="padding: 20px 24px 16px 24px; border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
@@ -3251,7 +3260,7 @@ Data & Security</strong>
                 <div id="btn-delete-contra" class="icon-circle tap-target hidden" style="width: 34px; height: 34px; background: rgba(186, 26, 26, 0.1); color: var(--md-error); display: none; align-items: center; justify-content: center;">
                     <span class="material-symbols-outlined" style="font-size: 19px;">delete</span>
                 </div>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-contra-transfer')">close</span>
+                <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-contra-transfer')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
             </div>
         </div>
                 <div style="padding: 24px; flex: 1; overflow-y: auto; overflow-x: hidden;">
@@ -3299,7 +3308,7 @@ Data & Security</strong>
         <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);">
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <strong style="font-size: 16px; font-weight: 600; color: var(--md-on-surface); flex: 1;">Document Formats</strong>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-document-formats')">close</span>
+                <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-document-formats')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
             </div>
         </div>
         
@@ -3664,7 +3673,7 @@ Data & Security</strong>
                 <div id="btn-delete-adjustment" class="icon-circle tap-target hidden" style="width: 34px; height: 34px; background: rgba(186, 26, 26, 0.1); color: var(--md-error); display: none; align-items: center; justify-content: center;">
                     <span class="material-symbols-outlined" style="font-size: 19px;">delete</span>
                 </div>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-stock-adjustment')">close</span>
+                <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-stock-adjustment')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
             </div>
         </div>
                 <div style="padding: 24px; flex: 1; overflow-y: auto; overflow-x: hidden;">
@@ -3720,7 +3729,7 @@ Data & Security</strong>
         <div style="background: var(--md-surface, #ffffff); position: sticky; top: 0; z-index: 10; flex-shrink: 0; padding: 12px 16px 16px 16px; border-bottom: 1px solid var(--md-outline-variant, #e2e8f0);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                 <strong id="simple-master-title" style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Manage Options</strong>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-simple-master')">close</span>
+                <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-simple-master')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
             </div>
             
             <div style="display: flex; gap: 12px; align-items: center; flex-shrink: 0;">
@@ -3741,12 +3750,12 @@ Data & Security</strong>
     </div>
     
         <!-- 🚀 BALANCE SHEET DRILL-DOWN MENU -->
-    <div id="sheet-bs-breakdown" class="bottom-sheet" data-no-swipe="true" style="top: 16px; bottom: 16px; left: 16px; right: 16px; width: auto; height: calc(100% - 32px); max-height: none; border-radius: 12px; display: flex; flex-direction: column; padding: 0; z-index: 3000; box-shadow: 0 12px 40px rgba(0,0,0,0.3); background: var(--md-surface, #ffffff); overflow: hidden;">
+    <div id="sheet-bs-breakdown" class="bottom-sheet drilldown-sheet" data-no-swipe="true">
         <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface);">
             <div class="sheet-sticky-glass sheet-sticky-flush">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <strong id="bs-breakdown-title" style="font-size: 16px; font-weight: 700; color: var(--md-on-surface);">Details</strong>
-                    <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-breakdown')">close</span>
+                    <strong id="bs-breakdown-title" style="font-size: 17px; font-weight: 700; color: var(--md-on-surface);">Details</strong>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-breakdown')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
                 <div class="search-container" style="position: relative; margin-bottom: 10px;">
                     <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
@@ -4394,6 +4403,10 @@ Data & Security</strong>
                         <span class="sub-radio-text">All Bills</span>
                         <div class="sub-radio-circle"></div>
                     </div>
+                    <div class="sub-radio-row" onclick="window.pickSubOption('purchases-filter', 'AwaitingDelivery', 'Paid — Awaiting Delivery', 'popup-purchases-status', this)">
+                        <span class="sub-radio-text">Paid — Awaiting Delivery</span>
+                        <div class="sub-radio-circle"></div>
+                    </div>
                     <div class="sub-radio-row" onclick="window.pickSubOption('purchases-filter', 'To Pay', 'To Pay (Pending Dues)', 'popup-purchases-status', this)">
                         <span class="sub-radio-text">To Pay (Pending Dues)</span>
                         <div class="sub-radio-circle"></div>
@@ -4826,7 +4839,7 @@ Data & Security</strong>
             <div class="sheet-sticky-glass">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                     <strong style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Add Products</strong>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-products')">close</span>
+                <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-products')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
             </div>
             
             <div class="search-container" style="position: relative; margin-bottom: 12px; flex-shrink: 0;">
@@ -4855,7 +4868,7 @@ Data & Security</strong>
             <strong style="font-size: 16px; font-weight: 500; color: var(--md-on-surface, #1e293b); flex: 1;">Link to Document(s)</strong>
             <div style="display: flex; align-items: center; gap: 16px;">
                 <span class="tap-target" style="color: var(--md-primary, #0061a4); font-weight: 800; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-linked-docs')">DONE</span>
-                <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-linked-docs')">close</span>
+                <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-linked-docs')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
             </div>
         </div>
                 <input type="search" id="search-linked-docs" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.filterLinkedDocs(this.value)" style="width: 100%; border: 1px solid var(--md-outline-variant, #e2e8f0); background: transparent; padding: 12px; border-radius: 8px; font-size: 16px; color: var(--md-on-surface, #1e293b); outline: none; margin-bottom: 12px; box-sizing: border-box;">
@@ -5288,7 +5301,7 @@ Data & Security</strong>
     <div id="sheet-adv-report-filter" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
         <div style="padding: 20px 24px 14px 24px; border-bottom: 1px solid var(--md-outline-variant); flex-shrink: 0; display: flex; justify-content: space-between; align-items: center;">
             <span id="adv-filter-title" style="font-size: 17px; font-weight: 800; color: var(--md-on-surface);">Filter Period</span>
-            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) UI.closeBottomSheet('sheet-adv-report-filter')">close</span>
+            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) UI.closeBottomSheet('sheet-adv-report-filter')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
         </div>
         <div style="padding: 18px 24px 24px 24px; flex: 1; overflow-y: auto;">
             <div id="adv-filter-daybook-wrap">
@@ -5361,6 +5374,15 @@ Data & Security</strong>
                     <span id="display-timeline-filter">All Transactions</span>
                     <span class="material-symbols-outlined" style="color: var(--md-text-muted);">arrow_drop_down</span>
                 </button>
+            </div>
+            <div id="timeline-tax-filter-wrap" style="margin-bottom: 24px;">
+                <label class="erp-section-label">Tax Type</label>
+                <input type="hidden" id="timeline-tax-filter" value="All">
+                <div class="erp-segmented-track">
+                    <div class="erp-segment-btn active" data-group="timeline-tax-type" onclick="window.setWsSegFilter('timeline-tax-filter', 'timeline-tax-type', 'All', this)">All</div>
+                    <div class="erp-segment-btn" data-group="timeline-tax-type" onclick="window.setWsSegFilter('timeline-tax-filter', 'timeline-tax-type', 'GST', this)">GST</div>
+                    <div class="erp-segment-btn" data-group="timeline-tax-type" onclick="window.setWsSegFilter('timeline-tax-filter', 'timeline-tax-type', 'Non-GST', this)">Non-GST</div>
+                </div>
             </div>
             <div style="margin-bottom: 24px;">
                 <label class="erp-section-label">Sort Order</label>
@@ -5456,6 +5478,12 @@ Data & Security</strong>
                 const dateOpt = document.querySelector('[data-group="timeline-quick-date"][data-val="fy"]');
                 if (dateOpt) dateOpt.click();
 
+                const taxAllBtn = document.querySelector('[data-group="timeline-tax-type"]');
+                if (taxAllBtn) taxAllBtn.click();
+                else {
+                    const taxEl = document.getElementById('timeline-tax-filter');
+                    if (taxEl) taxEl.value = 'All';
+                }
                 const sortOpt = document.querySelector('#popup-timeline-sort .sub-radio-row[data-val="date-desc"]');
                 if (sortOpt) sortOpt.click();
                 if (window.UI && window.UI.state) {
@@ -5478,6 +5506,8 @@ Data & Security</strong>
             document.getElementById('sheet-timeline-filter').addEventListener('transitionend', function(e) { 
                 if (e.target !== this) return; 
                 if (this.classList.contains('open')) { 
+                    const taxWrap = document.getElementById('timeline-tax-filter-wrap');
+                    if (taxWrap) taxWrap.style.display = (window.UI && window.UI.state && (window.UI.state.ledgerViewMode === 'party' || window.UI.state.ledgerViewMode === 'account')) ? 'block' : 'none';
                     const popupType = document.getElementById('popup-timeline-type');
                     if (popupType) popupType.style.display = 'none';
                     const popupSort = document.getElementById('popup-timeline-sort');
@@ -5959,14 +5989,16 @@ Data & Security</strong>
                 }
                 
                 // Initialize the Custom Date Picker (Indian Format)
-                flatpickr(el, {
-                    dateFormat: "Y-m-d", // Keeps database sorting perfectly unbroken
-                    altInput: true,      // Creates a visual clone for the user
-                    altFormat: "d/m/Y",  // Displays as DD/MM/YYYY (Indian Standard)
-                    defaultDate: el.value || null, // 🔥 Allows Completed/Shipped to be truly blank!
-                    // ENTERPRISE UI: Triggers the native Android/iOS date wheel for perfect mobile visibility!
-                    disableMobile: false 
-                });
+                if (typeof flatpickr === 'function') {
+                    flatpickr(el, {
+                        dateFormat: "Y-m-d", // Keeps database sorting perfectly unbroken
+                        altInput: true,      // Creates a visual clone for the user
+                        altFormat: "d/m/Y",  // Displays as DD/MM/YYYY (Indian Standard)
+                        defaultDate: el.value || null, // 🔥 Allows Completed/Shipped to be truly blank!
+                        // ENTERPRISE UI: Triggers the native Android/iOS date wheel for perfect mobile visibility!
+                        disableMobile: false
+                    });
+                }
 
                 // 🚨 UNIVERSAL MOBILE DATE SHIELD: Automatically syncs Flatpickr & mobileInput whenever .value is changed by JS!
                 if (!window.enhanceSolloFlatpickr) {
@@ -6015,8 +6047,10 @@ Data & Security</strong>
                         fp.config.onOpen.push(function(selDates, dStr, inst) {
                             if (!window.isRoutingLocked) {
                                 window.isRoutingLocked = true;
-                                setTimeout(function() { window.isRoutingLocked = false; }, 400);
-                                window.history.pushState({ internalRoute: true }, '');
+                                setTimeout(function() { window.isRoutingLocked = false; }, 250);
+                                if (!window.history.state || !window.history.state.internalRoute) {
+                                    window.history.pushState({ internalRoute: true }, '');
+                                }
                             }
                             inst._confirmedByOk = false;
                             inst._initialValue = inst.input ? inst.input.value : '';
@@ -6157,8 +6191,10 @@ Data & Security</strong>
                 if (!el) return;
                 if (!window.isRoutingLocked) {
                     window.isRoutingLocked = true;
-                    setTimeout(() => { window.isRoutingLocked = false; }, 400);
-                    window.history.pushState({ internalRoute: true }, '');
+                    setTimeout(() => { window.isRoutingLocked = false; }, 250);
+                    if (!window.history.state || !window.history.state.internalRoute) {
+                        window.history.pushState({ internalRoute: true }, '');
+                    }
                 }
                 const oldModal = document.getElementById('sollo-month-picker-overlay');
                 if (oldModal) oldModal.remove();
@@ -6350,7 +6386,7 @@ Data & Security</strong>
         <!-- Header -->
         <div class="sheet-header" style="flex-shrink: 0; background: var(--md-surface); z-index: 10; padding: 16px !important; border-bottom: none;">
             <span style="font-size: 18px; font-weight: 500; color: var(--md-on-surface);">Select Bills to Settle</span>
-            <span class="material-symbols-outlined tap-target">close</span>
+            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-settle-bills')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
         </div>
         
         <!-- Filter Tabs -->
@@ -7089,7 +7125,7 @@ Data & Security</strong>
         }
     });
 
-    window.triggerItemLedgerFromForm = async (overrideId = null, overrideName = null) => {
+    window.triggerItemLedgerFromForm = async (overrideId = null, overrideName = null, dateOpts = null) => {
         // 🚨 FIX: Prioritize explicitly passed IDs, THEN the hidden inputs, THEN the form edit state!
         let id = overrideId;
         let name = overrideName;
@@ -7150,30 +7186,34 @@ Data & Security</strong>
             
             const purchases = window.UI.state.rawData.purchases || [];
             purchases.forEach(p => {
-                if(p.status === 'Open' || p.status === 'Cancelled' || p.firmId !== activeFirmId) return;
+                if(p.status === 'Open' || p.status === 'Cancelled' || (activeFirmId && p.firmId && p.firmId !== activeFirmId)) return;
+                if(p.documentType !== 'return' && p.status !== 'Shipped' && p.status !== 'Completed') return;
                 if(filterPartyId && p.supplierId !== filterPartyId) return; // 🛡️ STRICT PARTY FILTER SHIELD
                 
                 (p.items || []).forEach(i => {
                     if(i.itemId === id) {
                         const isReturn = p.documentType === 'return';
-                        const qty = parseFloat(i.qty) || 0;
+                        const poolTag = p.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
+                        const qty = Math.abs(parseFloat(i.qty) || 0);
                         const realName = getPartyName(p.supplierId, p.supplierName);
-                        timeline.push({ date: p.date, type: 'Purchase', desc: isReturn ? 'Purchase Return' : 'Purchase Bill', partyName: realName, ref: p.poNo || p.invoiceNo, impact: isReturn ? -qty : qty, rate: parseFloat(i.rate) || 0 });
+                        timeline.push({ date: p.date, type: 'Purchase', desc: `${isReturn ? 'Purchase Return' : 'Purchase Bill'} (${poolTag})`, partyName: realName, ref: p.poNo || p.invoiceNo, impact: isReturn ? -qty : qty, rate: parseFloat(i.rate) || 0 });
                     }
                 });
             });
             
             const sales = window.UI.state.rawData.sales || [];
             sales.forEach(s => {
-                if(s.status === 'Open' || s.status === 'Cancelled' || s.firmId !== activeFirmId) return;
+                if(s.status === 'Open' || s.status === 'Cancelled' || (activeFirmId && s.firmId && s.firmId !== activeFirmId)) return;
                 if(filterPartyId && s.customerId !== filterPartyId) return; // 🛡️ STRICT PARTY FILTER SHIELD
+
                 
                 (s.items || []).forEach(i => {
                     if(i.itemId === id) {
                         const isReturn = s.documentType === 'return';
-                        const qty = parseFloat(i.qty) || 0;
+                        const poolTag = s.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
+                        const qty = Math.abs(parseFloat(i.qty) || 0);
                         const realName = getPartyName(s.customerId, s.customerName);
-                        timeline.push({ date: s.date, type: 'Sale', desc: isReturn ? 'Sales Return' : 'Sales Invoice', partyName: realName, ref: s.invoiceNo || s.orderNo, impact: isReturn ? qty : -qty, rate: parseFloat(i.rate) || 0 });
+                        timeline.push({ date: s.date, type: 'Sale', desc: `${isReturn ? 'Sales Return' : 'Sales Invoice'} (${poolTag})`, partyName: realName, ref: s.invoiceNo || s.orderNo, impact: isReturn ? qty : -qty, rate: parseFloat(i.rate) || 0 });
                     }
                 });
             });
@@ -7183,7 +7223,7 @@ Data & Security</strong>
                 const adjustments = window.UI.state.rawData.adjustments || [];
                 adjustments.forEach(a => {
                     if (a.itemId === id && (!a.firmId || a.firmId === activeFirmId)) {
-                        const qty = parseFloat(a.qty) || 0;
+                        const qty = Math.abs(parseFloat(a.qty) || 0);
                         timeline.push({ date: a.date, type: 'Adjustment', desc: `Stock Adj (${a.pool === 'gst' ? 'GST' : 'Non-GST'})`, partyName: 'Manual Correction', ref: a.notes || 'Audit', impact: a.type === 'add' ? qty : -qty, rate: 0 });
                     }
                 });
@@ -7193,7 +7233,7 @@ Data & Security</strong>
                     if (e.firmId && e.firmId !== activeFirmId) return;
                     (e.items || []).forEach(row => {
                         if(row.itemId === id) {
-                            timeline.push({ date: e.date, type: 'Expense', desc: 'Internal Expense', partyName: e.category || 'Consumed', ref: e.expenseNo || 'EXP', impact: -(parseFloat(row.qty) || 0), rate: 0 });
+                            timeline.push({ date: e.date, type: 'Expense', desc: 'Internal Expense', partyName: e.category || 'Consumed', ref: e.expenseNo || 'EXP', impact: -Math.abs(parseFloat(row.qty) || 0), rate: 0 });
                         }
                     });
                 });
@@ -7215,8 +7255,8 @@ Data & Security</strong>
             // Reset Sub-Filters on load
             document.getElementById('adv-item-search').value = '';
             document.getElementById('adv-item-type').value = 'ALL';
-            document.getElementById('adv-item-from-date').value = '';
-            document.getElementById('adv-item-to-date').value = '';
+            document.getElementById('adv-item-from-date').value = (dateOpts && dateOpts.from) ? dateOpts.from : '';
+            document.getElementById('adv-item-to-date').value = (dateOpts && dateOpts.to) ? dateOpts.to : '';
 
             // Trigger the engine!
             window.applyAdvancedItemFilters();
@@ -7298,7 +7338,7 @@ Data & Security</strong>
                 overlay.innerHTML = `<div style="width:100%;max-width:420px;background:${bgSurf};color:${fgMain};border:1px solid ${borderCol};border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,0.35);overflow:hidden;box-sizing:border-box;">
                     <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid ${borderCol};">
                         <strong style="font-size:15px;font-weight:700;color:${fgMain};">Filter Movement Period</strong>
-                        <span id="item-dr-close" class="material-symbols-outlined tap-target" style="color:var(--md-primary);font-size:24px;cursor:pointer;padding:2px;">close</span>
+                        <button type="button" id="item-dr-close" class="tap-target drilldown-close-btn" aria-label="Close"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                     </div>
                     <div style="padding:14px 16px;">
                         <div id="item-dr-chips" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:${bgVar};padding:4px;border-radius:8px;border:1px solid ${borderCol};margin-bottom:14px;">
@@ -7494,7 +7534,8 @@ Data & Security</strong>
                             if (t.debit) totalDebit += parseFloat(t.debit) || 0;
                             if (t.credit) totalCredit += parseFloat(t.credit) || 0;
                             if (t.impact !== undefined) {
-                                if (isBankView && t.id === 'open-bal') return;
+                                const hasStartFilter = !!(document.getElementById('timeline-start-date')?.value);
+                                if (t.id === 'open-bal' && (isBankView || hasStartFilter)) return;
                                 const imp = parseFloat(t.impact) || 0;
                                 if (isBankView) {
                                     if (imp < 0) totalDebit += Math.abs(imp);
@@ -7599,7 +7640,7 @@ Data & Security</strong>
     <div id="sheet-smart-share" class="bottom-sheet">
         <div class="sheet-header">
             <span style="font-size: 18px; font-weight: 500;">Share Document</span>
-            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); font-size: 24px; cursor: pointer;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-smart-share')">close</span>
+            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-smart-share')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
         </div>
         <div style="padding: 16px;">
             <div class="m3-card" style="margin-bottom: 16px; padding: 12px; background: var(--md-surface-variant);">

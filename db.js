@@ -36,6 +36,11 @@ try {
                 window.AppCache.items = null;
                 window.AppCache.ledgers = null;
                 window.AppCache.accounts = null;
+                window.AppCache.sales = null;
+                window.AppCache.purchases = null;
+                window.AppCache.receipts = null;
+                window.AppCache.expenses = null;
+                window.AppCache.adjustments = null;
             }
             if (window.app && typeof window.app.refreshAll === 'function') {
                 window.app.refreshAll(true);
@@ -363,7 +368,8 @@ const deleteRecordById = async (storeName, id) => {
     const atomicDeletes = [];
 
     if (['sales', 'purchases', 'adjustments', 'expenses'].includes(storeName)) {
-        if (oldRecord.status !== 'Open' && oldRecord.status !== 'Cancelled') {
+        const affectsStock = (storeName === 'purchases' && oldRecord.documentType !== 'return') ? (oldRecord.status === 'Shipped' || oldRecord.status === 'Completed') : (oldRecord.status !== 'Open' && oldRecord.status !== 'Cancelled');
+        if (affectsStock) {
             const isReturn = oldRecord.documentType === 'return';
             const isNonGST = oldRecord.invoiceType === 'Non-GST'; 
             const rowsToProcess = storeName === 'adjustments' ? [oldRecord] : (oldRecord.items || []);
@@ -372,7 +378,7 @@ const deleteRecordById = async (storeName, id) => {
             
             rowsToProcess.forEach(row => {
                 const dbItem = itemsSnapshot.find(i => String(i.id) === String(row.itemId || row.id));
-                if (dbItem) {
+                if (dbItem && !dbItem.skipStockTracking) {
                     let qty = Math.abs(parseFloat(row.qty) || 0); 
                     let impact = storeName === 'sales' ? (isReturn ? -qty : qty) : storeName === 'purchases' ? (isReturn ? qty : -qty) : storeName === 'adjustments' ? (oldRecord.type === 'add' ? -qty : qty) : qty;
                     if (storeName === 'purchases' && !isReturn && parseFloat(row.rate) > 0 && qty > 0) {
@@ -391,10 +397,14 @@ const deleteRecordById = async (storeName, id) => {
                     let targetPoolIsNonGST = storeName === 'adjustments' ? oldRecord.pool !== 'gst' : isNonGST;
                     let impactInPaise = Math.round(impact * 100);
 
+                    const curGst = isNaN(parseFloat(dbItem.stockGst)) ? (parseFloat(dbItem.stock) || 0) : parseFloat(dbItem.stockGst);
+                    const curNonGst = parseFloat(dbItem.stockNonGst) || 0;
                     if (targetPoolIsNonGST) {
-                        dbItem.stockNonGst = (Math.round((parseFloat(dbItem.stockNonGst)||0) * 100) + impactInPaise) / 100;
+                        dbItem.stockGst = curGst;
+                        dbItem.stockNonGst = (Math.round(curNonGst * 100) + impactInPaise) / 100;
                     } else {
-                        dbItem.stockGst = (Math.round((parseFloat(dbItem.stockGst)||0) * 100) + impactInPaise) / 100;
+                        dbItem.stockGst = (Math.round(curGst * 100) + impactInPaise) / 100;
+                        dbItem.stockNonGst = curNonGst;
                     }
                     dbItem.stock = (Math.round((parseFloat(dbItem.stockGst)||0)*100) + Math.round((parseFloat(dbItem.stockNonGst)||0)*100)) / 100;
                 }
@@ -531,14 +541,15 @@ const saveInvoiceTransaction = async (storeName, data) => {
     const getRamItem = (id) => itemsSnapshot.find(i => String(i.id) === String(id));
 
     // 2. REVERSE OLD STOCK IN RAM
-    if (existingRecord && existingRecord.status !== 'Open' && existingRecord.status !== 'Cancelled') {
+    const oldAffectsStock = existingRecord && ((storeName === 'purchases' && existingRecord.documentType !== 'return') ? (existingRecord.status === 'Shipped' || existingRecord.status === 'Completed') : (existingRecord.status !== 'Open' && existingRecord.status !== 'Cancelled'));
+    if (oldAffectsStock) {
         const isReturn = existingRecord.documentType === 'return';
         const isNonGST = existingRecord.invoiceType === 'Non-GST'; 
         const rowsToProcess = storeName === 'adjustments' ? [existingRecord] : (existingRecord.items || []);
         
         rowsToProcess.forEach(row => {
             const dbItem = getRamItem(row.itemId || row.id);
-            if (dbItem) {
+            if (dbItem && !dbItem.skipStockTracking) {
                 let qty = Math.abs(parseFloat(row.qty) || 0); 
                 let impact = storeName === 'sales' ? (isReturn ? -qty : qty) : storeName === 'purchases' ? (isReturn ? qty : -qty) : storeName === 'adjustments' ? (existingRecord.type === 'add' ? -qty : qty) : qty;
                 let targetPoolIsNonGST = storeName === 'adjustments' ? existingRecord.pool !== 'gst' : isNonGST;
@@ -557,10 +568,14 @@ const saveInvoiceTransaction = async (storeName, data) => {
                         if (revPrice > 0) dbItem.buyPrice = Math.round(revPrice * 100) / 100;
                     }
                 }
+                const curGst = isNaN(parseFloat(dbItem.stockGst)) ? (parseFloat(dbItem.stock) || 0) : parseFloat(dbItem.stockGst);
+                const curNonGst = parseFloat(dbItem.stockNonGst) || 0;
                 if (targetPoolIsNonGST) {
-                    dbItem.stockNonGst = (Math.round((parseFloat(dbItem.stockNonGst)||0) * 100) + impactInPaise) / 100;
+                    dbItem.stockGst = curGst;
+                    dbItem.stockNonGst = (Math.round(curNonGst * 100) + impactInPaise) / 100;
                 } else {
-                    dbItem.stockGst = (Math.round((parseFloat(dbItem.stockGst)||0) * 100) + impactInPaise) / 100;
+                    dbItem.stockGst = (Math.round(curGst * 100) + impactInPaise) / 100;
+                    dbItem.stockNonGst = curNonGst;
                 }
                 dbItem.stock = (Math.round((parseFloat(dbItem.stockGst)||0)*100) + Math.round((parseFloat(dbItem.stockNonGst)||0)*100)) / 100;
             }
@@ -624,14 +639,15 @@ const saveInvoiceTransaction = async (storeName, data) => {
     }
 
     // 4. APPLY NEW STOCK IN RAM
-    if (data.status !== 'Open' && data.status !== 'Cancelled') {
+    const newAffectsStock = (storeName === 'purchases' && data.documentType !== 'return') ? (data.status === 'Shipped' || data.status === 'Completed') : (data.status !== 'Open' && data.status !== 'Cancelled');
+    if (newAffectsStock) {
         const isReturn = data.documentType === 'return';
         const isNonGST = data.invoiceType === 'Non-GST'; 
         const rowsToProcess = storeName === 'adjustments' ? [data] : (data.items || []);
         
         rowsToProcess.forEach(row => {
             const dbItem = getRamItem(row.itemId || row.id);
-            if (dbItem) {
+            if (dbItem && !dbItem.skipStockTracking) {
                 let qty = Math.abs(parseFloat(row.qty) || 0); 
                 let impact = storeName === 'sales' ? (isReturn ? qty : -qty) : storeName === 'purchases' ? (isReturn ? -qty : qty) : storeName === 'adjustments' ? (data.type === 'add' ? qty : -qty) : -qty;
                 
@@ -650,10 +666,14 @@ const saveInvoiceTransaction = async (storeName, data) => {
 
                 let targetPoolIsNonGST = storeName === 'adjustments' ? data.pool !== 'gst' : isNonGST;
                 let impactInPaise = Math.round(impact * 100);
+                const curGst = isNaN(parseFloat(dbItem.stockGst)) ? (parseFloat(dbItem.stock) || 0) : parseFloat(dbItem.stockGst);
+                const curNonGst = parseFloat(dbItem.stockNonGst) || 0;
                 if (targetPoolIsNonGST) {
-                    dbItem.stockNonGst = (Math.round((parseFloat(dbItem.stockNonGst)||0) * 100) + impactInPaise) / 100;
+                    dbItem.stockGst = curGst;
+                    dbItem.stockNonGst = (Math.round(curNonGst * 100) + impactInPaise) / 100;
                 } else {
-                    dbItem.stockGst = (Math.round((parseFloat(dbItem.stockGst)||0) * 100) + impactInPaise) / 100;
+                    dbItem.stockGst = (Math.round(curGst * 100) + impactInPaise) / 100;
+                    dbItem.stockNonGst = curNonGst;
                 }
                 dbItem.stock = (Math.round((parseFloat(dbItem.stockGst)||0)*100) + Math.round((parseFloat(dbItem.stockNonGst)||0)*100)) / 100;
             }
@@ -1107,6 +1127,11 @@ const importDatabase = async (parsedData) => {
                 window.AppCache.items = null;
                 window.AppCache.ledgers = null;
                 window.AppCache.accounts = null;
+                window.AppCache.sales = null;
+                window.AppCache.purchases = null;
+                window.AppCache.receipts = null;
+                window.AppCache.expenses = null;
+                window.AppCache.adjustments = null;
             }
             if (window.app && typeof window.app.refreshAll === 'function') {
                 setTimeout(() => window.app.refreshAll(), 50);
@@ -1123,8 +1148,11 @@ const importDatabase = async (parsedData) => {
                 const existingRecords = request.result || [];
                 const isSharedStore = storeName === 'counters' || storeName === 'units' || storeName === 'expenseCategories';
                 existingRecords.forEach(record => {
-                    const belongsToImportedFirm = backupFirmIds.has(record.firmId) || backupFirmIds.has(record.id);
-                    if (belongsToImportedFirm || (isSharedStore && !record.firmId)) {
+                    const recIdStr = String(record.id || '');
+                    const counterMatchesFirm = storeName === 'counters' && [...backupFirmIds].some(fid => recIdStr.startsWith(fid + '_'));
+                    const belongsToImportedFirm = backupFirmIds.has(record.firmId) || backupFirmIds.has(record.id) || counterMatchesFirm;
+                    const isUnscopedShared = isSharedStore && !record.firmId && !(storeName === 'counters' && recIdStr.includes('_'));
+                    if (belongsToImportedFirm || isUnscopedShared) {
                         store.delete(record.id || record.firmId);
                     }
                 });

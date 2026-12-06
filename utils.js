@@ -1208,9 +1208,10 @@ Please process this accordingly. Thank you!`;
                 }
             });
         }
+        const absGrandTotal = Math.abs(grandTotal);
         let displayTotalPaid = Math.max(parseFloat(doc.trueTotalPaid) || 0, linkedSum);
-        if (doc.status === 'Completed' || doc.status === 'Paid') displayTotalPaid = grandTotal;
-        const thisInvoiceDue = Math.max(0, grandTotal - displayTotalPaid);
+        if (doc.status === 'Completed' || doc.status === 'Paid') displayTotalPaid = absGrandTotal;
+        const thisInvoiceDue = Math.max(0, absGrandTotal - displayTotalPaid);
 
         // Smart Dynamic Dates for the PDF Grid
         let titleDate2 = 'Completed Date';
@@ -2909,26 +2910,29 @@ const pdf = window.currentActivePDF;
                 (s.items || []).forEach(row => {
                     if(row.itemId === itemId) {
                         const isReturn = s.documentType === 'return';
-                        const qty = parseFloat(row.qty) || 0;
+                        const poolTag = s.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
+                        const qty = Math.abs(parseFloat(row.qty) || 0);
                         const sBill = (s.invoiceNo || '').trim();
                         const sOrd = (s.orderNo || '').trim();
                         const sRef = (sBill && sOrd && sBill !== sOrd) ? `${sBill} | Ord: ${sOrd}` : (sBill || sOrd || s.id.slice(-4).toUpperCase());
-                        timeline.push({ id: s.id, date: s.date, type: isReturn ? 'Sales Return' : 'Sale', desc: s.customerName || 'Unknown Party', ref: sRef, inQty: isReturn ? qty : 0, outQty: isReturn ? 0 : qty });
+                        timeline.push({ id: s.id, date: s.date, type: `${isReturn ? 'Sales Return' : 'Sale'} (${poolTag})`, desc: s.customerName || 'Unknown Party', ref: sRef, inQty: isReturn ? qty : 0, outQty: isReturn ? 0 : qty });
                     }
                 });
             }
         });
         const purchases = await window.getAllRecords('purchases', 'firmId', activeFirmId);
         purchases.forEach(p => {
-            if(p.status !== 'Open' && p.status !== 'Cancelled' && p.firmId === activeFirmId && (!partyId || p.supplierId === partyId)) {
+            const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
+            if(pStockActive && p.firmId === activeFirmId && (!partyId || p.supplierId === partyId)) {
                 (p.items || []).forEach(row => {
                     if(row.itemId === itemId) {
                         const isReturn = p.documentType === 'return';
-                        const qty = parseFloat(row.qty) || 0;
+                        const poolTag = p.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
+                        const qty = Math.abs(parseFloat(row.qty) || 0);
                         const pBill = (p.invoiceNo || p.poNo || '').trim();
                         const pOrd = (p.orderNo || '').trim();
                         const pRef = (pBill && pOrd && pBill !== pOrd) ? `${pBill} | PO: ${pOrd}` : (pBill || pOrd || p.id.slice(-4).toUpperCase());
-                        timeline.push({ id: p.id, date: p.date, type: isReturn ? 'Purchase Return' : 'Purchase', desc: p.supplierName || 'Unknown Party', ref: pRef, inQty: isReturn ? 0 : qty, outQty: isReturn ? qty : 0 });
+                        timeline.push({ id: p.id, date: p.date, type: `${isReturn ? 'Purchase Return' : 'Purchase'} (${poolTag})`, desc: p.supplierName || 'Unknown Party', ref: pRef, inQty: isReturn ? 0 : qty, outQty: isReturn ? qty : 0 });
                     }
                 });
             }
@@ -2938,8 +2942,8 @@ const pdf = window.currentActivePDF;
             const adjustments = await window.getAllRecords('adjustments', 'firmId', activeFirmId);
             adjustments.forEach(a => {
                 if(a.itemId === itemId && a.firmId === activeFirmId) {
-                    const qty = parseFloat(a.qty) || 0;
-                    timeline.push({ id: a.id, date: a.date, type: 'Adjustment', desc: 'Manual Correction', ref: a.notes || 'Audit', inQty: a.type === 'add' ? qty : 0, outQty: a.type === 'reduce' ? qty : 0 });
+                    const qty = Math.abs(parseFloat(a.qty) || 0);
+                    timeline.push({ id: a.id, date: a.date, type: `Adjustment (${a.pool === 'gst' ? 'GST' : 'Non-GST'})`, desc: 'Manual Correction', ref: a.notes || 'Audit', inQty: a.type === 'add' ? qty : 0, outQty: a.type === 'reduce' ? qty : 0 });
                 }
             });
             
@@ -2948,7 +2952,7 @@ const pdf = window.currentActivePDF;
                 if(e.firmId === activeFirmId) {
                     (e.items || []).forEach(row => {
                         if(row.itemId === itemId) {
-                            const qty = parseFloat(row.qty) || 0;
+                            const qty = Math.abs(parseFloat(row.qty) || 0);
                             timeline.push({ id: e.id, date: e.date, type: 'Expense', desc: 'Internal Expense', ref: e.expenseNo || 'EXP', inQty: 0, outQty: qty });
                         }
                     });
