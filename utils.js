@@ -960,6 +960,9 @@ Please process this accordingly. Thank you!`;
                         <div style="font-size:12px; color:#0061a4; font-weight:700; margin-top:2px;" id="pdf-status-text">Processing Document...</div>
                     </div>
                     <div id="pdf-header-actions" style="display: flex; gap: 20px; align-items: center; color:#475569;">
+                        <span class="material-symbols-outlined tap-target" style="font-size:24px; opacity:0.3; pointer-events:none;">print</span>
+                        <span class="material-symbols-outlined tap-target" style="font-size:24px; opacity:0.3; pointer-events:none;">picture_as_pdf</span>
+                        <span class="material-symbols-outlined tap-target" style="font-size:24px; opacity:0.3; pointer-events:none;">share</span>
                         <span id="btn-close-pdf-loading" class="material-symbols-outlined tap-target" style="font-size:28px; color:#ba1a1a;">close</span>
                     </div>
                 </div>
@@ -1044,7 +1047,7 @@ Please process this accordingly. Thank you!`;
                 // 🚨 FIX: Force continuous single-page format dynamically based on actual content height
                 jsPDF: { unit: 'px', format: [800, Math.max(1131, exactHeight + 20)], orientation: 'portrait', compress: true }
             };
-            const pdfBlob = await window.html2pdf().set(opt).from(element).outputPdf('blob');
+            const pdfBlob = await window.html2pdf().set(opt).from(canvas, 'canvas').outputPdf('blob');
             const readyPdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
             
             document.getElementById('pdf-status-text').style.color = '#64748b';

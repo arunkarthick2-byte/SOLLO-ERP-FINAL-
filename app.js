@@ -935,7 +935,7 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || ''} ${x.invoiceNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
-        const html = `<div id="sheet-aging-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        const html = `<div id="sheet-aging-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -2365,7 +2365,7 @@ const app = {
         window._setPartyDueBucket = (b) => { activeBucket = b; refreshUI(); };
         window._filterPartyDueAging = (val) => { activeTerm = String(val || '').trim(); refreshUI(); };
         const initTotal = pendingEntries.reduce((s, x) => s + x.balance, 0);
-        const html = `<div id="sheet-party-due-aging" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        const html = `<div id="sheet-party-due-aging" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
                 <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -2523,7 +2523,7 @@ const app = {
                 shippedPendingTotal += Math.max(0, (parseFloat(item.grandTotal) || 0) - paidH);
             });
         }
-        const html = `<div id="sheet-fulfillment-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        const html = `<div id="sheet-fulfillment-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -2601,7 +2601,7 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.supplierName || ''} ${x.orderNo || ''} ${x.poNo || ''} ${x.invoiceNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
-        const html = `<div id="sheet-awaiting-delivery" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        const html = `<div id="sheet-awaiting-delivery" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -2701,7 +2701,7 @@ const app = {
             const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || ''} ${x.docNo || ''}`));
             ul.innerHTML = renderRows(filtered);
         };
-        const html = `<div id="sheet-overdue-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        const html = `<div id="sheet-overdue-bucket" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -2796,7 +2796,7 @@ const app = {
             updateModalList();
         };
         window._filterWarehouseCapitalList = () => updateModalList();
-        const html = `<div id="sheet-warehouse-capital" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        const html = `<div id="sheet-warehouse-capital" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -2863,7 +2863,7 @@ const app = {
         if (d.indirectExpense) rowsHtml += row('Less: Indirect Expenses', -Math.abs(d.indirectExpense), { color: 'var(--md-error)' });
         if (d.stockLoss) rowsHtml += row('Less: Stock Loss', -Math.abs(d.stockLoss), { color: 'var(--md-error)' });
         rowsHtml += row('True Net Profit', d.trueNetProfit, { bold: true, highlight: true, color: profitColor });
-        const html = `<div id="sheet-profit-breakdown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        const html = `<div id="sheet-profit-breakdown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
                 <div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -5788,14 +5788,78 @@ if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId)
             }
         };
 
-        setTimeout(() => document.getElementById('split-tender-modal').classList.add('open'), 10);
-
-        const cleanup = () => {
-            document.getElementById('split-tender-modal').remove();
-            document.getElementById('split-overlay').remove();
+        const splitModal = document.getElementById('split-tender-modal');
+        const splitOverlay = document.getElementById('split-overlay');
+        const rawSplitSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+        const splitSrc = (rawSplitSrc && rawSplitSrc.isConnected && rawSplitSrc.offsetParent !== null) ? rawSplitSrc : null;
+        if (splitModal && splitSrc && document.startViewTransition) {
+            splitModal._morphSource = splitSrc;
+            UI.state.lastTappedTrigger = null;
+            splitModal.style.transition = 'none';
+            splitModal.style.display = 'none';
+            if (splitOverlay) splitOverlay.style.display = 'none';
+            splitSrc.style.viewTransitionName = 'app-morph';
+            splitModal.style.viewTransitionName = '';
+            const vtOpen = document.startViewTransition(() => {
+                splitSrc.style.viewTransitionName = '';
+                if (splitOverlay && splitOverlay.isConnected) splitOverlay.style.display = 'block';
+                if (splitModal.isConnected) {
+                    splitModal.style.display = 'flex';
+                    splitModal.classList.add('open');
+                    splitModal.style.viewTransitionName = 'app-morph';
+                }
+            });
+            vtOpen.finished.then(() => {
+                if (splitSrc.isConnected) splitSrc.style.viewTransitionName = '';
+                if (splitModal.isConnected) splitModal.style.viewTransitionName = '';
+            }).catch(() => {
+                if (splitSrc.isConnected) splitSrc.style.viewTransitionName = '';
+                if (splitModal.isConnected) {
+                    splitModal.style.viewTransitionName = '';
+                    splitModal.style.display = 'flex';
+                    splitModal.classList.add('open');
+                }
+                if (splitOverlay && splitOverlay.isConnected) splitOverlay.style.display = 'block';
+            });
+        } else if (splitModal) {
+            setTimeout(() => splitModal.classList.add('open'), 10);
+        }
+        const cleanup = (onDone) => {
+            const m = document.getElementById('split-tender-modal');
+            const ov = document.getElementById('split-overlay');
+            if (!m || m._morphClosing) {
+                if (ov) ov.remove();
+                if (onDone) onDone();
+                return;
+            }
+            m._morphClosing = true;
+            const src = m._morphSource;
+            m._morphSource = null;
+            if (document.startViewTransition && src && src.isConnected && src.offsetParent !== null) {
+                m.style.viewTransitionName = 'app-morph';
+                src.style.viewTransitionName = '';
+                const vtClose = document.startViewTransition(() => {
+                    m.style.viewTransitionName = '';
+                    m.remove();
+                    if (ov) ov.remove();
+                    if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
+                });
+                vtClose.finished.then(() => {
+                    if (src.isConnected) src.style.viewTransitionName = '';
+                    if (onDone) onDone();
+                }).catch(() => {
+                    if (src.isConnected) src.style.viewTransitionName = '';
+                    if (m.isConnected) m.remove();
+                    if (ov && ov.isConnected) ov.remove();
+                    if (onDone) onDone();
+                });
+            } else {
+                m.remove();
+                if (ov) ov.remove();
+                if (onDone) onDone();
+            }
         };
-
-        document.getElementById('split-cancel-btn').onclick = () => { cleanup(); resolve(false); };
+        document.getElementById('split-cancel-btn').onclick = () => { cleanup(() => resolve(false)); };
         document.getElementById('split-confirm-btn').onclick = () => {
             const c = parseFloat(document.getElementById('split-cash').value) || 0;
             const b = parseFloat(document.getElementById('split-bank').value) || 0;
@@ -5804,8 +5868,7 @@ if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId)
                 return;
             }
             const bAcc = document.getElementById('split-bank-account') ? document.getElementById('split-bank-account').value : 'cash';
-            cleanup();
-            resolve({ cash: c, bank: b, bankAcc: bAcc, credit: Math.max(0, total - (c + b)) });
+            cleanup(() => resolve({ cash: c, bank: b, bankAcc: bAcc, credit: Math.max(0, total - (c + b)) }));
         };
     });
 
@@ -7961,13 +8024,111 @@ if (data.id && splitConfirmed) {
     // ==========================================
     // 🚀 ENTERPRISE UPGRADE: DEEP DASHBOARD ANALYTICS
     // ==========================================
-    openDeepAnalytics: async () => {
-        if (window.UI) window.UI.openActivity('activity-deep-analytics');
-        
-        const filterEl = document.getElementById('dashboard-date-filter');
-        const customMonthEl = document.getElementById('dashboard-custom-month');
-        const dateFilter = filterEl ? filterEl.value : 'all';
-        const dashboardCustomDate = customMonthEl ? customMonthEl.value : '';
+    openDeepAnalyticsFilter: (swapFromOverlay) => {
+        if (window.pushSolloHistoryState) window.pushSolloHistoryState();
+        const oldEl = document.getElementById('ai-analytics-modal-select');
+        if (oldEl) oldEl.remove();
+        const curFilter = app.state.deepAnalyticsFilter || 'all';
+        const curCustom = app.state.deepAnalyticsCustomMonth || '';
+        const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        let customLabel = 'Specific Month...';
+        if (curFilter === 'custom' && curCustom && curCustom.includes('-')) {
+            const [cy, cm] = curCustom.split('-').map(Number);
+            if (mNames[cm - 1]) customLabel = `${mNames[cm - 1]} ${cy}`;
+        }
+        const opts = [
+            { id: 'today', label: 'Today' },
+            { id: 'month', label: 'This Month' },
+            { id: 'last_month', label: 'Last Month' },
+            { id: 'year', label: 'This Year' },
+            { id: 'all', label: 'All Time' },
+            { id: 'custom', label: customLabel }
+        ];
+        const overlay = document.createElement('div');
+        overlay.id = 'ai-analytics-modal-select';
+        overlay.className = 'sub-modal-overlay';
+        overlay.style.cssText = 'display: flex; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.55); z-index: 999999; align-items: center; justify-content: center; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);';
+        overlay.onclick = function() {
+            if (window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(overlay);
+            else overlay.remove();
+        };
+        const optsHtml = opts.map(o => {
+            const isSel = o.id === curFilter;
+            return `<div class="sub-radio-row ${isSel ? 'selected' : ''}" onclick="if(window.app) window.app.applyDeepAnalyticsFilter('${o.id}')" style="padding: 14px 20px;"><span class="sub-radio-text" style="font-size: 15px; font-weight: ${isSel ? '700' : '500'};">${o.label}</span><div class="sub-radio-circle"></div></div>`;
+        }).join('');
+        overlay.innerHTML = `<div class="sub-modal-card" onclick="event.stopPropagation()" style="width: 86%; max-width: 340px; max-height: 75vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;"><div style="padding: 18px 20px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;"><span>Analytics Period</span><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('ai-analytics-modal-select'); if(el && window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(el); else if(el) el.remove();"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="flex: 1; overflow-y: auto; padding: 4px 0;">${optsHtml}</div></div>`;
+        const morphSrc = document.getElementById('deep-analytics-period-badge');
+        const swapCard = (swapFromOverlay && swapFromOverlay.isConnected) ? (swapFromOverlay.querySelector('.sollo-mp-card, .sub-modal-card') || swapFromOverlay.firstElementChild) : null;
+        const fromEl = swapCard || morphSrc;
+        const card = overlay.querySelector('.sub-modal-card');
+        if (morphSrc && morphSrc.isConnected) overlay._morphSource = morphSrc;
+        if (document.startViewTransition && card && fromEl && fromEl.isConnected && fromEl.offsetParent !== null) {
+            fromEl.style.viewTransitionName = 'app-morph';
+            card.style.viewTransitionName = '';
+            const vt = document.startViewTransition(() => {
+                fromEl.style.viewTransitionName = '';
+                if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
+                document.body.appendChild(overlay);
+                card.style.viewTransitionName = 'app-morph';
+            });
+            vt.finished.then(() => {
+                card.style.viewTransitionName = '';
+            }).catch(() => {
+                fromEl.style.viewTransitionName = '';
+                card.style.viewTransitionName = '';
+                if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
+                if (!overlay.isConnected) document.body.appendChild(overlay);
+            });
+        } else {
+            if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
+            document.body.appendChild(overlay);
+        }
+    },
+    applyDeepAnalyticsFilter: (mode, customVal) => {
+        const modal = document.getElementById('ai-analytics-modal-select');
+        if (mode === 'custom' && !customVal) {
+            const cm = document.getElementById('deep-analytics-custom-month');
+            if (cm) {
+                const todayIso = (window.Utils && window.Utils.getLocalDate ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0]).slice(0, 7);
+                cm.value = app.state.deepAnalyticsCustomMonth || todayIso;
+                if (window.openSolloMonthPicker) {
+                    window.openSolloMonthPicker(cm, modal);
+                } else {
+                    if (modal) modal.remove();
+                    if (cm.showPicker) cm.showPicker();
+                    else cm.click();
+                }
+            } else if (modal) {
+                modal.remove();
+            }
+            return;
+        }
+        const runUpdate = () => {
+            app.state.deepAnalyticsFilter = mode || 'all';
+            if (mode === 'custom' && customVal) {
+                app.state.deepAnalyticsCustomMonth = customVal;
+            }
+            app.openDeepAnalytics(true);
+        };
+        if (modal && window.closeSolloModalWithMorph) {
+            window.closeSolloModalWithMorph(modal, runUpdate);
+        } else {
+            if (modal) modal.remove();
+            runUpdate();
+        }
+    },
+    openDeepAnalytics: async (keepCurrentFilter = false) => {
+        if (!keepCurrentFilter && window.UI) window.UI.openActivity('activity-deep-analytics');
+        if (!keepCurrentFilter) {
+            const filterEl = document.getElementById('dashboard-date-filter');
+            const customMonthEl = document.getElementById('dashboard-custom-month');
+            app.state.deepAnalyticsFilter = filterEl ? filterEl.value : 'all';
+            app.state.deepAnalyticsCustomMonth = customMonthEl ? customMonthEl.value : '';
+            const daCustomEl = document.getElementById('deep-analytics-custom-month');
+            if (daCustomEl && app.state.deepAnalyticsCustomMonth) daCustomEl.value = app.state.deepAnalyticsCustomMonth;
+        }
+        const dateFilter = app.state.deepAnalyticsFilter || 'all';
+        const dashboardCustomDate = app.state.deepAnalyticsCustomMonth || '';
         const todayStr = window.Utils && window.Utils.getLocalDate ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
         const currentYear = parseInt(todayStr.split('-')[0], 10);
         const currentMonth = parseInt(todayStr.split('-')[1], 10) - 1;
@@ -8046,23 +8207,35 @@ if (data.id && splitConfirmed) {
             window.UI.openActivity('activity-expense-ledger');
         };
 
-        const daBadge = document.getElementById('deep-analytics-period-badge');
-        if (daBadge) {
-            const labels = { today: 'Today', month: 'This Month', last_month: 'Last Month', year: 'This Year', all: 'All Time' };
-            let badgeTxt = labels[dateFilter] || 'All Time';
-            if (dateFilter === 'custom' && dashboardCustomDate) {
-                const [cy, cm] = dashboardCustomDate.split('-').map(Number);
-                const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-                badgeTxt = (mNames[cm - 1] || '') + ' ' + cy;
-            }
-            daBadge.innerText = badgeTxt;
+        const labels = { today: 'Today', month: 'This Month', last_month: 'Last Month', year: 'This Year', all: 'All Time' };
+        let badgeTxt = labels[dateFilter] || 'All Time';
+        if (dateFilter === 'custom' && dashboardCustomDate) {
+            const [cy, cm] = dashboardCustomDate.split('-').map(Number);
+            const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            badgeTxt = (mNames[cm - 1] || '') + ' ' + cy;
         }
+        const daLabel = document.getElementById('deep-analytics-period-label') || document.getElementById('deep-analytics-period-badge');
+        if (daLabel) daLabel.innerText = badgeTxt;
+        const esc = (t) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(t) : String(t || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        const qEsc = (t) => String(t || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const fmt = (n) => `₹${(parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
         const firmId = app.state.firmId;
         const sales = (window.UI.state.rawData.sales || []).filter(s => s.firmId === firmId && s.status !== 'Open' && s.status !== 'Cancelled' && isDateInRange(s.date));
         const purchases = (window.UI.state.rawData.purchases || []).filter(p => p.firmId === firmId && p.status !== 'Open' && p.status !== 'Cancelled' && isDateInRange(p.date));
         const expenses = (window.UI.state.rawData.expenses || []).filter(e => e.firmId === firmId && isDateInRange(e.date));
-        
-        // 1. Top Products (Drill to Item Ledger)
+        const fmtSaleDoc = (s) => {
+            const bill = String(s.invoiceNo || '').trim();
+            const ord = String(s.orderNo || '').trim();
+            const smartOrd = /^ord\b/i.test(ord) ? ord : (ord ? `Ord: ${ord}` : '');
+            return (bill && ord && bill !== ord) ? `${bill} • ${smartOrd}` : (bill || smartOrd || 'Invoice');
+        };
+        const fmtPurchDoc = (p) => {
+            const bill = String(p.invoiceNo || p.poNo || '').trim();
+            const ord = String(p.orderNo || '').trim();
+            const smartPo = /^po\b/i.test(ord) ? ord : (ord ? `PO: ${ord}` : '');
+            return (bill && ord && bill !== ord) ? `${bill} • ${smartPo}` : (bill || smartPo || 'Bill');
+        };
         const productSales = {};
         sales.forEach(s => {
             let rawSub = Math.abs(parseFloat(s.subtotal) || 0);
@@ -8071,86 +8244,136 @@ if (data.id && splitConfirmed) {
             let discAmt = s.discountType === '%' ? (rawSub * (discVal / 100)) : discVal;
             if (discAmt > rawSub) discAmt = rawSub;
             const discRatio = rawSub > 0 ? (discAmt / rawSub) : 0;
+            const isRet = s.documentType === 'return';
+            const docLabel = fmtSaleDoc(s);
             (s.items || []).forEach(item => {
-                const id = item.itemId || item.id || item.name;
+                const id = String(item.itemId || item.id || item.name);
                 const qty = Math.abs(parseFloat(item.qty) || 0);
                 const grossLine = qty * Math.abs(parseFloat(item.rate) || 0);
-                const total = grossLine * (1 - discRatio);
-                if (!productSales[id]) productSales[id] = { name: item.name, total: 0 };
-                productSales[id].total += (s.documentType === 'return' ? -total : total);
+                const netLine = grossLine * (1 - discRatio);
+                const signedAmt = isRet ? -netLine : netLine;
+                if (!productSales[id]) productSales[id] = { id, name: item.name || 'Unnamed Item', total: 0, records: [] };
+                productSales[id].total += signedAmt;
+                productSales[id].records.push({ id: s.id, docType: 'sales', title: s.customerName || 'Walk-in', docNo: docLabel, date: s.date || '', sub: `Qty: ${qty}${isRet ? ' • Return' : ''}`, amount: signedAmt, isReturn: isRet });
             });
         });
-        
-        const topProducts = Object.keys(productSales).map(id => ({ id, ...productSales[id] })).filter(p => p.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
-        let prodHtml = topProducts.map((p, idx) => {
-            const safeName = window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(p.name).replace(/'/g, "\\'") : p.name;
-            const rowBorder = idx < topProducts.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
-            return `<div class="tap-target" onclick="if(window._openDeepProduct) window._openDeepProduct('${p.id}', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;"><span style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${p.name}</span><strong style="color: var(--md-primary); font-size: 15px;">₹${p.total.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong></div>`;
-        }).join('');
-        document.getElementById('analytics-top-products').innerHTML = prodHtml || '<small style="color: var(--md-text-muted);">No sales data available.</small>';
-
-        // 2. Top Customers (Drill to Party Ledger)
+        const allProducts = Object.values(productSales).filter(p => p.total > 0).sort((a, b) => b.total - a.total);
         const customerSales = {};
         sales.forEach(s => {
-            const id = s.customerId || s.customerName;
+            const id = String(s.customerId || s.customerName || 'Unknown');
+            const isRet = s.documentType === 'return';
             const total = Math.abs(parseFloat(s.grandTotal) || 0);
-            if (!customerSales[id]) customerSales[id] = { name: s.customerName, total: 0, docCount: 0 };
-            customerSales[id].total += (s.documentType === 'return' ? -total : total);
-            // Count the number of invoices/returns for this customer
+            const signedAmt = isRet ? -total : total;
+            const docLabel = fmtSaleDoc(s);
+            const stLabel = isRet ? 'Credit Note' : (s.status === 'Unpaid' ? 'Not Shipped' : (s.status || 'Invoice'));
+            if (!customerSales[id]) customerSales[id] = { id, name: s.customerName || 'Unknown Customer', total: 0, docCount: 0, records: [] };
+            customerSales[id].total += signedAmt;
             customerSales[id].docCount += 1;
+            customerSales[id].records.push({ id: s.id, docType: 'sales', title: docLabel, docNo: docLabel, date: s.date || '', sub: stLabel, amount: signedAmt, isReturn: isRet });
         });
-        
-        // Calculate total sales sum to figure out the percentage
         const totalSalesSum = Object.values(customerSales).reduce((sum, c) => sum + c.total, 0);
-
-        const topCustomers = Object.keys(customerSales).map(id => ({ id, ...customerSales[id] })).filter(c => c.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
-        let custHtml = topCustomers.map((c, idx) => {
-            const safeName = window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(c.name).replace(/'/g, "\\'") : c.name;
-            const percentage = totalSalesSum > 0 ? ((c.total / totalSalesSum) * 100).toFixed(1) : 0;
-            
-            const rowBorder = idx < topCustomers.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
-            return `
-            <div class="tap-target" onclick="if(window._openDeepParty) window._openDeepParty('${c.id}', 'Customer', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;">
-                <div>
-                    <strong style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${c.name}</strong>
-                    <small style="display: block; font-size: 11px; color: var(--md-text-muted);">Docs: ${c.docCount} | ${percentage}% of Sales</small>
-                </div>
-                <strong style="color: var(--md-success); font-size: 15px;">₹${c.total.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong>
-            </div>`;
-        }).join('');
-        document.getElementById('analytics-top-customers').innerHTML = custHtml || '<small style="color: var(--md-text-muted);">No customer data available.</small>';
-
-        // 3. Top Suppliers (Drill to Party Ledger)
+        const allCustomers = Object.values(customerSales).map(c => ({ ...c, pct: totalSalesSum > 0 ? ((c.total / totalSalesSum) * 100).toFixed(1) : '0.0' })).filter(c => c.total > 0).sort((a, b) => b.total - a.total);
         const supplierPurchases = {};
         purchases.forEach(p => {
-            const id = p.supplierId || p.supplierName;
+            const id = String(p.supplierId || p.supplierName || 'Unknown');
+            const isRet = p.documentType === 'return';
             const total = Math.abs(parseFloat(p.grandTotal) || 0);
-            if (!supplierPurchases[id]) supplierPurchases[id] = { name: p.supplierName, total: 0, docCount: 0 };
-            supplierPurchases[id].total += (p.documentType === 'return' ? -total : total);
-            // Count the number of bills/returns for this supplier
+            const signedAmt = isRet ? -total : total;
+            const docLabel = fmtPurchDoc(p);
+            const stLabel = isRet ? 'Debit Note' : (p.status === 'Unpaid' ? 'Not Received' : (p.status === 'Shipped' ? 'Received' : (p.status || 'Bill')));
+            if (!supplierPurchases[id]) supplierPurchases[id] = { id, name: p.supplierName || 'Unknown Supplier', total: 0, docCount: 0, records: [] };
+            supplierPurchases[id].total += signedAmt;
             supplierPurchases[id].docCount += 1;
+            supplierPurchases[id].records.push({ id: p.id, docType: 'purchase', title: docLabel, docNo: docLabel, date: p.date || '', sub: stLabel, amount: signedAmt, isReturn: isRet });
         });
-        
-        // Calculate total purchase sum to figure out the percentage
         const totalPurchSum = Object.values(supplierPurchases).reduce((sum, c) => sum + c.total, 0);
-
-        const topSuppliers = Object.keys(supplierPurchases).map(id => ({ id, ...supplierPurchases[id] })).filter(c => c.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
-        let suppHtml = topSuppliers.map((c, idx) => {
-            const safeName = window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(c.name).replace(/'/g, "\\'") : c.name;
-            const percentage = totalPurchSum > 0 ? ((c.total / totalPurchSum) * 100).toFixed(1) : 0;
-
-            const rowBorder = idx < topSuppliers.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
-            return `
-            <div class="tap-target" onclick="if(window._openDeepParty) window._openDeepParty('${c.id}', 'Supplier', '${safeName}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;">
-                <div>
-                    <strong style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${c.name}</strong>
-                    <small style="display: block; font-size: 11px; color: var(--md-text-muted);">Docs: ${c.docCount} | ${percentage}% of Spend</small>
-                </div>
-                <strong style="color: #d84315; font-size: 15px;">₹${c.total.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong>
-            </div>`;
-        }).join('');
-        
-        // Dynamically inject the new Supplier Card if it doesn't exist
+        const allSuppliers = Object.values(supplierPurchases).map(c => ({ ...c, pct: totalPurchSum > 0 ? ((c.total / totalPurchSum) * 100).toFixed(1) : '0.0' })).filter(c => c.total > 0).sort((a, b) => b.total - a.total);
+        const expMap = {};
+        expenses.forEach(e => {
+            const cat = String(e.category || 'Uncategorized');
+            const amt = parseFloat(e.amount) || 0;
+            const expNo = String(e.expenseNo || '').trim();
+            const expNote = String(e.notes || e.description || e.title || '').trim();
+            const expTitle = expNo && expNote ? `${expNo} • ${expNote}` : (expNo || expNote || cat);
+            if (!expMap[cat]) expMap[cat] = { id: cat, name: cat, total: 0, records: [] };
+            expMap[cat].total += amt;
+            expMap[cat].records.push({ id: e.id || '', docType: 'expense', title: expTitle, docNo: expNo || (e.paymentMode || e.mode || 'Cash'), date: e.date || '', sub: e.paymentMode || e.mode || 'Expense', amount: amt, isReturn: false });
+        });
+        const allExpenses = Object.values(expMap).filter(e => e.total > 0).sort((a, b) => b.total - a.total);
+        const sections = {
+            products: { title: 'Top 5 Best-Selling Products', allTitle: 'All Best-Selling Products', color: 'var(--md-primary)', empty: 'No sales data available.', items: allProducts },
+            customers: { title: 'Most Valuable Customers', allTitle: 'All Valuable Customers', color: 'var(--md-success)', empty: 'No customer data available.', items: allCustomers },
+            suppliers: { title: 'Top Suppliers', allTitle: 'All Suppliers', color: '#d84315', empty: 'No supplier data available.', items: allSuppliers },
+            expenses: { title: 'Biggest Expense Categories', allTitle: 'All Expense Categories', color: 'var(--md-error)', empty: 'No expense data available.', items: allExpenses }
+        };
+        window._openDeepAnalyticsRecords = (secKey, itemId, triggerEl) => {
+            const sec = sections[secKey];
+            if (!sec) return;
+            const entry = sec.items.find(x => String(x.id) === String(itemId));
+            if (!entry) return;
+            const prevRec = document.getElementById('sheet-deep-analytics-records');
+            if (prevRec) prevRec.remove();
+            const recs = (entry.records || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+            const sId = qEsc(entry.id);
+            const sName = qEsc(entry.name);
+            let ledgerClick = '';
+            if (secKey === 'products') ledgerClick = `if(window._openDeepProduct) window._openDeepProduct('${sId}', '${sName}')`;
+            else if (secKey === 'customers') ledgerClick = `if(window._openDeepParty) window._openDeepParty('${sId}', 'Customer', '${sName}')`;
+            else if (secKey === 'suppliers') ledgerClick = `if(window._openDeepParty) window._openDeepParty('${sId}', 'Supplier', '${sName}')`;
+            else ledgerClick = `if(window._openDeepExpense) window._openDeepExpense('${sName}')`;
+            const renderRecRows = (list) => {
+                if (!list || list.length === 0) return '<div style="padding: 28px 16px; text-align: center; font-size: 13px; color: var(--md-text-muted);">No matching records.</div>';
+                return list.map(r => {
+                    const rId = qEsc(r.id);
+                    const rowClick = (r.docType === 'sales' || r.docType === 'purchase') ? `if(window.openInvoiceOverview) window.openInvoiceOverview('${r.docType}', '${rId}')` : (r.docType === 'expense' && r.id ? `if(window.app) window.app.openForm('expense', '${rId}')` : '');
+                    const amtColor = r.isReturn ? 'var(--md-error)' : sec.color;
+                    return `<div class="${rowClick ? 'tap-target' : ''}" ${rowClick ? `onclick="${rowClick}"` : ''} style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant); ${rowClick ? 'cursor: pointer;' : ''}"><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 14px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(r.title)}</strong><small style="display: block; font-size: 11.5px; color: var(--md-text-muted); margin-top: 2px;">${esc(fmtDate(r.date))} • ${esc(r.sub)}${secKey === 'products' ? ` • ${esc(r.docNo)}` : ''}</small></div><strong style="flex-shrink: 0; font-size: 14.5px; font-weight: 800; color: ${amtColor}; font-variant-numeric: tabular-nums;">${r.amount < 0 ? '-' : ''}${fmt(Math.abs(r.amount))}</strong></div>`;
+                }).join('');
+            };
+            window._filterDeepAnalyticsRecords = (q) => {
+                const host = document.getElementById('deep-analytics-records-list');
+                if (!host) return;
+                const term = String(q || '').trim().toLowerCase();
+                const filtered = !term ? recs : recs.filter(r => {
+                    const hay = `${r.title} ${r.docNo} ${r.sub} ${r.date} ${fmtDate(r.date)}`;
+                    return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+                });
+                host.innerHTML = renderRecRows(filtered);
+            };
+            const recHtml = `<div id="sheet-deep-analytics-records" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;"><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 16.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(entry.name)}</strong><small style="display: block; font-size: 11.5px; color: var(--md-text-muted); margin-top: 2px;">${recs.length} Record${recs.length === 1 ? '' : 's'} • ${esc(badgeTxt)}</small></div><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-deep-analytics-records')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; margin: 0 -16px 12px -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><strong style="font-size: 15px; font-weight: 800; color: ${sec.color}; font-variant-numeric: tabular-nums;">${fmt(entry.total)}</strong><button type="button" class="tap-target" onclick="${ledgerClick}" style="border: none; background: rgba(0, 97, 164, 0.12); color: var(--md-primary); font-size: 11.5px; font-weight: 700; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap;">Full Ledger</button></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input type="text" placeholder="Search records..." autocomplete="off" oninput="if(window._filterDeepAnalyticsRecords) window._filterDeepAnalyticsRecords(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;"></div></div><div id="deep-analytics-records-list" style="padding-bottom: 18px;">${renderRecRows(recs)}</div></div></div>`;
+            document.body.insertAdjacentHTML('beforeend', recHtml);
+            if (window.UI) window.UI.openBottomSheet('sheet-deep-analytics-records', triggerEl);
+        };
+        const renderRankRows = (secKey, list, isSheet) => {
+            const sec = sections[secKey];
+            if (!list || list.length === 0) return isSheet ? `<div style="padding: 24px 16px; text-align: center; font-size: 13px; color: var(--md-text-muted);">${sec.empty}</div>` : `<small style="color: var(--md-text-muted);">${sec.empty}</small>`;
+            return list.map((row, idx) => {
+                const sId = qEsc(row.id);
+                const rowBorder = isSheet || idx < list.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
+                const pad = isSheet ? '12px 16px' : '12px 4px';
+                let subLine = '';
+                if (secKey === 'customers') subLine = `<small style="display: block; font-size: 11px; color: var(--md-text-muted);">Docs: ${row.docCount} | ${row.pct}% of Sales</small>`;
+                else if (secKey === 'suppliers') subLine = `<small style="display: block; font-size: 11px; color: var(--md-text-muted);">Docs: ${row.docCount} | ${row.pct}% of Spend</small>`;
+                return `<div class="tap-target" onclick="if(window._openDeepAnalyticsRecords) window._openDeepAnalyticsRecords('${secKey}', '${sId}', this)" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: ${pad}; ${rowBorder} cursor: pointer;"><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 14px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${idx + 1}. ${esc(row.name)}</strong>${subLine}</div><strong style="flex-shrink: 0; color: ${sec.color}; font-size: 15px; font-variant-numeric: tabular-nums;">${fmt(row.total)}</strong></div>`;
+            }).join('');
+        };
+        window._openDeepAnalyticsAll = (secKey, triggerEl) => {
+            const sec = sections[secKey];
+            if (!sec) return;
+            const prevAll = document.getElementById('sheet-deep-analytics-all');
+            if (prevAll) prevAll.remove();
+            const secTotal = sec.items.reduce((sum, r) => sum + (parseFloat(r.total) || 0), 0);
+            window._filterDeepAnalyticsAll = (q) => {
+                const host = document.getElementById('deep-analytics-all-list');
+                if (!host) return;
+                const term = String(q || '').trim().toLowerCase();
+                const filtered = !term ? sec.items : sec.items.filter(r => window.fuzzyMatch ? window.fuzzyMatch(term, r.name) : String(r.name || '').toLowerCase().includes(term));
+                host.innerHTML = renderRankRows(secKey, filtered, true);
+            };
+            const allHtml = `<div id="sheet-deep-analytics-all" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;"><strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(sec.allTitle)}</strong><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-deep-analytics-all')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${sec.items.length} Item${sec.items.length === 1 ? '' : 's'} • ${esc(badgeTxt)}</span><strong style="font-size: 15px; font-weight: 800; color: ${sec.color}; font-variant-numeric: tabular-nums;">${fmt(secTotal)}</strong></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input type="text" placeholder="Search..." autocomplete="off" oninput="if(window._filterDeepAnalyticsAll) window._filterDeepAnalyticsAll(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;"></div></div><div id="deep-analytics-all-list" style="padding-bottom: 18px;">${renderRankRows(secKey, sec.items, true)}</div></div></div>`;
+            document.body.insertAdjacentHTML('beforeend', allHtml);
+            if (window.UI) window.UI.openBottomSheet('sheet-deep-analytics-all', triggerEl);
+        };
         let suppCard = document.getElementById('analytics-top-suppliers-card');
         if (!suppCard) {
             const expCard = document.getElementById('analytics-top-expenses').parentElement;
@@ -8161,19 +8384,25 @@ if (data.id && splitConfirmed) {
             suppCard.innerHTML = `<strong style="color: #d84315; font-size: 14px; text-transform: uppercase; display: block; margin-bottom: 12px; border-bottom: 1px solid var(--md-outline-variant); padding-bottom: 8px;">Top Suppliers</strong><div id="analytics-top-suppliers"></div>`;
             expCard.parentNode.insertBefore(suppCard, expCard);
         }
-        document.getElementById('analytics-top-suppliers').innerHTML = suppHtml || '<small style="color: var(--md-text-muted);">No supplier data available.</small>';
-
-        // 4. Top Expenses
-        const expMap = {};
-        expenses.forEach(e => { expMap[e.category] = (expMap[e.category] || 0) + (parseFloat(e.amount) || 0); });
-        
-        const topExpenses = Object.keys(expMap).map(cat => ({ cat, total: expMap[cat] })).filter(e => e.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
-        let expHtml = topExpenses.map((e, idx) => {
-            const safeCat = String(e.cat || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-            const rowBorder = idx < topExpenses.length - 1 ? 'border-bottom: 1px solid var(--md-outline-variant);' : '';
-            return `<div class="tap-target" onclick="if(window._openDeepExpense) window._openDeepExpense('${safeCat}')" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 4px; ${rowBorder} cursor: pointer;"><span style="font-size: 14px; font-weight: 600; color: var(--md-on-surface);">${idx + 1}. ${e.cat}</span><strong style="color: var(--md-error); font-size: 15px;">₹${e.total.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong></div>`;
-        }).join('');
-        document.getElementById('analytics-top-expenses').innerHTML = expHtml || '<small style="color: var(--md-text-muted);">No expense data available.</small>';
+        const updateCardViewAll = (hostId, secKey) => {
+            const host = document.getElementById(hostId);
+            if (!host || !host.parentElement) return;
+            const sec = sections[secKey];
+            const hdr = host.parentElement.querySelector(':scope > strong');
+            if (hdr) {
+                hdr.style.display = 'flex';
+                hdr.style.justifyContent = 'space-between';
+                hdr.style.alignItems = 'center';
+                hdr.style.gap = '8px';
+                const btnHtml = sec.items.length > 5 ? `<button type="button" class="tap-target" onclick="if(window._openDeepAnalyticsAll) window._openDeepAnalyticsAll('${secKey}', this)" style="border: none; background: rgba(0, 97, 164, 0.12); color: var(--md-primary); font-size: 11px; font-weight: 700; text-transform: none; padding: 4px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap;">View All (${sec.items.length})</button>` : '';
+                hdr.innerHTML = `<span>${esc(sec.title)}</span>${btnHtml}`;
+            }
+            host.innerHTML = renderRankRows(secKey, sec.items.slice(0, 5), false);
+        };
+        updateCardViewAll('analytics-top-products', 'products');
+        updateCardViewAll('analytics-top-customers', 'customers');
+        updateCardViewAll('analytics-top-suppliers', 'suppliers');
+        updateCardViewAll('analytics-top-expenses', 'expenses');
     },
 
     // ==========================================
@@ -11415,7 +11644,7 @@ if (data.id && splitConfirmed) {
             });
             window.enhanceSolloFlatpickr(fp, "HISTORICAL STOCK SNAPSHOT");
             if (fp.calendarContainer) {
-                const okBtn = fp.calendarContainer.querySelector("[data-fp-action=\"ok\"]");
+                const okBtn = fp.calendarContainer.querySelector(".sollo-fp-ok, [data-fp-action=\"ok\"]");
                 if (okBtn) {
                     okBtn.addEventListener("click", () => {
                         settled = true;
@@ -14322,7 +14551,7 @@ if (data.id && splitConfirmed) {
             const oldOverlay = document.getElementById('bank-ledger-overlay');
             if (oldOverlay) oldOverlay.remove();
 
-            let sheetHTML = `<div id="sheet-bank-ledger-select" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+            let sheetHTML = `<div id="sheet-bank-ledger-select" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
                 <div style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:12px;">
@@ -14379,7 +14608,7 @@ window.triggerKhataReport = async () => {
     const oldOverlay = document.getElementById('khata-overlay');
     if (oldOverlay) oldOverlay.remove();
 
-    let sheetHTML = `<div id="sheet-khata-select" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+    let sheetHTML = `<div id="sheet-khata-select" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
         <div style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
             <div class="sheet-sticky-glass sheet-sticky-flush">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -14638,7 +14867,7 @@ window.executeAccountReport = async (accountId) => {
     let viewerHTML = `
     <div id="activity-account-viewer" class="activity-screen" style="z-index: ${_z}; display: flex; flex-direction: column;">
         <div class="activity-header" style="justify-content: center; position: relative;">
-            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;" onclick="const v = document.getElementById('activity-account-viewer'); if(v) { v.classList.remove('open'); setTimeout(() => v.remove(), 350); }">arrow_back</span>
+            <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;" onclick="const v = document.getElementById('activity-account-viewer'); if(v) { if(window.closeSolloViewerWithMorph) window.closeSolloViewerWithMorph(v); else { v.classList.remove('open'); setTimeout(() => v.remove(), 350); } }">arrow_back</span>
             <strong style="font-size: 18px; font-weight: 600;">Account Statement</strong>
             <div class="tap-target" onclick="if(window._exportAccountVectorPDF) window._exportAccountVectorPDF()" style="position: absolute; right: 16px; width: 36px; height: 36px; border-radius: 50%; background: rgba(186, 26, 26, 0.1); color: var(--md-error); display: flex; align-items: center; justify-content: center; box-shadow: none;">
                 <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
@@ -14656,10 +14885,9 @@ window.executeAccountReport = async (accountId) => {
     
     document.body.insertAdjacentHTML('beforeend', viewerHTML);
     
-    setTimeout(() => {
-        document.getElementById('activity-account-viewer').classList.add('open');
-        window.Utils.showToast("✅ Statement Ready!");
-    }, 50);
+    if (window.UI && UI.openActivity) UI.openActivity('activity-account-viewer');
+    else document.getElementById('activity-account-viewer').classList.add('open');
+    window.Utils.showToast("✅ Statement Ready!");
 };
 // --- NEW CODE: Module Initialization ---
 window.app = app; // Explicitly map to window to protect your HTML buttons
@@ -15000,7 +15228,7 @@ window.AnalyticsEngine = {
             <div style="background:var(--md-surface, #ffffff); color:var(--md-on-surface, #0f172a); padding:0; border-radius:16px; width:100%; max-width:440px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
                 <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--md-outline-variant); padding: 16px 20px;">
                     <h3 style="margin:0; color:var(--md-on-surface); font-size:17px; font-weight:800;">${title}</h3>
-                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="document.getElementById('${modalId}').remove(); document.body.style.overflow='';"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('${modalId}'); if(el && window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(el, () => { document.body.style.overflow=''; }); else { if(el) el.remove(); document.body.style.overflow=''; }"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
                 <div style="background:var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); color:${summaryColor}; padding:14px 20px; font-weight:800; font-size: 14px; text-align:center;">
                     ${summaryText}
@@ -15010,8 +15238,29 @@ window.AnalyticsEngine = {
                 </div>
             </div>
         `;
-        document.body.style.overflow = 'hidden'; // Lock background scrolling
-        document.body.appendChild(overlay);
+        document.body.style.overflow = 'hidden';
+        const rawSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+        const src = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
+        const card = overlay.firstElementChild;
+        if (document.startViewTransition && src && card) {
+            overlay._morphSource = src;
+            UI.state.lastTappedTrigger = null;
+            src.style.viewTransitionName = 'app-morph';
+            const vt = document.startViewTransition(() => {
+                src.style.viewTransitionName = '';
+                document.body.appendChild(overlay);
+                card.style.viewTransitionName = 'app-morph';
+            });
+            vt.finished.then(() => {
+                if (src.isConnected) src.style.viewTransitionName = '';
+                if (card.isConnected) card.style.viewTransitionName = '';
+            }).catch(() => {
+                if (src.isConnected) src.style.viewTransitionName = '';
+                if (card.isConnected) card.style.viewTransitionName = '';
+            });
+        } else {
+            document.body.appendChild(overlay);
+        }
     },
 
     runProfitLeakageAudit: async () => {
@@ -15657,7 +15906,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
             </div>
         `).join('');
     const sheetHtml = `
-        <div id="sheet-bs-detail" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true">
+        <div id="sheet-bs-detail" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
             <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface);">
                 <div class="sheet-sticky-glass sheet-sticky-flush">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px;">

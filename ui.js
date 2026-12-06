@@ -49,7 +49,10 @@ const UI = {
         document.addEventListener('pointerdown', (e) => {
             const clickedCard = e.target.closest('.m3-card, .list-card');
             UI.state.lastClickedCard = clickedCard || null;
-        }, { passive: true });
+            const tappedEl = e.target.closest('.tap-target, button, .premium-row, .list-card, .m3-card, [onclick]');
+            UI.state.lastTappedTrigger = tappedEl || null;
+            UI.state.lastTappedAt = tappedEl ? Date.now() : 0;
+        }, { passive: true, capture: true });
         
         // 🚨 ENTERPRISE UPGRADE: DYNAMIC MOBILE KEYBOARD ENGINE
         // This intercepts every input globally the millisecond it is tapped! 
@@ -827,21 +830,21 @@ const UI = {
             }
         };
 
-        // 🚨 ENTERPRISE FIX: The Container Transform Morphing Engine
-        if (document.startViewTransition && UI.state.lastClickedCard && UI.state.lastClickedCard.isConnected && UI.state.lastClickedCard.offsetParent !== null) {
-            const card = UI.state.lastClickedCard;
-            UI.state.lastOpenedCard = card; // Save for the closing reverse-morph!
-            
-            // 1. Give the tag ONLY to the card for the "Before" snapshot
+        const recentTap = (UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 600)) ? UI.state.lastTappedTrigger : null;
+        const morphCard = (UI.state.lastClickedCard && UI.state.lastClickedCard.isConnected && UI.state.lastClickedCard.offsetParent !== null) ? UI.state.lastClickedCard : ((recentTap && recentTap.isConnected && recentTap.offsetParent !== null) ? recentTap : null);
+        UI.state.lastClickedCard = null;
+        UI.state.lastTappedTrigger = null;
+        if (document.startViewTransition && morphCard) {
+            const card = morphCard;
+            a._morphSource = card;
+            UI.state.lastOpenedCard = card;
             card.style.viewTransitionName = 'app-morph';
-            a.style.viewTransitionName = ''; 
-            
+            a.style.viewTransitionName = '';
             const transition = document.startViewTransition(() => {
-                // 2. Pass the baton: Take tag from the card, give ONLY to the screen
-                card.style.viewTransitionName = ''; 
-                a.style.viewTransitionName = 'app-morph'; 
-                
-                // 3. Instantly snap the screen open for the "After" snapshot
+                card.style.viewTransitionName = '';
+                a.style.viewTransitionName = 'app-morph';
+                const oldTransition = a.style.transition;
+                a.style.transition = 'none';
                 let highestZ = 4000;
                 document.querySelectorAll('.activity-screen.open, .bottom-sheet.open, #sheet-party-due-aging').forEach(el => {
                     const z = parseInt(window.getComputedStyle(el).zIndex, 10);
@@ -850,9 +853,10 @@ const UI = {
                 a.style.zIndex = highestZ + 10;
                 a.classList.remove('hidden');
                 a.style.display = 'flex';
-                a.classList.add('open'); // Force open instantly for the camera snapshot
+                a.classList.add('open');
+                void a.offsetWidth;
+                a.style.transition = oldTransition;
                 if (window.evaluateSmartZoom) setTimeout(window.evaluateSmartZoom, 100);
-                
                 if (activityId === 'activity-sales-form') UI.state.activeActivity = 'sales';
                 else if (activityId === 'activity-purchase-form') UI.state.activeActivity = 'purchase';
                 else if (activityId === 'activity-payment-in-form' && (!window.app || !window.app.state.currentReceiptId)) {
@@ -863,15 +867,14 @@ const UI = {
                     if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
                 }
             });
-            
             transition.finished.then(() => {
                 a.style.viewTransitionName = '';
             }).catch(() => {
                 card.style.viewTransitionName = '';
                 a.style.viewTransitionName = '';
             });
-            UI.state.lastClickedCard = null;
         } else {
+            a._morphSource = null;
             applyOpen();
         }
     },
@@ -947,40 +950,27 @@ const UI = {
         };
 
         // 🚨 ENTERPRISE FIX: The Reverse Container Transform
-        if (document.startViewTransition && UI.state.lastOpenedCard && UI.state.lastOpenedCard.isConnected && UI.state.lastOpenedCard.offsetParent !== null) {
-            const card = UI.state.lastOpenedCard;
-            
-            // Capture the current scroll position of the list BEFORE the animation starts
+        const closeCard = (a._morphSource && a._morphSource.isConnected) ? a._morphSource : ((UI.state.lastOpenedCard && UI.state.lastOpenedCard.isConnected) ? UI.state.lastOpenedCard : null);
+        a._morphSource = null;
+        if (document.startViewTransition && closeCard) {
+            const card = closeCard;
             const scrollContainer = document.querySelector('.main-content');
             const currentScroll = (savedMainScroll !== null && !isNaN(savedMainScroll)) ? savedMainScroll : (scrollContainer ? scrollContainer.scrollTop : 0);
-            
-            // 1. Give the tag ONLY to the screen for the "Before" snapshot
             a.style.viewTransitionName = 'app-morph';
-            if (card.isConnected) card.style.viewTransitionName = ''; 
-            
+            if (card.isConnected) card.style.viewTransitionName = '';
             const transition = document.startViewTransition(() => {
-                // 2. Pass the baton: Take tag from the screen, give ONLY to the card
-                a.style.viewTransitionName = ''; 
-                if (card.isConnected) card.style.viewTransitionName = 'app-morph'; 
-                
-                // 3. THE TIME FREEZE: Temporarily kill old CSS sliding animations!
+                a.style.viewTransitionName = '';
                 const oldTransition = a.style.transition;
                 a.style.transition = 'none';
-                
-                // Instantly hide the screen for the "After" snapshot
                 a.classList.remove('open');
                 a.classList.add('hidden');
                 a.style.display = '';
-                a.style.zIndex = ''; 
+                a.style.zIndex = '';
                 window.softwareBackLock = false;
-                
-                // Force the browser to repaint instantly for the perfect snapshot
+                if (scrollContainer) scrollContainer.scrollTop = currentScroll;
+                if (card.isConnected && card.offsetParent !== null) card.style.viewTransitionName = 'app-morph';
                 void a.offsetWidth;
                 a.style.transition = oldTransition;
-                
-                // Restore the exact scroll position so the list doesn't jump!
-                if (scrollContainer) scrollContainer.scrollTop = currentScroll;
-                
                 if (activityId === 'activity-sales-form' || activityId === 'activity-purchase-form') {
                     UI.state.activeActivity = null;
                     window.salesObservableItems = null;
@@ -995,16 +985,15 @@ const UI = {
                     }
                 }
             });
-            
             transition.finished.then(() => {
                 if (card.isConnected) card.style.viewTransitionName = '';
-                UI.state.lastOpenedCard = null;
+                if (UI.state.lastOpenedCard === card) UI.state.lastOpenedCard = null;
                 restoreMainScroll();
                 requestAnimationFrame(restoreMainScroll);
             }).catch(() => {
                 if (card.isConnected) card.style.viewTransitionName = '';
                 a.style.viewTransitionName = '';
-                UI.state.lastOpenedCard = null;
+                if (UI.state.lastOpenedCard === card) UI.state.lastOpenedCard = null;
                 restoreMainScroll();
                 window.softwareBackLock = false;
             });
@@ -4119,46 +4108,110 @@ const UI = {
     // ==========================================
     // 6. BOTTOM SHEETS & PRODUCT CRUD
     // ==========================================
-    openBottomSheet: (sheetId) => {
+    openBottomSheet: (sheetId, morphSource) => {
         const bttSheet = document.getElementById('sollo-back-to-top');
         if (bttSheet) bttSheet.classList.remove('visible');
         const sheet = document.getElementById(sheetId);
         const overlay = document.getElementById('sheet-overlay');
         if (sheet && !sheet.classList.contains('open') && window.pushSolloHistoryState) window.pushSolloHistoryState();
-        
-        if (sheet && sheet.classList.contains('open')) return; 
-
-        // ENTERPRISE FIX: Removed manual history push! index.html handles this automatically.
-
-        if (sheet) {
-            // ENTERPRISE UPGRADE: Z-Index Auto-Incrementer for Stacked Sheets!
-            let highestZ = 5100; // Base sheet level
+        if (sheet && sheet.classList.contains('open')) return;
+        const skipMorph = sheetId === 'haptic-menu' || sheetId === 'sheet-install-app';
+        const autoSrc = (!morphSource && !skipMorph && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 600)) ? UI.state.lastTappedTrigger : null;
+        const activeMorphSource = morphSource || autoSrc;
+        UI.state.lastTappedTrigger = null;
+        const canMorph = !!(sheet && !skipMorph && activeMorphSource && activeMorphSource.isConnected && activeMorphSource.offsetParent !== null && document.startViewTransition);
+        if (canMorph) {
+            let highestZ = 5100;
+            let lowestSheetZ = Infinity;
+            const openSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(el => el.id !== sheetId);
             document.querySelectorAll('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging').forEach(el => {
                 const z = parseInt(window.getComputedStyle(el).zIndex, 10);
                 if (!isNaN(z) && z > highestZ) highestZ = z;
             });
-            
-            // Push the new sheet higher than anything currently open
-            sheet.style.zIndex = highestZ + 10;
-            
-            // Push the dark overlay right between the old sheet and the new sheet
-            if (overlay) overlay.style.zIndex = highestZ + 5;
-
-            sheet.classList.remove('hidden');
-            sheet.style.display = 'flex';
-            void sheet.offsetWidth;
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => { sheet.classList.add('open'); });
+            openSheets.forEach(el => {
+                const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+                if (!isNaN(z) && z < lowestSheetZ) lowestSheetZ = z;
             });
-        }
-        if (overlay) {
-            overlay.classList.remove('hidden');
-            overlay.style.display = 'block';
-            document.body.style.overflow = 'hidden';
-            void overlay.offsetWidth;
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => overlay.classList.add('open'));
+            const isStackedSheet = openSheets.length > 0;
+            sheet._morphSource = activeMorphSource;
+            activeMorphSource.style.viewTransitionName = 'app-morph';
+            sheet.style.viewTransitionName = '';
+            const vt = document.startViewTransition(() => {
+                activeMorphSource.style.viewTransitionName = '';
+                sheet.style.viewTransitionName = 'app-morph';
+                const oldSheetTr = sheet.style.transition;
+                sheet.style.transition = 'none';
+                sheet.classList.remove('sheet-behind', 'hidden');
+                sheet.style.zIndex = highestZ + 10;
+                sheet.style.display = 'flex';
+                sheet.classList.add('open');
+                if (isStackedSheet) {
+                    openSheets.forEach(el => {
+                        el.classList.add('sheet-behind');
+                        el.style.visibility = 'hidden';
+                        el.style.pointerEvents = 'none';
+                    });
+                    if (overlay && lowestSheetZ !== Infinity) overlay.style.zIndex = lowestSheetZ - 5;
+                } else if (overlay) {
+                    overlay.style.zIndex = highestZ + 5;
+                }
+                if (overlay) {
+                    const oldOvTr = overlay.style.transition;
+                    overlay.style.transition = 'none';
+                    overlay.classList.remove('hidden');
+                    overlay.style.display = 'block';
+                    overlay.classList.add('open');
+                    document.body.style.overflow = 'hidden';
+                    void overlay.offsetWidth;
+                    overlay.style.transition = oldOvTr;
+                }
+                void sheet.offsetWidth;
+                sheet.style.transition = oldSheetTr;
             });
+            vt.finished.then(() => {
+                sheet.style.viewTransitionName = '';
+            }).catch(() => {
+                activeMorphSource.style.viewTransitionName = '';
+                sheet.style.viewTransitionName = '';
+            });
+        } else {
+            if (sheet) {
+                let highestZ = 5100;
+                let lowestSheetZ = Infinity;
+                const openSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(el => el.id !== sheetId);
+                document.querySelectorAll('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging').forEach(el => {
+                    const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+                    if (!isNaN(z) && z > highestZ) highestZ = z;
+                });
+                openSheets.forEach(el => {
+                    const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+                    if (!isNaN(z) && z < lowestSheetZ) lowestSheetZ = z;
+                });
+                sheet.classList.remove('sheet-behind');
+                sheet.style.zIndex = highestZ + 10;
+                const isStackedDrilldown = sheet.classList.contains('drilldown-sheet') && openSheets.length > 0;
+                if (isStackedDrilldown) {
+                    openSheets.forEach(el => el.classList.add('sheet-behind'));
+                    if (overlay && lowestSheetZ !== Infinity) overlay.style.zIndex = lowestSheetZ - 5;
+                } else if (overlay) {
+                    overlay.style.zIndex = highestZ + 5;
+                }
+                sheet.classList.remove('hidden');
+                sheet.style.display = 'flex';
+                void sheet.offsetWidth;
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => { sheet.classList.add('open'); });
+                });
+            }
+            if (overlay) {
+                overlay.classList.remove('hidden');
+                overlay.style.display = 'block';
+                document.body.style.overflow = 'hidden';
+                void overlay.offsetWidth;
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => overlay.classList.add('open'));
+                });
+            }
         }
         
         // UPGRADE: Dynamic Status Bar Colors!
@@ -4241,9 +4294,75 @@ const UI = {
             document.querySelectorAll('.flatpickr-calendar.open').forEach(p => p.classList.remove('open'));
         }
 
+        const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(s => s.id !== sheetId);
+        const overlay = document.getElementById('sheet-overlay');
+        if (sheet._morphSource && document.startViewTransition) {
+            const src = sheet._morphSource;
+            sheet._morphSource = null;
+            sheet.style.viewTransitionName = 'app-morph';
+            if (src.isConnected) src.style.viewTransitionName = '';
+            const vt = document.startViewTransition(() => {
+                sheet.style.viewTransitionName = '';
+                const oldSheetTr = sheet.style.transition;
+                sheet.style.transition = 'none';
+                sheet.classList.remove('open');
+                sheet.classList.add('hidden');
+                sheet.style.display = '';
+                sheet.style.zIndex = '';
+                if (remainingSheets.length > 0) {
+                    let highestZ = 5100;
+                    let topRemaining = null;
+                    let lowestZ = Infinity;
+                    remainingSheets.forEach(el => {
+                        const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+                        if (!isNaN(z) && z >= highestZ) { highestZ = z; topRemaining = el; }
+                        if (!isNaN(z) && z < lowestZ) lowestZ = z;
+                    });
+                    if (topRemaining) {
+                        topRemaining.classList.remove('sheet-behind');
+                        topRemaining.style.visibility = '';
+                        topRemaining.style.pointerEvents = '';
+                    }
+                    if (overlay) overlay.style.zIndex = (lowestZ !== Infinity ? lowestZ : highestZ) - 5;
+                } else if (overlay) {
+                    const oldOvTr = overlay.style.transition;
+                    overlay.style.transition = 'none';
+                    overlay.classList.remove('open');
+                    overlay.classList.add('hidden');
+                    overlay.style.zIndex = '';
+                    UI.resetStatusBarColor();
+                    document.body.style.overflow = '';
+                    void overlay.offsetWidth;
+                    overlay.style.transition = oldOvTr;
+                }
+                if (src.isConnected && src.offsetParent !== null) {
+                    src.style.viewTransitionName = 'app-morph';
+                }
+                void sheet.offsetWidth;
+                sheet.style.transition = oldSheetTr;
+            });
+            vt.finished.then(() => {
+                if (src.isConnected) src.style.viewTransitionName = '';
+                if (sheet && sheet.dataset && sheet.dataset.removeOnClose === 'true') sheet.remove();
+                window.softwareBackLock = false;
+            }).catch(() => {
+                if (src.isConnected) src.style.viewTransitionName = '';
+                sheet.style.viewTransitionName = '';
+                if (sheet && sheet.dataset && sheet.dataset.removeOnClose === 'true') sheet.remove();
+                window.softwareBackLock = false;
+            });
+            if ((sheetId === 'sheet-payment-in' || sheetId === 'sheet-payment-out') && typeof app !== 'undefined' && app.state) {
+                app.state.currentReceiptId = null;
+            }
+            if (sheetId === 'sheet-stock-adjustment' && typeof app !== 'undefined' && app.state) {
+                app.state.currentAdjustmentId = null;
+            }
+            if (sheetId === 'sheet-contra-transfer' && typeof app !== 'undefined' && app.state) {
+                app.state.currentContraId = null;
+            }
+            return;
+        }
         sheet.classList.remove('open');
-
-        // ENTERPRISE FIX: Destroy the custom Haptic, Bank Ledger, & Khata Overlays immediately!
         if (sheetId === 'haptic-menu') {
             const hOverlay = document.getElementById('haptic-overlay');
             if (hOverlay) {
@@ -4251,10 +4370,6 @@ const UI = {
                 setTimeout(() => hOverlay.classList.add('hidden'), 300);
             }
         }
-        // --- ENTERPRISE FIX: MULTI-LAYER OVERLAY PROTECTOR ---
-        // Only close the dark overlay if NO OTHER bottom sheets are currently open
-        const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(s => s.id !== sheetId);
-        const overlay = document.getElementById('sheet-overlay');
 
         if (remainingSheets.length === 0 && overlay) {
             overlay.classList.remove('open');
@@ -4262,11 +4377,15 @@ const UI = {
             UI.awaitAnim(overlay, 350).then(() => { if (!overlay.classList.contains('open')) overlay.style.zIndex = ''; });
         } else if (remainingSheets.length > 0 && overlay) {
             let highestZ = 5100;
+            let topRemaining = null;
+            let lowestZ = Infinity;
             remainingSheets.forEach(el => {
                 const z = parseInt(window.getComputedStyle(el).zIndex, 10);
-                if (!isNaN(z) && z > highestZ) highestZ = z;
+                if (!isNaN(z) && z >= highestZ) { highestZ = z; topRemaining = el; }
+                if (!isNaN(z) && z < lowestZ) lowestZ = z;
             });
-            overlay.style.zIndex = highestZ - 5;
+            if (topRemaining) topRemaining.classList.remove('sheet-behind');
+            overlay.style.zIndex = (lowestZ !== Infinity ? lowestZ : highestZ) - 5;
         }
 
         // Wait for the exact native CSS transition to finish before hiding!
@@ -6690,9 +6809,17 @@ const closeTopmostView = () => {
     setTimeout(() => { window.isHardwareSwiping = false; }, 400);
 
     // 0. Catch Custom Select / AI Analytics / Month Picker Modals first so they never orphan over PDF or Split Payment
-    const topSelectOrAiModal = document.querySelector('[id^="ai-analytics-modal-"], #sollo-month-picker-overlay');
+    const monthPickerModal = document.getElementById('sollo-month-picker-overlay');
+    if (monthPickerModal) {
+        const cancelBtn = document.getElementById('sollo-mp-cancel');
+        if (cancelBtn) cancelBtn.click();
+        else monthPickerModal.remove();
+        return true;
+    }
+    const topSelectOrAiModal = document.querySelector('[id^="ai-analytics-modal-"]');
     if (topSelectOrAiModal) {
-        topSelectOrAiModal.remove();
+        if (window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(topSelectOrAiModal);
+        else topSelectOrAiModal.remove();
         if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer')) document.body.style.overflow = '';
         return true;
     }
@@ -6733,15 +6860,10 @@ const closeTopmostView = () => {
         splitCancel.click();
         return true;
     }
-    const aiModal = document.querySelector('[id^="ai-analytics-modal-"], #sollo-month-picker-overlay');
-    if (aiModal) {
-        aiModal.remove();
-        document.body.style.overflow = '';
-        return true;
-    }
     const openSubPopup = Array.from(document.querySelectorAll('.sub-modal-overlay[id^="popup-"]')).find(el => el.style.display === 'flex');
     if (openSubPopup) {
-        openSubPopup.style.display = 'none';
+        if (window.closeSubPopupWithMorph) window.closeSubPopupWithMorph(openSubPopup);
+        else openSubPopup.style.display = 'none';
         return true;
     }
     const openFp = document.querySelector('.flatpickr-calendar.open');
@@ -6793,11 +6915,14 @@ const closeTopmostView = () => {
             return true;
         }
         if (topLayer.id === 'activity-khata-viewer' || topLayer.id === 'activity-account-viewer') {
-            topLayer.classList.remove('open');
-            setTimeout(() => {
-                topLayer.remove();
-                if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow = '';
-            }, 350);
+            if (window.closeSolloViewerWithMorph) window.closeSolloViewerWithMorph(topLayer);
+            else {
+                topLayer.classList.remove('open');
+                setTimeout(() => {
+                    topLayer.remove();
+                    if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging')) document.body.style.overflow = '';
+                }, 350);
+            }
             return true;
         }
         if (topLayer.classList.contains('bottom-sheet')) {
@@ -8429,7 +8554,120 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }, 150); // 150ms delay gives the database engine time to lock in
 });
-window.openSolloSelectModal = function(sel) {
+window.closeSolloModalWithMorph = function(overlay, onAfterClose) {
+    if (!overlay || !overlay.isConnected) {
+        if (onAfterClose) onAfterClose();
+        return;
+    }
+    const src = overlay._morphSource;
+    const card = overlay.querySelector('.sub-modal-card, .sollo-mp-card') || overlay.firstElementChild;
+    overlay._morphSource = null;
+    if (document.startViewTransition && card && src && src.isConnected && src.offsetParent !== null) {
+        card.style.viewTransitionName = 'app-morph';
+        src.style.viewTransitionName = '';
+        const vt = document.startViewTransition(() => {
+            card.style.viewTransitionName = '';
+            overlay.remove();
+            if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
+        });
+        vt.finished.then(() => {
+            if (src.isConnected) src.style.viewTransitionName = '';
+            if (onAfterClose) onAfterClose();
+        }).catch(() => {
+            if (src.isConnected) src.style.viewTransitionName = '';
+            if (overlay.isConnected) overlay.remove();
+            if (onAfterClose) onAfterClose();
+        });
+    } else {
+        overlay.remove();
+        if (onAfterClose) onAfterClose();
+    }
+};
+window.closeSolloViewerWithMorph = function(viewer, doClose) {
+    if (!viewer || !viewer.isConnected || viewer._morphClosing) return;
+    viewer._morphClosing = true;
+    const src = viewer._morphSource;
+    viewer._morphSource = null;
+    const restoreOverflow = () => {
+        if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer')) document.body.style.overflow = '';
+    };
+    if (document.startViewTransition && src && src.isConnected && src.offsetParent !== null) {
+        viewer.style.viewTransitionName = 'app-morph';
+        src.style.viewTransitionName = '';
+        const vt = document.startViewTransition(() => {
+            viewer.style.viewTransitionName = '';
+            if (typeof doClose === 'function') doClose();
+            if (viewer.isConnected) viewer.remove();
+            if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
+        });
+        vt.finished.then(() => {
+            if (src.isConnected) src.style.viewTransitionName = '';
+            restoreOverflow();
+        }).catch(() => {
+            if (src.isConnected) src.style.viewTransitionName = '';
+            if (viewer.isConnected) viewer.remove();
+            restoreOverflow();
+        });
+    } else {
+        if (typeof doClose === 'function') doClose();
+        if (viewer.isConnected) viewer.remove();
+        restoreOverflow();
+    }
+};
+(function() {
+    if (document.body && !document.body._solloViewerMorphPatched) {
+        document.body._solloViewerMorphPatched = true;
+        const origAppend = document.body.appendChild;
+        document.body.appendChild = function(node) {
+            const res = origAppend.call(this, node);
+            if (node && node.nodeType === 1 && (node.id === 'in-app-pdf-viewer' || node.id === 'in-app-excel-viewer')) {
+                const rawSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+                const src = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
+                if (src && document.startViewTransition) {
+                    node._morphSource = src;
+                    UI.state.lastTappedTrigger = null;
+                    const targetDisplay = node.style.display || 'flex';
+                    node.style.display = 'none';
+                    src.style.viewTransitionName = 'app-morph';
+                    node.style.viewTransitionName = '';
+                    const vt = document.startViewTransition(() => {
+                        src.style.viewTransitionName = '';
+                        if (node.isConnected) {
+                            node.style.display = targetDisplay;
+                            node.style.viewTransitionName = 'app-morph';
+                        }
+                    });
+                    vt.finished.then(() => {
+                        if (src.isConnected) src.style.viewTransitionName = '';
+                        if (node.isConnected) {
+                            node.style.viewTransitionName = '';
+                            if (node.style.display === 'none') node.style.display = targetDisplay;
+                        }
+                    }).catch(() => {
+                        if (src.isConnected) src.style.viewTransitionName = '';
+                        if (node.isConnected) {
+                            node.style.viewTransitionName = '';
+                            node.style.display = targetDisplay;
+                        }
+                    });
+                }
+            }
+            return res;
+        };
+        document.addEventListener('click', (e) => {
+            const closeBtn = e.target && e.target.closest ? e.target.closest('#btn-close-pdf-loaded, #btn-close-pdf-loading, #excel-action-close') : null;
+            if (!closeBtn) return;
+            const viewer = closeBtn.closest('#in-app-pdf-viewer, #in-app-excel-viewer');
+            if (!viewer || viewer._morphClosing) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            window.closeSolloViewerWithMorph(viewer, () => {
+                if (typeof closeBtn.onclick === 'function') closeBtn.onclick();
+            });
+        }, true);
+    }
+})();
+window.openSolloSelectModal = function(sel, swapFromOverlay) {
     if (!sel || !sel.options || sel.options.length === 0) return;
     if (window.pushSolloHistoryState) window.pushSolloHistoryState();
     const oldEl = document.getElementById('ai-analytics-modal-select');
@@ -8438,7 +8676,7 @@ window.openSolloSelectModal = function(sel) {
     overlay.id = 'ai-analytics-modal-select';
     overlay.className = 'sub-modal-overlay';
     overlay.style.cssText = 'display: flex; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.55); z-index: 999999; align-items: center; justify-content: center; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);';
-    overlay.onclick = function() { overlay.remove(); };
+    overlay.onclick = function() { window.closeSolloModalWithMorph(overlay); };
     let title = 'Select Option';
     const row = sel.closest('.premium-row');
     if (row) {
@@ -8467,20 +8705,58 @@ window.openSolloSelectModal = function(sel) {
         const safeText = (opt.text || opt.value || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         return `<div class="sub-radio-row ${isSel ? 'selected' : ''}" data-idx="${idx}" style="padding: 14px 20px;"><span class="sub-radio-text" style="font-size: 15px; font-weight: ${isSel ? '700' : '500'};">${safeText}</span><div class="sub-radio-circle"></div></div>`;
     }).join('');
-    overlay.innerHTML = `<div class="sub-modal-card" onclick="event.stopPropagation()" style="width: 86%; max-width: 340px; max-height: 75vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;"><div style="padding: 18px 20px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;"><span>${title || 'Select Option'}</span><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('ai-analytics-modal-select'); if(el) el.remove();"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="flex: 1; overflow-y: auto; padding: 4px 0;">${optsHtml}</div></div>`;
+    overlay.innerHTML = `<div class="sub-modal-card" onclick="event.stopPropagation()" style="width: 86%; max-width: 340px; max-height: 75vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;"><div style="padding: 18px 20px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;"><span>${title || 'Select Option'}</span><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('ai-analytics-modal-select'); if(el && window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(el); else if(el) el.remove();"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="flex: 1; overflow-y: auto; padding: 4px 0;">${optsHtml}</div></div>`;
     overlay.querySelectorAll('.sub-radio-row').forEach(r => {
         r.onclick = function() {
             const idx = parseInt(this.getAttribute('data-idx'), 10);
-            if (!isNaN(idx) && sel.options[idx]) {
-                sel.selectedIndex = idx;
-                sel.value = sel.options[idx].value;
-                sel.dispatchEvent(new Event('change', { bubbles: true }));
-                sel.dispatchEvent(new Event('input', { bubbles: true }));
+            const isCustomDash = sel.id === 'dashboard-date-filter' && sel.options[idx] && sel.options[idx].value === 'custom';
+            const applySelection = () => {
+                if (!isNaN(idx) && sel.options[idx]) {
+                    sel.selectedIndex = idx;
+                    sel.value = sel.options[idx].value;
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    sel.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+            };
+            if (isCustomDash) {
+                window._solloPendingSwapOverlay = overlay;
+                applySelection();
+                if (window._solloPendingSwapOverlay === overlay) {
+                    window._solloPendingSwapOverlay = null;
+                    if (overlay.isConnected) overlay.remove();
+                }
+            } else {
+                window.closeSolloModalWithMorph(overlay, applySelection);
             }
-            overlay.remove();
         };
     });
-    document.body.appendChild(overlay);
+    const isFpSelect = (sel.classList && sel.classList.contains('flatpickr-monthDropdown-months')) || sel.id === 'sollo-fp-year-select';
+    const morphSrc = !isFpSelect ? (sel.closest('.premium-select-wrapper') || sel) : null;
+    const swapCard = (swapFromOverlay && swapFromOverlay.isConnected) ? (swapFromOverlay.querySelector('.sollo-mp-card, .sub-modal-card') || swapFromOverlay.firstElementChild) : null;
+    const fromEl = swapCard || morphSrc;
+    const card = overlay.querySelector('.sub-modal-card, .sollo-mp-card') || overlay.firstElementChild;
+    if (morphSrc && morphSrc.isConnected) overlay._morphSource = morphSrc;
+    if (document.startViewTransition && card && fromEl && fromEl.isConnected && fromEl.offsetParent !== null) {
+        fromEl.style.viewTransitionName = 'app-morph';
+        card.style.viewTransitionName = '';
+        const vt = document.startViewTransition(() => {
+            fromEl.style.viewTransitionName = '';
+            if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
+            document.body.appendChild(overlay);
+            card.style.viewTransitionName = 'app-morph';
+        });
+        vt.finished.then(() => {
+            card.style.viewTransitionName = '';
+        }).catch(() => {
+            fromEl.style.viewTransitionName = '';
+            card.style.viewTransitionName = '';
+            if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
+            if (!overlay.isConnected) document.body.appendChild(overlay);
+        });
+    } else {
+        if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
+        document.body.appendChild(overlay);
+    }
 };
 document.addEventListener('click', function(e) {
     if (!e.target || !e.target.closest) return;
@@ -8840,4 +9116,179 @@ document.addEventListener('click', function(e) {
             return;
         }
     });
+})();
+(function() {
+    window.openSubPopupWithMorph = function(popup, src) {
+        if (!popup) return;
+        if (window.pushSolloHistoryState) window.pushSolloHistoryState();
+        const card = popup.querySelector('.sub-modal-card');
+        const validSrc = (src && src.isConnected && src.offsetParent !== null) ? src : null;
+        popup._morphSource = validSrc;
+        if (document.startViewTransition && card && validSrc) {
+            validSrc.style.viewTransitionName = 'app-morph';
+            card.style.viewTransitionName = '';
+            const vt = document.startViewTransition(() => {
+                validSrc.style.viewTransitionName = '';
+                popup.style.display = 'flex';
+                card.style.viewTransitionName = 'app-morph';
+            });
+            vt.finished.then(() => {
+                if (validSrc.isConnected) validSrc.style.viewTransitionName = '';
+                card.style.viewTransitionName = '';
+            }).catch(() => {
+                if (validSrc.isConnected) validSrc.style.viewTransitionName = '';
+                card.style.viewTransitionName = '';
+                popup.style.display = 'flex';
+            });
+        } else {
+            popup.style.display = 'flex';
+        }
+    };
+    window.closeSubPopupWithMorph = function(popup, onInsideTransition) {
+        if (!popup || popup.style.display !== 'flex') {
+            if (typeof onInsideTransition === 'function') onInsideTransition();
+            if (popup) popup.style.display = 'none';
+            return;
+        }
+        const src = popup._morphSource;
+        const card = popup.querySelector('.sub-modal-card');
+        popup._morphSource = null;
+        if (document.startViewTransition && card && src && src.isConnected && src.offsetParent !== null) {
+            card.style.viewTransitionName = 'app-morph';
+            src.style.viewTransitionName = '';
+            const vt = document.startViewTransition(() => {
+                card.style.viewTransitionName = '';
+                if (typeof onInsideTransition === 'function') onInsideTransition();
+                popup.style.display = 'none';
+                if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
+            });
+            vt.finished.then(() => {
+                if (src.isConnected) src.style.viewTransitionName = '';
+                card.style.viewTransitionName = '';
+            }).catch(() => {
+                if (src.isConnected) src.style.viewTransitionName = '';
+                card.style.viewTransitionName = '';
+                popup.style.display = 'none';
+            });
+        } else {
+            if (typeof onInsideTransition === 'function') onInsideTransition();
+            popup.style.display = 'none';
+        }
+    };
+    document.addEventListener('click', (e) => {
+        const openBtn = e.target && e.target.closest ? e.target.closest('button.dropdown-btn[onclick*="popup-"]') : null;
+        if (openBtn) {
+            const match = (openBtn.getAttribute('onclick') || '').match(/getElementById\(['"](popup-[^'"]+)['"]\)/);
+            const popup = match ? document.getElementById(match[1]) : null;
+            if (popup) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                window.openSubPopupWithMorph(popup, openBtn);
+                return;
+            }
+        }
+        if (e.target && e.target.matches && e.target.matches('.sub-modal-overlay[id^="popup-"]') && e.target.style.display === 'flex') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            window.closeSubPopupWithMorph(e.target);
+            return;
+        }
+        const cancelBtn = e.target && e.target.closest ? e.target.closest('.sub-modal-overlay[id^="popup-"] button.dialog-text-btn[onclick*="none"]') : null;
+        if (cancelBtn) {
+            const popup = cancelBtn.closest('.sub-modal-overlay[id^="popup-"]');
+            if (popup && popup.style.display === 'flex') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                window.closeSubPopupWithMorph(popup);
+            }
+        }
+    }, true);
+    const wrapPickSubOption = () => {
+        if (typeof window.pickSubOption === 'function' && !window.pickSubOption._morphWrapped) {
+            const origPick = window.pickSubOption;
+            window.pickSubOption = function(inputId, value, text, modalId, element) {
+                const popup = document.getElementById(modalId);
+                if (!popup || popup.style.display !== 'flex') {
+                    return origPick(inputId, value, text, modalId, element);
+                }
+                if (element && element.parentNode) {
+                    Array.from(element.parentNode.children).forEach(el => el.classList.remove('selected'));
+                    element.classList.add('selected');
+                }
+                window.closeSubPopupWithMorph(popup, () => {
+                    origPick(inputId, value, text, modalId, element);
+                });
+            };
+            window.pickSubOption._morphWrapped = true;
+        }
+    };
+    wrapPickSubOption();
+    document.addEventListener('DOMContentLoaded', wrapPickSubOption);
+    if (document.body && !document.body._solloDateModalMorphPatched) {
+        document.body._solloDateModalMorphPatched = true;
+        const prevAppend = document.body.appendChild;
+        document.body.appendChild = function(node) {
+            const res = prevAppend.call(this, node);
+            if (node && node.nodeType === 1 && (node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal')) {
+                if (window.pushSolloHistoryState) window.pushSolloHistoryState();
+                const card = node.firstElementChild;
+                const rawSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+                const src = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
+                if (card && src && document.startViewTransition) {
+                    node._morphSource = src;
+                    UI.state.lastTappedTrigger = null;
+                    const targetDisplay = node.style.display || 'flex';
+                    node.style.display = 'none';
+                    src.style.viewTransitionName = 'app-morph';
+                    card.style.viewTransitionName = '';
+                    const vt = document.startViewTransition(() => {
+                        src.style.viewTransitionName = '';
+                        if (node.isConnected) {
+                            node.style.display = targetDisplay;
+                            card.style.viewTransitionName = 'app-morph';
+                        }
+                    });
+                    vt.finished.then(() => {
+                        if (src.isConnected) src.style.viewTransitionName = '';
+                        if (card.isConnected) card.style.viewTransitionName = '';
+                        if (node.isConnected && node.style.display === 'none') node.style.display = targetDisplay;
+                    }).catch(() => {
+                        if (src.isConnected) src.style.viewTransitionName = '';
+                        if (card.isConnected) card.style.viewTransitionName = '';
+                        if (node.isConnected) node.style.display = targetDisplay;
+                    });
+                }
+            }
+            return res;
+        };
+        document.addEventListener('click', (e) => {
+            const modal = e.target && e.target.closest ? e.target.closest('#sollo-pdf-date-modal, #sollo-item-date-modal') : null;
+            if (!modal || modal._morphClosing) return;
+            const isBackdrop = (e.target === modal);
+            const closeBtn = e.target.closest ? e.target.closest('#pdf-dr-cancel, #pdf-dr-close, #item-dr-cancel, #item-dr-close, #item-dr-apply, #item-dr-reset') : null;
+            if (!isBackdrop && !closeBtn) return;
+            const src = modal._morphSource;
+            const card = modal.firstElementChild;
+            if (!document.startViewTransition || !card || !src || !src.isConnected || src.offsetParent === null) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            modal._morphClosing = true;
+            modal._morphSource = null;
+            const trigger = closeBtn || modal.querySelector('#pdf-dr-cancel, #pdf-dr-close, #item-dr-cancel, #item-dr-close');
+            card.style.viewTransitionName = 'app-morph';
+            src.style.viewTransitionName = '';
+            const vt = document.startViewTransition(() => {
+                card.style.viewTransitionName = '';
+                if (trigger && typeof trigger.onclick === 'function') trigger.onclick();
+                if (modal.isConnected) modal.remove();
+                if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
+            });
+            vt.finished.then(() => {
+                if (src.isConnected) src.style.viewTransitionName = '';
+            }).catch(() => {
+                if (src.isConnected) src.style.viewTransitionName = '';
+                if (modal.isConnected) modal.remove();
+            });
+        }, true);
+    }
 })();

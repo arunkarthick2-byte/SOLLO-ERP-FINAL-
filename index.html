@@ -1346,31 +1346,80 @@ Data & Security</strong>
             const backdrop = document.getElementById('pin-setup-backdrop');
             if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
             if (backdrop && backdrop.parentElement !== document.body) document.body.appendChild(backdrop);
-
-            if (backdrop) {
-                backdrop.style.display = 'block';
-                requestAnimationFrame(() => { backdrop.style.opacity = '1'; });
-            }
-            if (modal) {
-                modal.style.display = 'flex';
-                requestAnimationFrame(() => { modal.classList.add('pin-modal-open'); });
+            const rawSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+            const src = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
+            if (document.startViewTransition && modal && src) {
+                modal._morphSource = src;
+                UI.state.lastTappedTrigger = null;
+                src.style.viewTransitionName = 'app-morph';
+                modal.style.viewTransitionName = '';
+                const vt = document.startViewTransition(() => {
+                    src.style.viewTransitionName = '';
+                    if (backdrop) {
+                        backdrop.style.display = 'block';
+                        backdrop.style.opacity = '1';
+                    }
+                    modal.style.display = 'flex';
+                    modal.classList.add('pin-modal-open');
+                    modal.style.viewTransitionName = 'app-morph';
+                });
+                vt.finished.then(() => {
+                    if (src.isConnected) src.style.viewTransitionName = '';
+                    if (modal.isConnected) modal.style.viewTransitionName = '';
+                }).catch(() => {
+                    if (src.isConnected) src.style.viewTransitionName = '';
+                    if (modal.isConnected) modal.style.viewTransitionName = '';
+                });
+            } else {
+                if (backdrop) {
+                    backdrop.style.display = 'block';
+                    requestAnimationFrame(() => { backdrop.style.opacity = '1'; });
+                }
+                if (modal) {
+                    modal.style.display = 'flex';
+                    requestAnimationFrame(() => { modal.classList.add('pin-modal-open'); });
+                }
             }
         };
-
         window.closePinSetupModal = () => {
             setupPinBuffer = '';
             setupFirstPin = '';
             isPinBusy = false;
             const modal = document.getElementById('sheet-pin-setup');
             const backdrop = document.getElementById('pin-setup-backdrop');
-            if (modal) modal.classList.remove('pin-modal-open');
-            if (backdrop) backdrop.style.opacity = '0';
-
-            setTimeout(() => {
-                if (modal) modal.style.display = 'none';
-                if (backdrop) backdrop.style.display = 'none';
-                clearAnyStuckBlur();
-            }, 200);
+            const src = modal ? modal._morphSource : null;
+            if (modal) modal._morphSource = null;
+            if (document.startViewTransition && modal && src && src.isConnected && src.offsetParent !== null) {
+                modal.style.viewTransitionName = 'app-morph';
+                src.style.viewTransitionName = '';
+                const vt = document.startViewTransition(() => {
+                    modal.style.viewTransitionName = '';
+                    modal.classList.remove('pin-modal-open');
+                    modal.style.display = 'none';
+                    if (backdrop) {
+                        backdrop.style.opacity = '0';
+                        backdrop.style.display = 'none';
+                    }
+                    if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
+                });
+                vt.finished.then(() => {
+                    if (src.isConnected) src.style.viewTransitionName = '';
+                    clearAnyStuckBlur();
+                }).catch(() => {
+                    if (src.isConnected) src.style.viewTransitionName = '';
+                    if (modal) { modal.classList.remove('pin-modal-open'); modal.style.display = 'none'; }
+                    if (backdrop) { backdrop.style.opacity = '0'; backdrop.style.display = 'none'; }
+                    clearAnyStuckBlur();
+                });
+            } else {
+                if (modal) modal.classList.remove('pin-modal-open');
+                if (backdrop) backdrop.style.opacity = '0';
+                setTimeout(() => {
+                    if (modal) modal.style.display = 'none';
+                    if (backdrop) backdrop.style.display = 'none';
+                    clearAnyStuckBlur();
+                }, 200);
+            }
         };
 
         window.pressSetupPin = (key) => {
@@ -5995,15 +6044,19 @@ Data & Security</strong>
                         altInput: true,      // Creates a visual clone for the user
                         altFormat: "d/m/Y",  // Displays as DD/MM/YYYY (Indian Standard)
                         defaultDate: el.value || null, // 🔥 Allows Completed/Shipped to be truly blank!
-                        // ENTERPRISE UI: Triggers the native Android/iOS date wheel for perfect mobile visibility!
-                        disableMobile: false
+                        disableMobile: true
                     });
                 }
 
                 // 🚨 UNIVERSAL MOBILE DATE SHIELD: Automatically syncs Flatpickr & mobileInput whenever .value is changed by JS!
                 if (!window.enhanceSolloFlatpickr) {
-                    window.enhanceSolloFlatpickr = function(fp) {
-                        if (!fp || !fp.calendarContainer || fp.calendarContainer.querySelector('.sollo-fp-header')) return;
+                    window.enhanceSolloFlatpickr = function(fp, subtitle) {
+                        if (!fp || !fp.calendarContainer) return;
+                        const existingSub = fp.calendarContainer.querySelector('.sollo-fp-sub');
+                        if (existingSub) {
+                            if (subtitle) existingSub.textContent = String(subtitle);
+                            return;
+                        }
                         fp.config.closeOnSelect = false;
                         const fmtHeader = function(d) {
                             const dt = d || (fp.selectedDates && fp.selectedDates[0]) || new Date();
@@ -6013,7 +6066,8 @@ Data & Security</strong>
                         };
                         const header = document.createElement('div');
                         header.className = 'sollo-fp-header';
-                        header.innerHTML = '<div class="sollo-fp-sub">Select date</div><div class="sollo-fp-title">' + fmtHeader() + '</div>';
+                        const safeSub = String(subtitle || 'Select date').replace(/</g, '&lt;');
+                        header.innerHTML = '<div class="sollo-fp-sub">' + safeSub + '</div><div class="sollo-fp-title">' + fmtHeader() + '</div>';
                         fp.calendarContainer.insertBefore(header, fp.calendarContainer.firstChild);
                         const titleEl = header.querySelector('.sollo-fp-title');
                         const isClearable = fp.input && (fp.input.id.includes('completed') || fp.input.id.includes('shipped') || fp.input.id === 'adv-item-from-date' || fp.input.id === 'adv-item-to-date');
@@ -6093,8 +6147,10 @@ Data & Security</strong>
                             const finalVal = fp.selectedDates[0] ? fp.formatDate(fp.selectedDates[0], 'Y-m-d') : '';
                             if (fp.input) {
                                 fp.input.value = finalVal;
-                                fp.input.dispatchEvent(new Event('input', { bubbles: true }));
-                                fp.input.dispatchEvent(new Event('change', { bubbles: true }));
+                                fp._afterCloseCb = function() {
+                                    fp.input.dispatchEvent(new Event('input', { bubbles: true }));
+                                    fp.input.dispatchEvent(new Event('change', { bubbles: true }));
+                                };
                             }
                             fp.close();
                         };
@@ -6110,6 +6166,99 @@ Data & Security</strong>
                                 }
                             }
                         });
+                        if (!fp._morphWrapped) {
+                            fp._morphWrapped = true;
+                            const getFpBackdrop = function() {
+                                let bd = document.getElementById('sollo-fp-backdrop');
+                                if (!bd) {
+                                    bd = document.createElement('div');
+                                    bd.id = 'sollo-fp-backdrop';
+                                    bd.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(15,23,42,0.52);z-index:999989;';
+                                    document.body.appendChild(bd);
+                                }
+                                return bd;
+                            };
+                            fp.config.onClose.push(function() {
+                                const bd = document.getElementById('sollo-fp-backdrop');
+                                if (bd) bd.style.display = 'none';
+                            });
+                            const rawOpen = fp.open.bind(fp);
+                            const rawClose = fp.close.bind(fp);
+                            fp.open = function(e, positionElement) {
+                                if (fp.isOpen) return rawOpen(e, positionElement);
+                                const baseSrc = (fp.altInput && fp.altInput.offsetParent !== null) ? fp.altInput : fp.input;
+                                const tapSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && UI.state.lastTappedTrigger.isConnected && UI.state.lastTappedTrigger.offsetParent !== null) ? UI.state.lastTappedTrigger : null;
+                                const src = (baseSrc && baseSrc.isConnected && baseSrc.offsetParent !== null) ? baseSrc : tapSrc;
+                                fp._morphFallbackSrc = (src === tapSrc) ? tapSrc : null;
+                                const cal = fp.calendarContainer;
+                                const bd = getFpBackdrop();
+                                bd.onclick = function() { fp.close(); };
+                                if (document.startViewTransition && cal && src && src.isConnected && src.offsetParent !== null) {
+                                    src.style.viewTransitionName = 'fp-morph';
+                                    cal.style.viewTransitionName = '';
+                                    const vt = document.startViewTransition(function() {
+                                        src.style.viewTransitionName = '';
+                                        bd.style.display = 'block';
+                                        rawOpen(e, positionElement);
+                                        cal.style.viewTransitionName = 'fp-morph';
+                                    });
+                                    vt.finished.then(function() {
+                                        cal.style.viewTransitionName = '';
+                                    }).catch(function() {
+                                        src.style.viewTransitionName = '';
+                                        cal.style.viewTransitionName = '';
+                                        bd.style.display = 'block';
+                                        if (!fp.isOpen) rawOpen(e, positionElement);
+                                    });
+                                } else {
+                                    bd.style.display = 'block';
+                                    rawOpen(e, positionElement);
+                                }
+                            };
+                            fp.close = function() {
+                                if (!fp.isOpen) return rawClose();
+                                const baseSrc = (fp.altInput && fp.altInput.offsetParent !== null) ? fp.altInput : fp.input;
+                                const src = (baseSrc && baseSrc.isConnected && baseSrc.offsetParent !== null) ? baseSrc : fp._morphFallbackSrc;
+                                fp._morphFallbackSrc = null;
+                                const cal = fp.calendarContainer;
+                                const bd = document.getElementById('sollo-fp-backdrop');
+                                if (document.startViewTransition && cal && src && src.isConnected && src.offsetParent !== null) {
+                                    document.documentElement.classList.add('fp-closing');
+                                    cal.style.viewTransitionName = 'fp-morph';
+                                    src.style.viewTransitionName = '';
+                                    const vt = document.startViewTransition(function() {
+                                        cal.style.viewTransitionName = '';
+                                        if (bd) bd.style.display = 'none';
+                                        rawClose();
+                                        if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'fp-morph';
+                                    });
+                                    const runAfter = function() {
+                                        const cb = fp._afterCloseCb;
+                                        fp._afterCloseCb = null;
+                                        if (typeof cb === 'function') cb();
+                                    };
+                                    vt.finished.then(function() {
+                                        document.documentElement.classList.remove('fp-closing');
+                                        if (src.isConnected) src.style.viewTransitionName = '';
+                                        cal.style.viewTransitionName = '';
+                                        runAfter();
+                                    }).catch(function() {
+                                        document.documentElement.classList.remove('fp-closing');
+                                        if (src.isConnected) src.style.viewTransitionName = '';
+                                        cal.style.viewTransitionName = '';
+                                        if (bd) bd.style.display = 'none';
+                                        if (fp.isOpen) rawClose();
+                                        runAfter();
+                                    });
+                                } else {
+                                    if (bd) bd.style.display = 'none';
+                                    rawClose();
+                                    const cb = fp._afterCloseCb;
+                                    fp._afterCloseCb = null;
+                                    if (typeof cb === 'function') cb();
+                                }
+                            };
+                        }
                     };
                     const origFp = window.flatpickr;
                     if (typeof origFp === 'function' && !origFp._solloWrapped) {
@@ -6125,8 +6274,8 @@ Data & Security</strong>
                     }
                     const origSelectModal = window.openSolloSelectModal;
                     if (typeof origSelectModal === 'function' && !origSelectModal._solloFpWrapped) {
-                        window.openSolloSelectModal = function(sel) {
-                            origSelectModal(sel);
+                        window.openSolloSelectModal = function(sel, swapFromOverlay) {
+                            origSelectModal(sel, swapFromOverlay);
                             const modal = document.getElementById('ai-analytics-modal-select');
                             if (modal) {
                                 const hdrSpan = modal.querySelector('.sub-modal-card > div:first-child > span:first-child');
@@ -6186,8 +6335,59 @@ Data & Security</strong>
                     });
                 }
             });
-
-            window.openSolloMonthPicker = function(el) {
+            const upgradeDynamicDateInput = function(el) {
+                if (!el || el._solloDateUpgraded || el.type !== 'date' || typeof window.flatpickr !== 'function') return;
+                el._solloDateUpgraded = true;
+                if (!el._flatpickr) {
+                    window.flatpickr(el, {
+                        dateFormat: "Y-m-d",
+                        altInput: true,
+                        altFormat: "d/m/Y",
+                        defaultDate: el.value || null,
+                        disableMobile: true
+                    });
+                }
+                if (nativeValDesc && nativeValDesc.get && nativeValDesc.set) {
+                    Object.defineProperty(el, 'value', {
+                        configurable: true,
+                        enumerable: true,
+                        get: function() {
+                            return nativeValDesc.get.call(this);
+                        },
+                        set: function(newVal) {
+                            const strVal = (newVal === null || newVal === undefined) ? '' : String(newVal);
+                            nativeValDesc.set.call(this, strVal);
+                            if (this._flatpickr && !this._syncingFp) {
+                                this._syncingFp = true;
+                                try {
+                                    if (strVal) {
+                                        this._flatpickr.setDate(strVal, false);
+                                    } else {
+                                        this._flatpickr.clear(false);
+                                    }
+                                    if (this._flatpickr.mobileInput) {
+                                        nativeValDesc.set.call(this._flatpickr.mobileInput, strVal);
+                                    }
+                                } finally {
+                                    this._syncingFp = false;
+                                }
+                            }
+                        }
+                    });
+                }
+            };
+            if (window.MutationObserver && document.body) {
+                new MutationObserver(function(mutations) {
+                    mutations.forEach(function(m) {
+                        m.addedNodes.forEach(function(node) {
+                            if (!node || node.nodeType !== 1) return;
+                            if (node.matches && node.matches('input[type="date"]')) upgradeDynamicDateInput(node);
+                            if (node.querySelectorAll) node.querySelectorAll('input[type="date"]').forEach(upgradeDynamicDateInput);
+                        });
+                    });
+                }).observe(document.body, { childList: true, subtree: true });
+            }
+            window.openSolloMonthPicker = function(el, swapFromOverlay) {
                 if (!el) return;
                 if (!window.isRoutingLocked) {
                     window.isRoutingLocked = true;
@@ -6208,11 +6408,11 @@ Data & Security</strong>
                 overlay.id = 'sollo-month-picker-overlay';
                 overlay.className = 'sollo-mp-overlay';
                 overlay.innerHTML = '<div class="sollo-mp-card" onclick="event.stopPropagation()"><div class="sollo-fp-header"><div class="sollo-fp-sub">Select month</div><div class="sollo-fp-title" id="sollo-mp-title"></div></div><div class="sollo-mp-year-bar"><button type="button" class="sollo-mp-nav" id="sollo-mp-prev">&#10094;</button><span id="sollo-mp-year" class="sollo-mp-year-label"></span><button type="button" class="sollo-mp-nav" id="sollo-mp-next">&#10095;</button></div><div class="sollo-mp-grid" id="sollo-mp-grid"></div><div class="sollo-fp-footer"><button type="button" class="sollo-fp-btn" id="sollo-mp-cancel">Cancel</button><button type="button" class="sollo-fp-btn" id="sollo-mp-ok">OK</button></div></div>';
-                document.body.appendChild(overlay);
+                const card = overlay.querySelector('.sollo-mp-card');
                 const renderGrid = function() {
-                    document.getElementById('sollo-mp-title').textContent = monthsFull[selMonth] + ' ' + selYear;
-                    document.getElementById('sollo-mp-year').textContent = String(selYear);
-                    const grid = document.getElementById('sollo-mp-grid');
+                    overlay.querySelector('#sollo-mp-title').textContent = monthsFull[selMonth] + ' ' + selYear;
+                    overlay.querySelector('#sollo-mp-year').textContent = String(selYear);
+                    const grid = overlay.querySelector('#sollo-mp-grid');
                     grid.innerHTML = monthsShort.map(function(mName, idx) {
                         const cls = idx === selMonth ? 'sollo-mp-cell selected' : 'sollo-mp-cell';
                         return '<button type="button" class="' + cls + '" data-m="' + idx + '">' + mName + '</button>';
@@ -6225,11 +6425,30 @@ Data & Security</strong>
                     });
                 };
                 renderGrid();
-                document.getElementById('sollo-mp-prev').onclick = function() { selYear--; renderGrid(); };
-                document.getElementById('sollo-mp-next').onclick = function() { selYear++; renderGrid(); };
-                document.getElementById('sollo-mp-cancel').onclick = function() { overlay.remove(); };
-                overlay.onclick = function() { overlay.remove(); };
-                document.getElementById('sollo-mp-ok').onclick = function() {
+                const closeMp = function(onDone) {
+                    if (window.closeSolloModalWithMorph) {
+                        window.closeSolloModalWithMorph(overlay, onDone);
+                    } else {
+                        overlay.remove();
+                        if (onDone) onDone();
+                    }
+                };
+                overlay.querySelector('#sollo-mp-prev').onclick = function() { selYear--; renderGrid(); };
+                overlay.querySelector('#sollo-mp-next').onclick = function() { selYear++; renderGrid(); };
+                const closePickerBack = function() {
+                    if (el.id === 'deep-analytics-custom-month' && window.app && window.app.openDeepAnalyticsFilter) {
+                        window.app.openDeepAnalyticsFilter(overlay);
+                    } else if (el.id === 'dashboard-custom-month' && window.openSolloSelectModal) {
+                        const df = document.getElementById('dashboard-date-filter');
+                        if (df) window.openSolloSelectModal(df, overlay);
+                        else closeMp();
+                    } else {
+                        closeMp();
+                    }
+                };
+                overlay.querySelector('#sollo-mp-cancel').onclick = closePickerBack;
+                overlay.onclick = closePickerBack;
+                overlay.querySelector('#sollo-mp-ok').onclick = function() {
                     const formatted = selYear + '-' + String(selMonth + 1).padStart(2, '0');
                     el.value = formatted;
                     if (el.id === 'dashboard-custom-month') {
@@ -6239,8 +6458,37 @@ Data & Security</strong>
                     }
                     el.dispatchEvent(new Event('input', { bubbles: true }));
                     el.dispatchEvent(new Event('change', { bubbles: true }));
-                    overlay.remove();
+                    closeMp();
                 };
+                const swapOverlay = swapFromOverlay || window._solloPendingSwapOverlay || null;
+                window._solloPendingSwapOverlay = null;
+                const swapCard = (swapOverlay && swapOverlay.isConnected) ? (swapOverlay.querySelector('.sub-modal-card, .sollo-mp-card') || swapOverlay.firstElementChild) : null;
+                const fallbackBtn = el.id === 'dashboard-custom-month' ? document.getElementById('dashboard-date-filter') : (el.id === 'deep-analytics-custom-month' ? document.getElementById('deep-analytics-period-badge') : null);
+                const rawSrc = (swapOverlay && swapOverlay._morphSource && swapOverlay._morphSource.isConnected) ? swapOverlay._morphSource : (fallbackBtn || (window.UI && UI.state && UI.state.lastTappedTrigger) || el);
+                const closeSrc = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
+                const fromEl = (swapCard && swapCard.isConnected && swapCard.offsetParent !== null) ? swapCard : closeSrc;
+                overlay._morphSource = closeSrc;
+                if (document.startViewTransition && card && fromEl) {
+                    fromEl.style.viewTransitionName = 'app-morph';
+                    card.style.viewTransitionName = '';
+                    const vt = document.startViewTransition(function() {
+                        fromEl.style.viewTransitionName = '';
+                        if (swapOverlay && swapOverlay.isConnected) swapOverlay.remove();
+                        document.body.appendChild(overlay);
+                        card.style.viewTransitionName = 'app-morph';
+                    });
+                    vt.finished.then(function() {
+                        card.style.viewTransitionName = '';
+                    }).catch(function() {
+                        fromEl.style.viewTransitionName = '';
+                        card.style.viewTransitionName = '';
+                        if (swapOverlay && swapOverlay.isConnected) swapOverlay.remove();
+                        if (!overlay.isConnected) document.body.appendChild(overlay);
+                    });
+                } else {
+                    if (swapOverlay && swapOverlay.isConnected) swapOverlay.remove();
+                    document.body.appendChild(overlay);
+                }
             };
             const dashDateFilter = document.getElementById('dashboard-date-filter');
             if (dashDateFilter) {
@@ -7616,11 +7864,12 @@ Data & Security</strong>
         </div>
     </div>
         <div id="activity-deep-analytics" class="activity-screen hidden">
-        <div class="activity-header" style="justify-content: center; position: relative;">
+        <div class="activity-header" style="justify-content: flex-end; position: relative;">
             <span class="material-symbols-outlined tap-target" style="position: absolute; left: 16px;">arrow_back</span>
             <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.5px;">Deep Analytics</span>
-            <div id="deep-analytics-period-badge" style="position: relative; z-index: 5; font-size: 11px; font-weight: 700; color: var(--md-primary); background: rgba(0, 97, 164, 0.12); padding: 4px 10px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;">All Time</div>
+            <button type="button" id="deep-analytics-period-badge" class="tap-target" onclick="if(window.app) window.app.openDeepAnalyticsFilter()" style="position: relative; z-index: 5; display: inline-flex; align-items: center; gap: 3px; border: none; font-size: 11px; font-weight: 700; color: var(--md-primary); background: rgba(0, 97, 164, 0.12); padding: 5px 10px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; cursor: pointer;"><span id="deep-analytics-period-label">All Time</span><span class="material-symbols-outlined" style="font-size: 14px; line-height: 1;">expand_more</span></button>
         </div>
+        <input type="month" id="deep-analytics-custom-month" style="display: none;" onchange="if(window.app) window.app.applyDeepAnalyticsFilter('custom', this.value)">
         <div class="activity-content" style="background-color: var(--md-surface-variant); padding: 16px; overflow-y: auto;">
             <div class="m3-card" style="margin-bottom: 16px; padding: 16px;">
                 <strong style="color: var(--md-primary); font-size: 14px; text-transform: uppercase; display: block; margin-bottom: 12px; border-bottom: 1px solid var(--md-outline-variant); padding-bottom: 8px;">Top 5 Best-Selling Products</strong>

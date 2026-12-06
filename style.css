@@ -7014,7 +7014,40 @@ body.dark-mode .pin-pad-btn:active {
     transform: translate(-50%, -50%) !important;
     z-index: 999990 !important;
     margin: 0 !important;
-    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35), 0 0 0 100vmax rgba(15, 23, 42, 0.52) !important;
+    animation: none !important;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35) !important;
+}
+::view-transition-group(fp-morph) {
+    animation-duration: 0.34s;
+    animation-timing-function: cubic-bezier(0.25, 0.85, 0.25, 1);
+}
+::view-transition-old(fp-morph),
+::view-transition-new(fp-morph) {
+    animation-duration: 0.34s;
+    animation-timing-function: cubic-bezier(0.25, 0.85, 0.25, 1);
+}
+html.fp-closing::view-transition-group(fp-morph) {
+    animation-duration: 0.36s;
+    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    overflow: clip;
+    border-radius: 20px;
+}
+html.fp-closing::view-transition-old(fp-morph) {
+    animation-duration: 0.16s;
+    animation-timing-function: ease-out;
+}
+html.fp-closing::view-transition-new(fp-morph) {
+    animation-duration: 0.36s;
+    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+html.fp-closing::view-transition-old(root),
+html.fp-closing::view-transition-new(root) {
+    animation-duration: 0.36s;
+    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+::view-transition-group(app-morph) {
+    animation-duration: 0.26s;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .flatpickr-calendar::before,
 .flatpickr-calendar::after {
@@ -8496,7 +8529,6 @@ html body.dark-mode .dropdown-btn:not(#_) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: popIn 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 #sheet-dynamic-master-sort .sub-modal-card {
     width: 82%;
@@ -12030,7 +12062,7 @@ html body #sheet-adv-report-filter.open:not(#_),
 html body #sheet-uni-report-filter.open:not(#_),
 html body #sheet-ded-report-filter.open:not(#_),
 html body #sheet-party-due-aging:not(#_) {
-    animation: solloSheetPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+    animation: none !important;
 }
 html body #cpd-list-wrap .cpd-row:nth-child(-n+10),
 html body #pnl-sub-list > li:nth-child(-n+10),
@@ -13842,8 +13874,32 @@ html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal):not(#_):not(#
 html body .bottom-sheet.drilldown-sheet.open:not(#_):not(#__):not(#___),
 html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal).open:not(#_):not(#__):not(#___) {
     opacity: 1 !important;
+    filter: brightness(1) !important;
     transform: translate3d(0, 0, 0) scale(1) !important;
     visibility: visible !important;
+    transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, filter 0.24s ease, visibility 0s linear 0s !important;
+}
+html body #sheet-deep-analytics-all.bottom-sheet.drilldown-sheet:not(#_):not(#__):not(#___),
+html body #sheet-deep-analytics-records.bottom-sheet.drilldown-sheet:not(#_):not(#__):not(#___) {
+    animation: none !important;
+    opacity: 0 !important;
+    transform: translate3d(32px, 0, 0) !important;
+    transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, visibility 0s linear 0.24s !important;
+}
+html body #sheet-deep-analytics-all.bottom-sheet.drilldown-sheet.open:not(#_):not(#__):not(#___),
+html body #sheet-deep-analytics-records.bottom-sheet.drilldown-sheet.open:not(#_):not(#__):not(#___) {
+    opacity: 1 !important;
+    transform: translate3d(0, 0, 0) !important;
+    visibility: visible !important;
+    transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, visibility 0s linear 0s !important;
+}
+html body .bottom-sheet.drilldown-sheet.open.sheet-behind:not(#_):not(#__):not(#___):not(#____),
+html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal).open.sheet-behind:not(#_):not(#__):not(#___):not(#____) {
+    opacity: 0 !important;
+    filter: none !important;
+    transform: translate3d(0, 0, 0) scale(1) !important;
+    pointer-events: none !important;
+    transition: opacity 0.18s ease !important;
 }
 html body .bottom-sheet.drilldown-sheet::before,
 html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal)::before {
@@ -13871,6 +13927,7 @@ html body #sheet-aging-bucket .search-container:focus-within:not(#_):not(#__):no
     border-top: none !important;
     border-bottom: none !important;
     background: transparent !important;
+    animation: none !important;
 }
 html body button.drilldown-close-btn:not(#_):not(#__):not(#___):not(#____):not(#_____) {
     width: 36px !important;
@@ -13911,6 +13968,61 @@ html body button.drilldown-close-btn .material-symbols-outlined:not(#_):not(#__)
     font-weight: 700 !important;
     line-height: 1 !important;
     color: inherit !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+html body #activity-deep-analytics > .activity-header #deep-analytics-period-badge:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    position: absolute !important;
+    right: 12px !important;
+    z-index: 3 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+    padding: 6px 8px 6px 11px !important;
+    min-height: 30px !important;
+    height: auto !important;
+    max-width: 116px !important;
+    border-radius: 999px !important;
+    background: rgba(0, 97, 164, 0.10) !important;
+    border: 1px solid rgba(0, 97, 164, 0.22) !important;
+    color: var(--md-primary, #0061a4) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em !important;
+    line-height: 1 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+}
+html body #activity-deep-analytics > .activity-header #deep-analytics-period-badge:active:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    transform: scale(0.95) !important;
+    background: rgba(0, 97, 164, 0.18) !important;
+}
+html body.dark-mode #activity-deep-analytics > .activity-header #deep-analytics-period-badge:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    background: rgba(96, 165, 250, 0.15) !important;
+    border: 1px solid rgba(96, 165, 250, 0.30) !important;
+    color: #60A5FA !important;
+}
+html body.dark-mode #activity-deep-analytics > .activity-header #deep-analytics-period-badge:active:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    background: rgba(96, 165, 250, 0.25) !important;
+}
+html body #activity-deep-analytics > .activity-header #deep-analytics-period-badge span:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    color: inherit !important;
+    position: static !important;
+    width: auto !important;
+    pointer-events: none !important;
+}
+html body #activity-deep-analytics > .activity-header #deep-analytics-period-badge #deep-analytics-period-label:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+html body #activity-deep-analytics > .activity-header #deep-analytics-period-badge .material-symbols-outlined:not(#_):not(#__):not(#___):not(#____):not(#_____) {
+    font-size: 15px !important;
+    line-height: 1 !important;
     margin: 0 !important;
     padding: 0 !important;
 }
