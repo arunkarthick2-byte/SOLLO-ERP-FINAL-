@@ -501,7 +501,7 @@ const app = {
                                         window.Utils.showToast("Restoring database... ⏳");
                                         await window.importDatabase(data);
                                         window.Utils.showToast("✅ Restore Successful! Restarting...");
-                                        setTimeout(() => window.location.reload(true), 1500);
+                                        setTimeout(() => window.location.reload(), 1500);
                                     }
                                 }
                             } catch (err) {
@@ -1718,9 +1718,10 @@ const app = {
             const cTs = contactedMap[c.id] || 0;
             const cDays = cTs ? Math.floor((Date.now() - cTs) / 86400000) : -1;
             const followTag = (cDays >= 0 && cDays <= 14) ? ` • <strong style="color: #16a34a;">${cDays === 0 ? 'Followed up today' : `Followed up ${cDays}d ago`}</strong>` : '';
-            const callBtn = c.phone ? `<a href="tel:${esc(c.phone)}" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app) window.app.markSilentContacted('${safeId}');" class="tap-target" title="Call" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 20px;">call</span></a>` : '';
+            const hasValidPhone = c.phone && c.phone.replace(/^0+/, '') !== '91' && c.phone.replace(/^0+/, '').length >= 7;
+            const callBtn = hasValidPhone ? `<a href="tel:${esc(c.phone)}" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app) window.app.markSilentContacted('${safeId}');" class="tap-target" title="Call" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;"><span class="material-symbols-outlined" style="font-size: 20px;">call</span></a>` : '';
             const dueTag = (c.pendingDue > 0 ? ` • <strong style="color: var(--md-error);">Due: ${fmt(c.pendingDue)}</strong>` : '') + followTag;
-            const waBtn = c.phone ? `<div role="button" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.markSilentContacted('${safeId}'); window.app.sendSilentCheckInWA('${safePhone}', '${safeName}', ${c.pendingDue || 0}, '${safeItem}'); }" class="tap-target" title="WhatsApp Check-In" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div>` : '';
+            const waBtn = hasValidPhone ? `<div role="button" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.markSilentContacted('${safeId}'); window.app.sendSilentCheckInWA('${safePhone}', '${safeName}', ${c.pendingDue || 0}, '${safeItem}'); }" class="tap-target" title="WhatsApp Check-In" style="width: 32px; height: 32px; padding: 0; background: transparent; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" style="display: block; flex-shrink: 0;"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div>` : '';
             return `<div class="tap-target" data-sollo-action="open-party-ledger" data-id="${window.escAttr ? window.escAttr(c.id) : safeId}" data-type="Customer" data-name="${window.escAttr ? window.escAttr(c.name || '') : safeName}" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; gap: 10px;">
                 <div style="flex: 1; min-width: 0;">
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -1737,7 +1738,7 @@ const app = {
     },
     sendSilentCheckInWA: async (phone, partyName, pendingDue = 0, focusItem = '') => {
         const clean = String(phone || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
-        if (!clean) return;
+        if (!clean || clean === '91' || clean.length < 7) return;
         const waPhone = clean.length === 10 ? ('91' + clean) : clean;
         let firmName = String((window.AppState && (window.AppState.profileName || window.AppState.businessName)) || '').trim();
         if (!firmName && typeof window.getRecordById === 'function') {
@@ -3385,19 +3386,24 @@ const app = {
                 { val: 'amt-asc', text: 'Lowest Amount' }
             ];
         } else if (type === 'trash') {
+            filterOptions.push(
+                { val: 'sales', text: 'Sales Invoices' },
+                { val: 'purchases', text: 'Purchase Bills' },
+                { val: 'receipts', text: 'Receipts & Payments' },
+                { val: 'expenses', text: 'Expenses' },
+                { val: 'items', text: 'Products' },
+                { val: 'ledgers', text: 'Customers & Suppliers' }
+            );
             sortOptions = [
                 { val: 'date-desc', text: 'Recently Deleted' },
                 { val: 'date-asc', text: 'Oldest Deleted' }
             ];
         }
-
-        // Generate HTML for the popups
+        const effectiveSort = sortOptions.some(o => o.val === currentSort) ? currentSort : (sortOptions[0] ? sortOptions[0].val : 'name-asc');
         filterContainer.innerHTML = filterOptions.map(o => buildRow('master-filter', o.val, o.text, 'popup-masters-filter', o.val === currentFilter)).join('');
-        sortContainer.innerHTML = sortOptions.map(o => buildRow('master-sort', o.val, o.text, 'popup-masters-sort', o.val === currentSort)).join('');
-
-        // 🚨 UPDATE DISPLAY TEXTS
+        sortContainer.innerHTML = sortOptions.map(o => buildRow('master-sort', o.val, o.text, 'popup-masters-sort', o.val === effectiveSort)).join('');
         const currentFilterText = filterOptions.find(o => o.val === currentFilter)?.text || 'All Records';
-        const currentSortText = sortOptions.find(o => o.val === currentSort)?.text || 'A to Z (Ascending)';
+        const currentSortText = sortOptions.find(o => o.val === effectiveSort)?.text || (sortOptions[0] ? sortOptions[0].text : 'A to Z (Ascending)');
         
         document.getElementById('temp-master-filter').value = currentFilter;
         const dispFilt = document.getElementById('display-master-filter');
@@ -4506,7 +4512,7 @@ const app = {
         }
 
         allDocs.forEach(d => {
-            if (d.firmId === activeFirmId && d[partyKey] === partyId && d.status !== 'Open' && d.status !== 'Cancelled') {
+            if (d.firmId === activeFirmId && String(d[partyKey]) === String(partyId) && d.status !== 'Open' && d.status !== 'Cancelled') {
                 const amt = parseFloat(d.grandTotal) || 0;
                 const impact = (d.documentType === 'return' ? -amt : amt);
                 if (d.invoiceType === 'Non-GST') trueBalNonGST += impact;
@@ -4516,7 +4522,7 @@ const app = {
 
         const receipts = await getAllRecords('receipts', 'firmId', activeFirmId);
         receipts.forEach(r => {
-            if (r.firmId === activeFirmId && r.ledgerId === partyId && r.id !== app.state.currentReceiptId) {
+            if (r.firmId === activeFirmId && String(r.ledgerId) === String(partyId) && r.id !== app.state.currentReceiptId) {
                 let isNonGstReceipt = r.taxPool === 'Non-GST';
                 const legacyRef = r.invoiceRef || r.linkedInvoice;
                 
@@ -4530,7 +4536,7 @@ const app = {
                 }
 
                 const amt = parseFloat(r.amount) || 0;
-                const impact = isMoneyIn ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
+                const impact = isCustomer ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
                 
                 if (isNonGstReceipt) trueBalNonGST += impact;
                 else trueBalGST += impact;
@@ -4548,9 +4554,9 @@ const app = {
         // 3. MAP EXPLICITLY LINKED PAYMENTS
         const paymentMap = {};
         receipts.forEach(c => {
-            if (c.firmId === activeFirmId && c.ledgerId === partyId && c.invoiceRef && c.id !== app.state.currentReceiptId) {
+            if (c.firmId === activeFirmId && String(c.ledgerId) === String(partyId) && c.invoiceRef && c.id !== app.state.currentReceiptId) {
                 let amt = parseFloat(c.amount) || 0;
-                let impact = isMoneyIn ? (c.type === 'in' ? amt : -amt) : (c.type === 'out' ? amt : -amt);
+                let impact = isCustomer ? (c.type === 'in' ? amt : -amt) : (c.type === 'out' ? amt : -amt);
                 if (impact > 0) {
                     const refs = String(c.invoiceRef).split(',').map(r => r.trim()).filter(Boolean);
                     if (refs.length > 0) {
@@ -5621,7 +5627,8 @@ const app = {
                     }
 
                     const isIGSTRowVisible = (document.getElementById(`${type}-igst-row`) || {}).style?.display === 'flex';
-                    const totalGstVal = parseFloat(document.getElementById(`${type}-gst-total`).innerText.replace(/[^\d.-]/g, '')) || 0;
+                    const gstTotalEl = document.getElementById(`${type}-gst-total`);
+                    const totalGstVal = gstTotalEl && gstTotalEl.dataset.rawValue !== undefined ? (parseFloat(gstTotalEl.dataset.rawValue) || 0) : (parseFloat((gstTotalEl ? gstTotalEl.innerText : '0').replace(/[^\d.-]/g, '')) || 0);
                     const calculatedCgst = isIGSTRowVisible ? 0 : Math.round((totalGstVal / 2) * 100) / 100;
                     const calculatedSgst = isIGSTRowVisible ? 0 : (totalGstVal - calculatedCgst);
                     const calculatedIgst = isIGSTRowVisible ? totalGstVal : 0;
@@ -5650,7 +5657,7 @@ const app = {
                         
                         items: items,
                         
-                        subtotal: parseFloat(document.getElementById(`${type}-subtotal`).innerText.replace(/[^\d.-]/g, '')) || 0,
+                        subtotal: (() => { const el = document.getElementById(`${type}-subtotal`); return el && el.dataset.rawValue !== undefined ? (parseFloat(el.dataset.rawValue) || 0) : (parseFloat((el ? el.innerText : '0').replace(/[^\d.-]/g, '')) || 0); })(),
                         // STRICT ERP LOGIC: Force absolute numbers to prevent negative discounts from inflating the total!
                         discount: Math.abs(parseFloat(document.getElementById(`${type}-discount`).value) || 0),
                         discountType: discTypeEl ? discTypeEl.value : '\u20B9',
@@ -5663,7 +5670,7 @@ const app = {
                         sgstTotal: calculatedSgst,
                         igstTotal: calculatedIgst,
 
-                        grandTotal: parseFloat(document.getElementById(`${type}-grand-total`).innerText.replace(/[^\d.-]/g, '')) || 0,
+                        grandTotal: (() => { const el = document.getElementById(`${type}-grand-total`); return el && el.dataset.rawValue !== undefined ? (parseFloat(el.dataset.rawValue) || 0) : (parseFloat((el ? el.innerText : '0').replace(/[^\d.-]/g, '')) || 0); })(),
                         internalNotes: document.getElementById(`${type}-internal-notes`) ? document.getElementById(`${type}-internal-notes`).value : '',
                         printNotes: document.getElementById(`${type}-print-notes`) ? document.getElementById(`${type}-print-notes`).checked : false,
                         
@@ -5693,8 +5700,8 @@ const app = {
 // ==========================================
 let splitConfirmed = null; // 🚨 FIX: Variable declared globally so it doesn't disappear!
 
-// 🚨 SOLLO FIX: Only show the Payment Screen for BRAND NEW invoices that are fully COMPLETED. If Unpaid or Shipped, skip it!
-if (type === 'sales' && data.status === 'Completed' && !app.state.currentEditId) {
+// 🚨 SOLLO FIX: Only show the Payment Screen for BRAND NEW invoices that are fully COMPLETED. If Unpaid, Shipped, or Return, skip it!
+if (type === 'sales' && data.documentType !== 'return' && data.status === 'Completed' && !app.state.currentEditId) {
     splitConfirmed = await new Promise(async (resolve) => {
         const total = parseFloat(data.grandTotal) || 0;
         
@@ -7223,7 +7230,7 @@ if (data.id && splitConfirmed) {
         }
 
         allDocs.forEach(d => {
-            if (d.firmId === app.state.firmId && d[partyKey] === partyId && d.status !== 'Open' && d.status !== 'Cancelled') {
+            if (d.firmId === app.state.firmId && String(d[partyKey]) === String(partyId) && d.status !== 'Open' && d.status !== 'Cancelled') {
                 const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                 const impact = (d.documentType === 'return' ? -amt : amt);
                 if (d.invoiceType === 'Non-GST') trueBalNonGST += impact;
@@ -7232,7 +7239,7 @@ if (data.id && splitConfirmed) {
         });
 
         allReceipts.forEach(r => {
-            if (r.firmId === app.state.firmId && r.ledgerId === partyId) {
+            if (r.firmId === app.state.firmId && String(r.ledgerId) === String(partyId)) {
                 let isNonGstReceipt = r.taxPool === 'Non-GST';
                 const legacyRef = r.invoiceRef || r.linkedInvoice;
                 
@@ -7584,7 +7591,7 @@ if (data.id && splitConfirmed) {
             // Silently annihilate any Auto-Generated Split-Tender payments tied to this invoice
             const linkedAutoReceipts = receipts.filter(r => {
                 const refs = [...String(r.invoiceRef || '').split(','), ...String(r.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean);
-                return refs.some(ref => uniqueRefs.includes(ref)) && r.isAutoGenerated === true;
+                return refs.some(ref => uniqueRefs.includes(ref)) && String(r.ledgerId) === String(partyId) && r.isAutoGenerated === true;
             });
             
             for (const r of linkedAutoReceipts) {
@@ -7659,13 +7666,16 @@ if (data.id && splitConfirmed) {
                 const receipts = await getAllRecords('receipts', 'firmId', app.state.firmId);
                 // Check if any of the manual receipt refs match ANY of the document's IDs
                 const linkedManualReceipts = receipts.filter(r => {
-                    const refs = String(r.invoiceRef || '').split(',').map(x => x.trim());
-                    return refs.some(ref => uniqueRefs.includes(ref)) && r.ledgerId === partyId && !r.isAutoGenerated;
+                    const refs = [...String(r.invoiceRef || '').split(','), ...String(r.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean);
+                    return refs.some(ref => uniqueRefs.includes(ref)) && String(r.ledgerId) === String(partyId) && !r.isAutoGenerated;
                 });
                 
                 if (linkedManualReceipts.length > 0) {
                     // STRICT ERP LOGIC: Prevent deleting invoices tied to BULK payments!
-                    const hasBulkPayment = linkedManualReceipts.some(r => String(r.invoiceRef || '').split(',').filter(x => x.trim()).length > 1);
+                    const hasBulkPayment = linkedManualReceipts.some(r => {
+                        const refSet = new Set([...String(r.invoiceRef || '').split(','), ...String(r.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean));
+                        return refSet.size > 1;
+                    });
                     
                     if (hasBulkPayment) {
                         await window.Utils.alertModal("Cannot delete this document! It is tied to a BULK payment that covers multiple invoices. Please go to the Cashbook, edit the receipt to unlink this specific invoice, and then try deleting it again.", "Action Blocked");
@@ -7684,21 +7694,25 @@ if (data.id && splitConfirmed) {
                 // 🚨 ENTERPRISE FIX: The Ghost Payment Deletion Shield!
                 // Silently annihilate any Auto-Generated Split-Tender payments tied to this invoice so the Cashbook doesn't permanently inflate!
                 const linkedAutoReceipts = receipts.filter(r => {
-                    const refs = String(r.invoiceRef || '').split(',').map(x => x.trim());
-                    return refs.some(ref => uniqueRefs.includes(ref)) && r.isAutoGenerated === true;
+                    const refs = [...String(r.invoiceRef || '').split(','), ...String(r.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean);
+                    return refs.some(ref => uniqueRefs.includes(ref)) && String(r.ledgerId) === String(partyId) && r.isAutoGenerated === true;
                 });
                 
                 for (const r of linkedAutoReceipts) {
                     await deleteRecordById('receipts', r.id);
                 }
                 const remainingBulkReceipts = receipts.filter(r => {
-                    if (r.isAutoGenerated) return false;
-                    const refs = String(r.invoiceRef || '').split(',').map(x => x.trim()).filter(Boolean);
+                    if (r.isAutoGenerated || String(r.ledgerId) !== String(partyId)) return false;
+                    const refs = [...new Set([...String(r.invoiceRef || '').split(','), ...String(r.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean))];
                     return refs.some(ref => uniqueRefs.includes(ref)) && refs.length > 1;
                 });
                 for (const br of remainingBulkReceipts) {
                     const oldRefs = String(br.invoiceRef || '').split(',').map(x => x.trim()).filter(Boolean);
                     br.invoiceRef = oldRefs.filter(ref => !uniqueRefs.includes(ref)).join(', ');
+                    if (br.linkedInvoice) {
+                        const oldLinked = String(br.linkedInvoice || '').split(',').map(x => x.trim()).filter(Boolean);
+                        br.linkedInvoice = oldLinked.filter(ref => !uniqueRefs.includes(ref)).join(', ');
+                    }
                     if (br.allocationMap) {
                         uniqueRefs.forEach(ur => { delete br.allocationMap[ur]; });
                     }
@@ -7940,6 +7954,26 @@ if (data.id && splitConfirmed) {
                 };
                 await saveRecord('receipts', expenseReceipt);
                 await deleteRecordById('trash', 'exp-rec-' + record.id);
+            }
+            if (storeName === 'sales' || storeName === 'purchases') {
+                const restorePartyId = storeName === 'sales' ? record.customerId : record.supplierId;
+                const restoreRefs = [...new Set([record.orderNo, record.invoiceNo, record.poNo, record.id].filter(Boolean).map(String))];
+                if (restorePartyId && restoreRefs.length > 0) {
+                    const allTrash = await getAllRecords('trash');
+                    const trashedSplits = (allTrash || []).filter(t => {
+                        if (t._module !== 'receipts' || !String(t.id || '').startsWith('split-')) return false;
+                        if (String(t.ledgerId) !== String(restorePartyId)) return false;
+                        const tRefs = [...String(t.invoiceRef || '').split(','), ...String(t.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean);
+                        return tRefs.some(ref => restoreRefs.includes(ref));
+                    });
+                    for (const sp of trashedSplits) {
+                        const spId = sp.id;
+                        delete sp._module;
+                        delete sp._deletedAt;
+                        await saveRecord('receipts', sp);
+                        await deleteRecordById('trash', spId);
+                    }
+                }
             }
             if (storeName === 'receipts' && String(id).startsWith('contra-')) {
                 const pairedId = String(id).startsWith('contra-in-') ? String(id).replace('contra-in-', 'contra-out-') : String(id).replace('contra-out-', 'contra-in-');
@@ -8456,7 +8490,9 @@ if (data.id && splitConfirmed) {
         const firmName = (firmData && firmData.name) ? firmData.name.trim() : 'Our Team';
         
         let msg = `Dear *${partyName}*,\n\nPlease find attached *${docName} #${docNo}*${docDate} for *₹${amt}*.\n`;
-        if (record.status === 'Completed' || (isSale && docType !== 'quotation' && docType !== 'estimate' && dueNum <= 0.01)) {
+        if (docType === 'return') {
+            msg += `\nThis ${docName.toLowerCase()} has been adjusted to your account ledger.`;
+        } else if (record.status === 'Completed' || (isSale && docType !== 'quotation' && docType !== 'estimate' && dueNum <= 0.01)) {
             msg += `\nStatus: *Paid / Settled*. Thank you for your business!`;
         } else if (isSale && docType !== 'quotation' && docType !== 'estimate') {
             if (dueNum > 0.01 && dueNum < grandNum - 0.01) {
@@ -8515,6 +8551,7 @@ if (data.id && splitConfirmed) {
             
             // Yield the main thread for 50ms
             setTimeout(() => {
+                if (id) app.state.currentEditId = id;
                 if (window.app.generatePDF) window.app.generatePDF(type);
             }, 50);
         }
@@ -8693,8 +8730,12 @@ if (data.id && splitConfirmed) {
     },
 
     generateReceiptPDF: async (receiptId) => {
-        if (typeof pdfMake === 'undefined') {
+        if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
             window.Utils.showToast("⏳ Loading Vector Engine...");
+            await window.ensurePdfLibs();
+        }
+        if (typeof pdfMake === 'undefined') {
+            window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
             return;
         }
 
@@ -9725,7 +9766,7 @@ if (data.id && splitConfirmed) {
         }
         list = list.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
         if (!document.getElementById('sheet-gst-drilldown')) {
-            const shell = `<div id="sheet-gst-drilldown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true">
+            const shell = `<div id="sheet-gst-drilldown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-keep-open="true">
                 <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;">
                     <div class="sheet-sticky-glass sheet-sticky-flush">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;">
@@ -14289,6 +14330,14 @@ if (data.id && splitConfirmed) {
                 if(window.Utils) window.Utils.showToast("Please wait for data to load... ⏳");
                 return;
             }
+            if ((typeof pdfMake === 'undefined' || typeof htmlToPdfmake === 'undefined') && typeof window.ensurePdfLibs === 'function') {
+                if(window.Utils) window.Utils.showToast("⏳ Loading PDF Engine...");
+                await window.ensurePdfLibs();
+            }
+            if (typeof pdfMake === 'undefined') {
+                if(window.Utils) window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
+                return;
+            }
 
             if(window.Utils) window.Utils.showToast("⚡ Generating High-Speed Vector PDF...");
 
@@ -15411,7 +15460,7 @@ window.openBalanceSheetPreview = async function() {
                 (window.UI.state.rawData.sales || []).forEach(s => {
                     if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date > asOfDate && (!activeFirmId || s.firmId === activeFirmId)) {
                         (s.items || []).forEach(it => {
-                            if (it.id === i.id || it.itemId === i.id || it.name === i.name) {
+                            if (String(it.id) === String(i.id) || String(it.itemId) === String(i.id) || (i.name && it.name === i.name)) {
                                 const q = Math.abs(parseFloat(it.qty) || 0);
                                 stock += (s.documentType === 'return' ? -q : q);
                             }
@@ -15422,7 +15471,7 @@ window.openBalanceSheetPreview = async function() {
                     const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
                     if (pStockActive && p.date > asOfDate && (!activeFirmId || p.firmId === activeFirmId)) {
                         (p.items || []).forEach(it => {
-                            if (it.id === i.id || it.itemId === i.id || it.name === i.name) {
+                            if (String(it.id) === String(i.id) || String(it.itemId) === String(i.id) || (i.name && it.name === i.name)) {
                                 const q = Math.abs(parseFloat(it.qty) || 0);
                                 stock -= (p.documentType === 'return' ? -q : q);
                             }
@@ -15430,7 +15479,7 @@ window.openBalanceSheetPreview = async function() {
                     }
                 });
                 (window.UI.state.rawData.adjustments || []).forEach(adj => {
-                    if (adj.itemId === i.id && adj.date > asOfDate && (!activeFirmId || adj.firmId === activeFirmId)) {
+                    if (String(adj.itemId) === String(i.id) && adj.date > asOfDate && (!activeFirmId || adj.firmId === activeFirmId)) {
                         const q = Math.abs(parseFloat(adj.qty) || 0);
                         stock += (adj.type === 'reduce' ? q : -q);
                     }
@@ -15493,14 +15542,14 @@ window.openBalanceSheetPreview = async function() {
             let balNon = !isAdv ? ob : -ob;
             const pDocs = isCust ? (window.UI.state.rawData.sales || []) : (window.UI.state.rawData.purchases || []);
             pDocs.forEach(d => {
-                if (d.status !== 'Open' && d.status !== 'Cancelled' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? d.customerId === l.id : d.supplierId === l.id)) {
+                if (d.status !== 'Open' && d.status !== 'Cancelled' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? String(d.customerId) === String(l.id) : String(d.supplierId) === String(l.id))) {
                     const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                     const imp = d.documentType === 'return' ? -amt : amt;
                     if (d.invoiceType === 'Non-GST') balNon += imp; else balGST += imp;
                 }
             });
             (window.UI.state.rawData.cashbook || []).forEach(r => {
-                if (r.ledgerId === l.id && inRange(r.date) && (!activeFirmId || r.firmId === activeFirmId)) {
+                if (String(r.ledgerId) === String(l.id) && inRange(r.date) && (!activeFirmId || r.firmId === activeFirmId)) {
                     let isNon = r.taxPool === 'Non-GST';
                     const legacyRef = r.invoiceRef || r.linkedInvoice;
                     if (!r.taxPool || r.taxPool === 'All') {
@@ -15580,8 +15629,12 @@ window.openBalanceSheetPreview = async function() {
             ]
         };
 
-        if (typeof pdfMake === 'undefined') {
+        if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
             if (window.Utils) window.Utils.showToast("⏳ Loading PDF Engine...");
+            await window.ensurePdfLibs();
+        }
+        if (typeof pdfMake === 'undefined') {
+            if (window.Utils) window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
             return;
         }
         const safeFilename = `Balance_Sheet_${asOfDate}.pdf`;

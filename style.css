@@ -175,7 +175,7 @@ body .bottom-nav.nav-hidden {
     color: var(--md-primary);
 }
 .nav-item .material-symbols-outlined {
-    transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease, color 0.25s ease;
     border-radius: 24px;
     padding: 4px;
 }
@@ -1205,13 +1205,14 @@ body.dark-mode .sheet-overlay {
     background: rgba(0, 0, 0, 0.65) !important;
 }
 .toast {
-    transform: translateY(-100%) scale(0.5) !important;
+    transform: translate3d(0, -18px, 0) scale(0.96) !important;
     opacity: 0 !important;
+    transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.18s ease !important;
 }
 .toast.show {
-    transform: translateY(0) scale(1) !important;
+    transform: translate3d(0, 0, 0) scale(1) !important;
     opacity: 1 !important;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255,255,255,0.1) !important;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.26), 0 0 0 1px rgba(255,255,255,0.1) !important;
 }
 .toast[style*="background: var(--md-success)"] {
     background: var(--md-success) !important;
@@ -1300,35 +1301,7 @@ body.dark-mode .sheet-overlay {
 .bottom-sheet.open .m3-card,
 .bottom-sheet.open .search-container,
 .bottom-sheet.open > div > button {
-    animation: bloom-up 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-.bottom-sheet.open .m3-card:nth-child(1),
-.bottom-sheet.open > div > button:nth-child(1) {
-    animation-delay: 0.05s;
-}
-.bottom-sheet.open .m3-card:nth-child(2),
-.bottom-sheet.open > div > button:nth-child(2) {
-    animation-delay: 0.10s;
-}
-.bottom-sheet.open .m3-card:nth-child(3),
-.bottom-sheet.open > div > button:nth-child(3) {
-    animation-delay: 0.15s;
-}
-.bottom-sheet.open .m3-card:nth-child(4),
-.bottom-sheet.open > div > button:nth-child(4) {
-    animation-delay: 0.20s;
-}
-.bottom-sheet.open .m3-card:nth-child(5),
-.bottom-sheet.open > div > button:nth-child(5) {
-    animation-delay: 0.25s;
-}
-.bottom-sheet.open .m3-card:nth-child(6),
-.bottom-sheet.open > div > button:nth-child(6) {
-    animation-delay: 0.30s;
-}
-.bottom-sheet.open .m3-card:nth-child(n+7),
-.bottom-sheet.open > div > button:nth-child(n+7) {
-    animation-delay: 0.35s;
+    animation: none !important;
 }
 .bottom-sheet:not(.open) {
     transform: translate3d(0, calc(100% + 60px), 0) !important;
@@ -1820,7 +1793,7 @@ details.advanced-options > div {
 }
 /* ENTERPRISE UPGRADE: STRIPE-STYLE BUTTON MORPHING */
 button[type="submit"] {
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease !important;
     position: relative;
     overflow: hidden;
 }
@@ -1971,18 +1944,24 @@ button[type="submit"] {
 }
 .pos-numpad-overlay {
     position: fixed;
-    bottom: -100%;
+    bottom: 0;
     left: 0;
     width: 100%;
     background-color: var(--md-surface) !important;
     border-top: 1px solid var(--md-outline-variant);
     box-shadow: 0 -8px 10px -5px rgba(0,0,0,0.2);
-    transition: bottom 0.25s cubic-bezier(0.0, 0.0, 0.2, 1);
+    transform: translate3d(0, 100%, 0);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.18s cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 0.18s;
     padding: 0;
     border-radius: 0;
 }
 .pos-numpad-overlay.active {
-    bottom: 0;
+    transform: translate3d(0, 0, 0);
+    visibility: visible;
+    pointer-events: auto;
+    transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.25, 1), visibility 0s linear 0s;
 }
 .numpad-header {
     display: flex;
@@ -2211,7 +2190,6 @@ body.dark-mode .skeleton-loader::after {
 .btn-primary-small,
 .chip {
     transition: transform 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.2s ease, box-shadow 0.2s ease !important;
-    will-change: transform;
 }
 .btn-primary-small:active,
 .chip:active {
@@ -2647,7 +2625,7 @@ button[type="submit"] {
 }
 /* 🚨 ENTERPRISE UX: KEYPAD HARDWARE PHYSICS */
 .numpad-btn {
-    transition: all 0.08s ease-out !important;
+    transition: transform 0.08s ease-out, background-color 0.08s ease-out !important;
 }
 .numpad-btn:active {
     background-color: #ffffff !important;
@@ -2714,7 +2692,7 @@ body.dark-mode .bottom-sheet {
 }
 .sheet-overlay,
 .sheet-overlay.open {
-    transition: all 0.15s ease-out !important;
+    transition: opacity 0.15s ease-out !important;
 }
 .list-view {
     border: none !important;
@@ -2849,9 +2827,9 @@ body.dark-mode input[disabled] {
 #enterprise-dialog,
 #enterprise-confirm,
 #enterprise-swipe {
-    background-color: rgba(0, 0, 0, 0.25) !important;
-    backdrop-filter: blur(14px) saturate(150%) !important;
-    -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
+    background-color: rgba(0, 0, 0, 0.48) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 /* 🚀 ENTERPRISE SAAS UI: PADDING & TYPOGRAPHY POLISH */
 .list-view li {
@@ -4657,11 +4635,11 @@ body.dark-mode #list-linked-purch small {
 .activity-header,
 .main-header,
 header {
-    background: rgba(255, 255, 255, 0.75) !important;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: rgba(255, 255, 255, 0.86) !important;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border-bottom: 1px solid transparent;
-    transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 body.dark-mode .main-header,
 body.dark-mode header {
@@ -4685,32 +4663,49 @@ body.dark-mode .header-scrolled {
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
-    animation-duration: 0.35s;
-    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation-duration: 0.24s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
-html.slide-left ::view-transition-old(root) {
+html.slide-left::view-transition-old(root) {
     animation-name: slide-out-left;
 }
-html.slide-left ::view-transition-new(root) {
+html.slide-left::view-transition-new(root) {
     animation-name: slide-in-right;
 }
-html.slide-right ::view-transition-old(root) {
+html.slide-right::view-transition-old(root) {
     animation-name: slide-out-right;
 }
-html.slide-right ::view-transition-new(root) {
+html.slide-right::view-transition-new(root) {
     animation-name: slide-in-left;
 }
+html.slide-left .main-header,
+html.slide-right .main-header {
+    view-transition-name: app-header;
+}
+html.slide-left #main-bottom-nav,
+html.slide-right #main-bottom-nav {
+    view-transition-name: app-bottom-nav;
+}
+::view-transition-group(app-header),
+::view-transition-group(app-bottom-nav) {
+    animation: none;
+    z-index: 9999;
+}
 @keyframes slide-in-right {
-    from { transform: translateX(20%); opacity: 0; }
+    from { transform: translate3d(28px, 0, 0); opacity: 0; }
+    to { transform: translate3d(0, 0, 0); opacity: 1; }
 }
 @keyframes slide-out-left {
-    to { transform: translateX(-20%); opacity: 0; }
+    from { transform: translate3d(0, 0, 0); opacity: 1; }
+    to { transform: translate3d(-28px, 0, 0); opacity: 0; }
 }
 @keyframes slide-in-left {
-    from { transform: translateX(-20%); opacity: 0; }
+    from { transform: translate3d(-28px, 0, 0); opacity: 0; }
+    to { transform: translate3d(0, 0, 0); opacity: 1; }
 }
 @keyframes slide-out-right {
-    to { transform: translateX(20%); opacity: 0; }
+    from { transform: translate3d(0, 0, 0); opacity: 1; }
+    to { transform: translate3d(28px, 0, 0); opacity: 0; }
 }
 /* 🌙 GLOBAL DARK MODE PERFECTION SHIELD */
 body.dark-mode [style*="color: #0f172a"],
@@ -5072,7 +5067,6 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 .m3-card.tap-target {
     transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s ease !important;
-    will-change: transform;
 }
 .m3-card.tap-target:active {
     transform: scale(0.97) !important;
@@ -6103,22 +6097,22 @@ html body #purchase-items-body .item-entry-card div.tap-target:active {
 /* ✨ UPGRADE 2: SEAMLESS FORMS & FROSTED MENUS */
 .bottom-nav,
 .form-sticky-footer {
-    background: rgba(255, 255, 255, 0.75) !important;
-    backdrop-filter: blur(24px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+    background: rgba(255, 255, 255, 0.88) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
     border-top: 1px solid rgba(0, 0, 0, 0.06) !important;
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.03) !important;
 }
 body.dark-mode .bottom-nav,
 body.dark-mode .form-sticky-footer {
-    background: rgba(18, 18, 18, 0.78) !important;
+    background: rgba(18, 18, 18, 0.88) !important;
     border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35) !important;
 }
 .btn-primary {
     box-shadow: 0 8px 24px -6px rgba(0, 97, 164, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
     border: 1px solid rgba(0, 97, 164, 0.8) !important;
-    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease !important;
 }
 .btn-primary:active {
     transform: scale(0.95) translateY(2px) !important;
@@ -6624,9 +6618,9 @@ html body .bottom-sheet.centered-modal {
     height: auto !important;
     max-height: 85vh !important;
     padding: 0 !important;
-    background: rgba(255, 255, 255, 0.94) !important;
-    backdrop-filter: blur(24px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border-radius: 24px !important;
     border: 1px solid rgba(0, 0, 0, 0.08) !important;
     box-shadow: 0 28px 60px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.04) !important;
@@ -7018,36 +7012,174 @@ body.dark-mode .pin-pad-btn:active {
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35) !important;
 }
 ::view-transition-group(fp-morph) {
-    animation-duration: 0.34s;
-    animation-timing-function: cubic-bezier(0.25, 0.85, 0.25, 1);
+    z-index: 10;
+    animation-duration: 0.32s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    overflow: clip;
+    border-radius: 24px;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(148, 163, 184, 0.16);
+}
+::view-transition-image-pair(fp-morph) {
+    isolation: isolate;
+    background: #ffffff;
+}
+html:has(body.dark-mode)::view-transition-image-pair(fp-morph) {
+    background: #18181b;
 }
 ::view-transition-old(fp-morph),
 ::view-transition-new(fp-morph) {
-    animation-duration: 0.34s;
-    animation-timing-function: cubic-bezier(0.25, 0.85, 0.25, 1);
+    height: auto;
+    width: 100%;
+    top: 0;
+    left: 0;
+    mix-blend-mode: normal;
+}
+::view-transition-old(fp-morph) {
+    animation: solloMorphOut 0.10s ease-out both;
+}
+::view-transition-new(fp-morph) {
+    animation: solloMorphIn 0.20s cubic-bezier(0.2, 0, 0, 1) 0.05s both;
 }
 html.fp-closing::view-transition-group(fp-morph) {
-    animation-duration: 0.36s;
-    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    animation-duration: 0.24s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
     overflow: clip;
     border-radius: 20px;
 }
 html.fp-closing::view-transition-old(fp-morph) {
-    animation-duration: 0.16s;
-    animation-timing-function: ease-out;
+    animation: solloMorphOut 0.16s cubic-bezier(0.4, 0, 1, 1) both;
 }
 html.fp-closing::view-transition-new(fp-morph) {
-    animation-duration: 0.36s;
-    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    animation: solloMorphIn 0.12s ease-out 0.09s both;
 }
 html.fp-closing::view-transition-old(root),
 html.fp-closing::view-transition-new(root) {
-    animation-duration: 0.36s;
-    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    animation-duration: 0.24s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes solloMorphOut {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+@keyframes solloMorphIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+::view-transition {
+    pointer-events: none;
+}
+html.morph-open::view-transition-old(root),
+html.morph-close::view-transition-old(root) {
+    animation: none;
+    z-index: 1;
+}
+html.morph-open::view-transition-new(root) {
+    animation: solloMorphIn 0.26s ease-out both;
+    z-index: 2;
+}
+html.morph-close::view-transition-new(root) {
+    animation: solloMorphIn 0.14s ease-out both;
+    z-index: 2;
 }
 ::view-transition-group(app-morph) {
-    animation-duration: 0.26s;
-    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+    z-index: 10;
+    animation-duration: 0.34s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    overflow: clip;
+    border-radius: 16px;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(148, 163, 184, 0.18);
+    will-change: transform, width, height;
+}
+html.morph-close::view-transition-group(app-morph) {
+    animation-duration: 0.28s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+html body .bottom-sheet.drilldown-sheet li:not(#_):not(#__):not(#___),
+html body .bottom-sheet.drilldown-sheet .m3-card:not(#_):not(#__):not(#___) {
+    content-visibility: auto !important;
+    contain-intrinsic-size: auto 64px !important;
+}
+::view-transition-image-pair(app-morph) {
+    isolation: isolate;
+    background: #ffffff;
+}
+html:has(body.dark-mode)::view-transition-image-pair(app-morph) {
+    background: #121214;
+}
+::view-transition-old(app-morph),
+::view-transition-new(app-morph) {
+    height: auto;
+    width: 100%;
+    top: 0;
+    left: 0;
+    mix-blend-mode: normal;
+}
+::view-transition-old(app-morph) {
+    animation: solloMorphOut 0.10s ease-out both;
+}
+::view-transition-new(app-morph) {
+    animation: solloMorphIn 0.22s cubic-bezier(0.2, 0, 0, 1) 0.06s both;
+}
+html.morph-close::view-transition-old(app-morph) {
+    animation: solloMorphOut 0.15s ease-out both;
+}
+html.morph-close::view-transition-new(app-morph) {
+    animation: solloMorphIn 0.14s ease-out 0.04s both;
+}
+html.morph-close body #sales-history-container > .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #purchase-history-container > .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #cashbook-container > .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #expense-history-container > .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #expense-ledger-container .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #master-list-container > .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #tab-masters .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #timeline-list > .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #item-ledger-list > .m3-card:not(#_):not(#__):not(#___),
+html.morph-close body #activity-report-viewer tbody tr:not(#_):not(#__):not(#___),
+html.morph-close body .virtual-item:not(#_):not(#__):not(#___),
+html.morph-close body .list-view > li:not(#_):not(#__):not(#___),
+html.morph-close body #sales-list > li:not(#_):not(#__):not(#___),
+html.morph-close body #purchases-list > li:not(#_):not(#__):not(#___),
+html.morph-close body #cashbook-list > li:not(#_):not(#__):not(#___),
+html.morph-close body #master-list-container > li:not(#_):not(#__):not(#___),
+html.morph-close body #timeline-list > li:not(#_):not(#__):not(#___),
+html.morph-close body #expense-history-container > li:not(#_):not(#__):not(#___),
+html.morph-close body .bottom-sheet.drilldown-sheet li:not(#_):not(#__):not(#___),
+html.morph-close body .bottom-sheet.drilldown-sheet .m3-card:not(#_):not(#__):not(#___) {
+    content-visibility: visible !important;
+}
+html.morph-close-row::view-transition-new(root) {
+    animation: solloMorphIn 0.12s ease-out both;
+    z-index: 2;
+}
+html.morph-close-row::view-transition-group(app-morph) {
+    animation-duration: 0.24s;
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+    border-radius: 0;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.10);
+}
+html.morph-close-row.morph-close-sheet::view-transition-group(app-morph) {
+    border-radius: 14px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(148, 163, 184, 0.18);
+}
+html.morph-close-row::view-transition-old(app-morph) {
+    animation: solloMorphOut 0.14s ease-out both;
+}
+html.morph-close-row::view-transition-new(app-morph) {
+    animation: solloMorphIn 0.14s ease-out 0.04s both;
+}
+html body .ws-trans-pill:not(#_) {
+    transition: background-color 0.28s cubic-bezier(0.32, 0.72, 0, 1), color 0.24s ease, border-color 0.24s ease, transform 0.14s ease !important;
+}
+html body #sollo-premium-toast:not(#_) {
+    transition: transform 0.38s cubic-bezier(0.34, 1.45, 0.64, 1), opacity 0.24s ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation-duration: 0.01ms !important;
+    }
 }
 .flatpickr-calendar::before,
 .flatpickr-calendar::after {
@@ -8165,6 +8297,7 @@ html body #sheet-smart-share:not(#_) {
     opacity: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
+    contain: layout style paint !important;
     display: flex !important;
     flex-direction: column !important;
     background: var(--md-surface, #ffffff) !important;
@@ -9228,9 +9361,9 @@ html body.dark-mode .activity-screen .activity-header:not(#_) {
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 html body #main-bottom-nav.bottom-nav:not(#_) {
-    background: rgba(255, 255, 255, 0.9) !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
     border-top: 1px solid var(--md-outline-variant) !important;
     box-shadow: none !important;
 }
@@ -12064,9 +12197,7 @@ html body #sheet-ded-report-filter.open:not(#_),
 html body #sheet-party-due-aging:not(#_) {
     animation: none !important;
 }
-html body #cpd-list-wrap .cpd-row:nth-child(-n+10),
-html body #pnl-sub-list > li:nth-child(-n+10),
-html body #bs-breakdown-list > div:nth-child(-n+10) {
+html body #cpd-list-wrap .cpd-row:nth-child(-n+10) {
     animation: solloRowReveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 html body #cpd-list-wrap .cpd-row:nth-child(2),
@@ -12239,7 +12370,12 @@ html body.dark-mode .activity-header .material-symbols-outlined.tap-target:activ
     background-color: rgba(255, 255, 255, 0.1) !important;
 }
 html body #ws-active-pill:not(#_):not(#__):not(#___) {
-    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    top: 3px !important;
+    bottom: 3px !important;
+    left: 3px !important;
+    width: calc((100% - 14px) / 3) !important;
+    border-radius: 8px !important;
+    transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.25, 1) !important;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
 }
 html body.dark-mode #ws-active-pill:not(#_):not(#__):not(#___) {
@@ -12607,7 +12743,18 @@ html body .bottom-sheet:not(.centered-modal):not(#_):not(#_) {
     border-radius: 18px 18px 0 0 !important;
     box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.14) !important;
     padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s !important;
+    transition: transform 0.18s cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 0.18s !important;
+}
+html body .bottom-sheet:not(.centered-modal).open:not(#_):not(#_) {
+    transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.25, 1), visibility 0s linear 0s !important;
+}
+html body .bottom-sheet.centered-modal:not(#_):not(#_):not(#___) {
+    transform: translate3d(-50%, -47%, 0) scale(0.95) !important;
+    transition: transform 0.16s cubic-bezier(0.4, 0, 1, 1), opacity 0.14s ease, visibility 0s linear 0.16s !important;
+}
+html body .bottom-sheet.centered-modal.open:not(#_):not(#_):not(#___) {
+    transform: translate3d(-50%, -50%, 0) scale(1) !important;
+    transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.18s ease, visibility 0s linear 0s !important;
 }
 html body.dark-mode .bottom-sheet:not(.centered-modal):not(#_):not(#_) {
     background: #121214 !important;
@@ -13364,10 +13511,22 @@ html body.dark-mode #tab-dashboard #home-awaiting-delivery-banner .material-symb
 html body #tab-dashboard .dash-fulfillment-value:not(#_):not(#__):not(#___) {
     font-variant-numeric: tabular-nums !important;
 }
-html body #tab-workspace .ws-create-card:active:not(#_):not(#__):not(#___),
+html body #tab-workspace .ws-create-card .ws-create-icon:not(#_):not(#__):not(#___) {
+    transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.25, 1) !important;
+}
+html body #tab-workspace .ws-create-card small:not(#_):not(#__):not(#___) {
+    transition: opacity 0.14s ease !important;
+}
+html body #tab-workspace .ws-create-card:active .ws-create-icon:not(#_):not(#__):not(#___) {
+    transform: scale(0.88) !important;
+    transition: transform 0.08s ease-out !important;
+}
+html body #tab-workspace .ws-create-card:active small:not(#_):not(#__):not(#___) {
+    opacity: 0.68 !important;
+}
 html body #workspace-master-grid .master-action-btn:active:not(#_):not(#__):not(#___) {
-    transform: scale(0.96) !important;
-    transition: transform 0.12s ease !important;
+    transform: scale(0.97) !important;
+    transition: transform 0.1s ease-out !important;
 }
 html body.dark-mode #tab-workspace .ws-create-icon[style*="#0061a4"]:not(#_):not(#__):not(#___) {
     background: rgba(96, 165, 250, 0.16) !important;
@@ -13842,10 +14001,10 @@ html body.dark-mode #sheet-aging-bucket button[aria-label="Close"]:not(#_):not(#
     color: #60a5fa !important;
 }
 html body #sheet-overlay.sheet-overlay.open:not(#_):not(#__):not(#___):not(#____) {
-    background: rgba(0, 0, 0, 0.45) !important;
-    backdrop-filter: blur(6px) !important;
-    -webkit-backdrop-filter: blur(6px) !important;
-    transition: opacity 0.24s ease, visibility 0.24s ease !important;
+    background: rgba(0, 0, 0, 0.48) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transition: opacity 0.2s ease, visibility 0s linear 0s !important;
 }
 html body.dark-mode #sheet-overlay.sheet-overlay.open:not(#_):not(#__):not(#___):not(#____) {
     background: rgba(0, 0, 0, 0.72) !important;
@@ -13865,34 +14024,21 @@ html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal):not(#_):not(#
     background: var(--md-surface, #ffffff) !important;
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28) !important;
     overflow: hidden !important;
+    contain: layout style paint !important;
     display: flex !important;
     flex-direction: column !important;
     opacity: 0 !important;
-    transform: translate3d(0, 48px, 0) scale(0.98) !important;
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, visibility 0.28s !important;
+    transform: translate3d(0, 26px, 0) scale(0.97) !important;
+    transition: transform 0.18s cubic-bezier(0.4, 0, 1, 1), opacity 0.16s ease, visibility 0s linear 0.18s !important;
 }
 html body .bottom-sheet.drilldown-sheet.open:not(#_):not(#__):not(#___),
 html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal).open:not(#_):not(#__):not(#___) {
     opacity: 1 !important;
-    filter: brightness(1) !important;
     transform: translate3d(0, 0, 0) scale(1) !important;
     visibility: visible !important;
-    transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, filter 0.24s ease, visibility 0s linear 0s !important;
+    transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease, visibility 0s linear 0s !important;
 }
-html body #sheet-deep-analytics-all.bottom-sheet.drilldown-sheet:not(#_):not(#__):not(#___),
-html body #sheet-deep-analytics-records.bottom-sheet.drilldown-sheet:not(#_):not(#__):not(#___) {
-    animation: none !important;
-    opacity: 0 !important;
-    transform: translate3d(32px, 0, 0) !important;
-    transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, visibility 0s linear 0.24s !important;
-}
-html body #sheet-deep-analytics-all.bottom-sheet.drilldown-sheet.open:not(#_):not(#__):not(#___),
-html body #sheet-deep-analytics-records.bottom-sheet.drilldown-sheet.open:not(#_):not(#__):not(#___) {
-    opacity: 1 !important;
-    transform: translate3d(0, 0, 0) !important;
-    visibility: visible !important;
-    transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, visibility 0s linear 0s !important;
-}
+/* Deep Analytics drilldown sheets use unified .drilldown-sheet animation */
 html body .bottom-sheet.drilldown-sheet.open.sheet-behind:not(#_):not(#__):not(#___):not(#____),
 html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal).open.sheet-behind:not(#_):not(#__):not(#___):not(#____) {
     opacity: 0 !important;
@@ -14025,4 +14171,30 @@ html body #activity-deep-analytics > .activity-header #deep-analytics-period-bad
     line-height: 1 !important;
     margin: 0 !important;
     padding: 0 !important;
+}
+@keyframes wsPanelInRight {
+    0% { opacity: 0; transform: translate3d(18px, 0, 0) scale(0.985); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes wsPanelInLeft {
+    0% { opacity: 0; transform: translate3d(-18px, 0, 0) scale(0.985); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+html body #tab-workspace .ws-slide-in-right:not(#_):not(#__):not(#___) {
+    animation: wsPanelInRight 0.22s cubic-bezier(0.2, 0.9, 0.25, 1) both !important;
+}
+html body #tab-workspace .ws-slide-in-left:not(#_):not(#__):not(#___) {
+    animation: wsPanelInLeft 0.22s cubic-bezier(0.2, 0.9, 0.25, 1) both !important;
+}
+html body #tab-workspace .ws-trans-pill:not(#_):not(#__):not(#___) {
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+html body #tab-workspace .ws-trans-pill:active:not(#_):not(#__):not(#___) {
+    transform: scale(0.95) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    html body #tab-workspace .ws-slide-in-right:not(#_):not(#__):not(#___),
+    html body #tab-workspace .ws-slide-in-left:not(#_):not(#__):not(#___) {
+        animation: none !important;
+    }
 }

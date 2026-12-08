@@ -1,7 +1,7 @@
 // ==========================================
 // SOLLO ERP - SMART OFFLINE ENGINE (v6.5 Auto-Fresh)
 // ==========================================
-const CACHE_NAME = 'sollo-erp-v7-25';
+const CACHE_NAME = 'sollo-erp-v7-26';
 const LOCAL_APP_ASSETS = [
     './',
     './index.html',
@@ -88,6 +88,7 @@ self.addEventListener('fetch', (event) => {
 
     if (event.request.method !== 'GET') return;
     if (url.startsWith('blob:') || url.startsWith('data:')) return;
+    if (url.includes('api.postalpincode.in') || url.includes('nominatim.openstreetmap.org') || url.includes('api.zippopotam.us')) return;
 
     const urlObj = new URL(url);
     const isLocalAsset = urlObj.origin === self.location.origin;

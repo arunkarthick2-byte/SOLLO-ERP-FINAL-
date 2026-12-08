@@ -3,6 +3,48 @@
 // ==========================================
 window.escHtml = (str) => String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 window.fmtINR = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+if (typeof document.startViewTransition === 'function' && !document._solloVTPatched) {
+    const _origStartVT = document.startViewTransition.bind(document);
+    let _activeVT = null;
+    const _isMorphSurface = (el) => !!(el && (el.matches('.sub-modal-card, .sollo-mp-card, #in-app-pdf-viewer, #in-app-excel-viewer, #activity-account-viewer, #activity-khata-viewer, #split-tender-modal, #sheet-pin-setup') || (el.closest && el.closest('#sollo-pdf-date-modal, #sollo-item-date-modal, .sub-modal-overlay, [id^="ai-analytics-modal-"]'))));
+    const _isFlatRowTarget = (el) => !!(el && el.matches('.list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
+    document.startViewTransition = function(callback) {
+        if (_activeVT) {
+            try { _activeVT.skipTransition(); } catch (e) {}
+            _activeVT = null;
+        }
+        const root = document.documentElement;
+        const hasExplicit = root.classList.contains('morph-open') || root.classList.contains('morph-close') || root.classList.contains('fp-closing') || root.classList.contains('slide-left') || root.classList.contains('slide-right');
+        const prevMorphEl = !hasExplicit ? document.querySelector('[style*="view-transition-name: app-morph"], [style*="view-transition-name:app-morph"]') : null;
+        let autoClass = '';
+        let autoRowClass = false;
+        const wrappedCb = () => {
+            const res = typeof callback === 'function' ? callback() : undefined;
+            if (prevMorphEl && !root.classList.contains('morph-open') && !root.classList.contains('morph-close')) {
+                const nextMorphEl = document.querySelector('[style*="view-transition-name: app-morph"], [style*="view-transition-name:app-morph"]');
+                autoClass = (_isMorphSurface(prevMorphEl) && !_isMorphSurface(nextMorphEl)) ? 'morph-close' : 'morph-open';
+                root.classList.add(autoClass);
+                if (autoClass === 'morph-close' && _isFlatRowTarget(nextMorphEl)) {
+                    autoRowClass = true;
+                    root.classList.add('morph-close-row');
+                }
+            }
+            return res;
+        };
+        const vt = _origStartVT(wrappedCb);
+        _activeVT = vt;
+        if (vt && vt.ready) vt.ready.catch(() => {});
+        if (vt && vt.finished) {
+            vt.finished.catch(() => {}).finally(() => {
+                if (autoClass) root.classList.remove(autoClass);
+                if (autoRowClass) root.classList.remove('morph-close-row');
+                if (_activeVT === vt) _activeVT = null;
+            });
+        }
+        return vt;
+    };
+    document._solloVTPatched = true;
+}
 
 const UI = {
     
@@ -47,9 +89,10 @@ const UI = {
         // 🚨 ENTERPRISE FIX: Save the clicked card for the Container Transform Morph!
         // (Predictive Database Fetch has been removed here to permanently kill UI stuttering!)
         document.addEventListener('pointerdown', (e) => {
-            const clickedCard = e.target.closest('.m3-card, .list-card');
+            const clickedRow = e.target.closest('tr.tap-target, tr[onclick], .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, .premium-row, .list-card, .virtual-item, li.tap-target, li[onclick], div.tap-target[onclick], div.tap-target[data-sollo-action]');
+            const clickedCard = clickedRow || e.target.closest('.m3-card.tap-target, .m3-card[onclick], .m3-card[data-action]');
             UI.state.lastClickedCard = clickedCard || null;
-            const tappedEl = e.target.closest('.tap-target, button, .premium-row, .list-card, .m3-card, [onclick]');
+            const tappedEl = clickedRow || e.target.closest('.tap-target, button, .premium-row, .list-card, .m3-card[data-action], [onclick]');
             UI.state.lastTappedTrigger = tappedEl || null;
             UI.state.lastTappedAt = tappedEl ? Date.now() : 0;
         }, { passive: true, capture: true });
@@ -595,7 +638,8 @@ const UI = {
         const firmMatch = (r) => !activeFirmId || !r.firmId || String(r.firmId) === String(activeFirmId);
         const ageEl = document.getElementById('settings-backup-age');
         if (ageEl) {
-            const rawTs = parseInt(localStorage.getItem('sollo_last_backup') || '0', 10);
+            const firmBackupKey = `sollo_last_backup_${activeFirmId || 'firm1'}`;
+            const rawTs = parseInt(localStorage.getItem(firmBackupKey) || localStorage.getItem('sollo_last_backup') || '0', 10);
             if (!rawTs || isNaN(rawTs)) {
                 ageEl.textContent = 'Last Backup: Never';
                 ageEl.style.color = '#f57f17';
@@ -760,7 +804,7 @@ const UI = {
             
             const transition = document.startViewTransition(doSwitch);
             
-            transition.finished.then(() => {
+            transition.finished.catch(() => {}).finally(() => {
                 // Wipe the direction class so it doesn't break future animations
                 document.documentElement.classList.remove('slide-left', 'slide-right');
                 
@@ -830,7 +874,7 @@ const UI = {
             }
         };
 
-        const recentTap = (UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 600)) ? UI.state.lastTappedTrigger : null;
+        const recentTap = (UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
         const morphCard = (UI.state.lastClickedCard && UI.state.lastClickedCard.isConnected && UI.state.lastClickedCard.offsetParent !== null) ? UI.state.lastClickedCard : ((recentTap && recentTap.isConnected && recentTap.offsetParent !== null) ? recentTap : null);
         UI.state.lastClickedCard = null;
         UI.state.lastTappedTrigger = null;
@@ -838,40 +882,48 @@ const UI = {
             const card = morphCard;
             a._morphSource = card;
             UI.state.lastOpenedCard = card;
-            card.style.viewTransitionName = 'app-morph';
-            a.style.viewTransitionName = '';
-            const transition = document.startViewTransition(() => {
-                card.style.viewTransitionName = '';
-                a.style.viewTransitionName = 'app-morph';
-                const oldTransition = a.style.transition;
-                a.style.transition = 'none';
-                let highestZ = 4000;
-                document.querySelectorAll('.activity-screen.open, .bottom-sheet.open, #sheet-party-due-aging').forEach(el => {
-                    const z = parseInt(window.getComputedStyle(el).zIndex, 10);
-                    if (!isNaN(z) && z > highestZ) highestZ = z;
-                });
-                a.style.zIndex = highestZ + 10;
-                a.classList.remove('hidden');
-                a.style.display = 'flex';
-                a.classList.add('open');
-                void a.offsetWidth;
-                a.style.transition = oldTransition;
-                if (window.evaluateSmartZoom) setTimeout(window.evaluateSmartZoom, 100);
-                if (activityId === 'activity-sales-form') UI.state.activeActivity = 'sales';
-                else if (activityId === 'activity-purchase-form') UI.state.activeActivity = 'purchase';
-                else if (activityId === 'activity-payment-in-form' && (!window.app || !window.app.state.currentReceiptId)) {
-                    const disp = document.getElementById('pay-in-bills-display');
-                    if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
-                } else if (activityId === 'activity-payment-out-form' && (!window.app || !window.app.state.currentReceiptId)) {
-                    const disp = document.getElementById('pay-out-bills-display');
-                    if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
-                }
+            let highestZ = 4000;
+            document.querySelectorAll('.activity-screen.open, .bottom-sheet.open, #sheet-party-due-aging').forEach(el => {
+                const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+                if (!isNaN(z) && z > highestZ) highestZ = z;
             });
-            transition.finished.then(() => {
+            if (activityId === 'activity-sales-form') UI.state.activeActivity = 'sales';
+            else if (activityId === 'activity-purchase-form') UI.state.activeActivity = 'purchase';
+            else if (activityId === 'activity-payment-in-form' && (!window.app || !window.app.state.currentReceiptId)) {
+                const disp = document.getElementById('pay-in-bills-display');
+                if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
+            } else if (activityId === 'activity-payment-out-form' && (!window.app || !window.app.state.currentReceiptId)) {
+                const disp = document.getElementById('pay-out-bills-display');
+                if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
+            }
+            a.style.zIndex = highestZ + 10;
+            a.classList.remove('hidden');
+            a.style.display = 'flex';
+            requestAnimationFrame(() => {
+                if (!a.isConnected || a.classList.contains('open')) return;
+                const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
+                document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
+                document.documentElement.classList.add('morph-open');
+                card.style.viewTransitionName = 'app-morph';
                 a.style.viewTransitionName = '';
-            }).catch(() => {
-                card.style.viewTransitionName = '';
-                a.style.viewTransitionName = '';
+                const transition = document.startViewTransition(() => {
+                    card.style.viewTransitionName = '';
+                    a.style.viewTransitionName = 'app-morph';
+                    a.style.setProperty('transition', 'none', 'important');
+                    a.style.setProperty('animation', 'none', 'important');
+                    a.classList.add('open');
+                });
+                const clearActOpen = () => {
+                    if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-open');
+                    a.style.viewTransitionName = '';
+                    a.style.removeProperty('transition');
+                    a.style.removeProperty('animation');
+                    if (window.evaluateSmartZoom) window.evaluateSmartZoom();
+                };
+                transition.finished.then(clearActOpen).catch(() => {
+                    card.style.viewTransitionName = '';
+                    clearActOpen();
+                });
             });
         } else {
             a._morphSource = null;
@@ -956,12 +1008,20 @@ const UI = {
             const card = closeCard;
             const scrollContainer = document.querySelector('.main-content');
             const currentScroll = (savedMainScroll !== null && !isNaN(savedMainScroll)) ? savedMainScroll : (scrollContainer ? scrollContainer.scrollTop : 0);
+            const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
+            document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
+            document.documentElement.classList.add('morph-close');
+            const isRowClose = card.matches('.list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr');
+            if (isRowClose) {
+                document.documentElement.classList.add('morph-close-row');
+                void card.offsetHeight;
+            }
             a.style.viewTransitionName = 'app-morph';
             if (card.isConnected) card.style.viewTransitionName = '';
             const transition = document.startViewTransition(() => {
                 a.style.viewTransitionName = '';
-                const oldTransition = a.style.transition;
-                a.style.transition = 'none';
+                a.style.setProperty('transition', 'none', 'important');
+                a.style.setProperty('animation', 'none', 'important');
                 a.classList.remove('open');
                 a.classList.add('hidden');
                 a.style.display = '';
@@ -969,8 +1029,6 @@ const UI = {
                 window.softwareBackLock = false;
                 if (scrollContainer) scrollContainer.scrollTop = currentScroll;
                 if (card.isConnected && card.offsetParent !== null) card.style.viewTransitionName = 'app-morph';
-                void a.offsetWidth;
-                a.style.transition = oldTransition;
                 if (activityId === 'activity-sales-form' || activityId === 'activity-purchase-form') {
                     UI.state.activeActivity = null;
                     window.salesObservableItems = null;
@@ -979,24 +1037,24 @@ const UI = {
                 if ((activityId === 'activity-payment-in-form' || activityId === 'activity-payment-out-form') && window.app && window.app.state) {
                     window.app.state.currentReceiptId = null;
                 }
+            });
+            const clearActClose = () => {
+                if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
+                if (card.isConnected) card.style.viewTransitionName = '';
+                a.style.viewTransitionName = '';
+                a.style.removeProperty('transition');
+                a.style.removeProperty('animation');
+                if (UI.state.lastOpenedCard === card) UI.state.lastOpenedCard = null;
                 if (activityId !== 'activity-sales-form' && activityId !== 'activity-purchase-form') {
                     if (window.app && window.app.state.currentEditId && UI.state.activeActivity) {
                         window.app.populateEditForm(UI.state.activeActivity, window.app.state.currentEditId);
                     }
                 }
-            });
-            transition.finished.then(() => {
-                if (card.isConnected) card.style.viewTransitionName = '';
-                if (UI.state.lastOpenedCard === card) UI.state.lastOpenedCard = null;
                 restoreMainScroll();
                 requestAnimationFrame(restoreMainScroll);
-            }).catch(() => {
-                if (card.isConnected) card.style.viewTransitionName = '';
-                a.style.viewTransitionName = '';
-                if (UI.state.lastOpenedCard === card) UI.state.lastOpenedCard = null;
-                restoreMainScroll();
                 window.softwareBackLock = false;
-            });
+            };
+            transition.finished.then(clearActClose).catch(clearActClose);
         } else {
             applyClose();
         }
@@ -1138,6 +1196,11 @@ const UI = {
         if (moreOptionsBtn) {
             if (['products', 'customers', 'suppliers'].includes(type)) moreOptionsBtn.classList.remove('hidden');
             else moreOptionsBtn.classList.add('hidden');
+        }
+        const addMasterBtn = document.getElementById('master-add-btn');
+        if (addMasterBtn) {
+            if (type === 'trash') addMasterBtn.classList.add('hidden');
+            else addMasterBtn.classList.remove('hidden');
         }
 
         const filterSelect = document.getElementById('filter-master-view');
@@ -1394,6 +1457,7 @@ const UI = {
         // 5. Inject Results into the UI
         const subtotalEl = document.getElementById(`${prefix}-subtotal`);
         if (subtotalEl) {
+            subtotalEl.dataset.rawValue = rawSubtotal.toFixed(2);
             const currSub = parseFloat(subtotalEl.innerText.replace(/[^\d.-]/g, '')) || 0;
             if (window.animateCurrency) window.animateCurrency(`${prefix}-subtotal`, currSub, rawSubtotal, 300);
             else subtotalEl.innerHTML = `&#8377;${rawSubtotal.toFixed(2)}`;
@@ -1401,6 +1465,7 @@ const UI = {
         
         const gstTotalEl = document.getElementById(`${prefix}-gst-total`);
         if (gstTotalEl) {
+            gstTotalEl.dataset.rawValue = totalGst.toFixed(2);
             const currGst = parseFloat(gstTotalEl.innerText.replace(/[^\d.-]/g, '')) || 0;
             if (window.animateCurrency) window.animateCurrency(`${prefix}-gst-total`, currGst, totalGst, 300);
             else gstTotalEl.innerHTML = `&#8377;${totalGst.toFixed(2)}`;
@@ -1464,6 +1529,7 @@ const UI = {
         
         const grandTotalEl = document.getElementById(`${prefix}-grand-total`);
         if (grandTotalEl) {
+            grandTotalEl.dataset.rawValue = roundedTotal.toFixed(2);
             const currentVal = parseFloat(grandTotalEl.innerText.replace(/[^\d.-]/g, '')) || 0;
             if (window.animateCurrency) window.animateCurrency(`${prefix}-grand-total`, currentVal, roundedTotal, 300);
             else grandTotalEl.innerHTML = `&#8377;${roundedTotal.toFixed(2)}`;
@@ -2475,10 +2541,17 @@ const UI = {
             else if (activeTab === 'customers' || activeTab === 'suppliers' || activeTab === 'contacts') {
                 const typeFilter = activeTab === 'customers' ? 'customer' : (activeTab === 'suppliers' ? 'supplier' : 'all');
 
+                const normPhoneSearch = (p) => {
+                    const d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
+                    return (d.length > 10 && d.startsWith('91')) ? d.slice(2) : d;
+                };
+                const qPhoneTerm = normPhoneSearch(searchTerm);
                 data = UI.state.rawData.ledgers.filter(l => {
                     const safeType = String(l.type).toLowerCase();
-                    const partySearchText = `${l.name || ''} ${l.phone || ''} ${l.city || ''} ${l.gst || ''}`;
-                    const matchSearch = (typeFilter === 'all' || safeType === typeFilter) && (!searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, partySearchText) : partySearchText.toLowerCase().includes(searchTerm)));
+                    const lPhoneNorm = normPhoneSearch(l.phone);
+                    const partySearchText = `${l.name || ''} ${l.phone || ''} ${lPhoneNorm} ${l.city || ''} ${l.gst || ''}`;
+                    const matchPhoneDigits = Boolean(qPhoneTerm && lPhoneNorm && lPhoneNorm.includes(qPhoneTerm));
+                    const matchSearch = (typeFilter === 'all' || safeType === typeFilter) && (!searchTerm || matchPhoneDigits || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, partySearchText) : partySearchText.toLowerCase().includes(searchTerm)));
                     let matchFilter = true;
                     const bal = getBal(l.id, l.type);
 
@@ -2571,7 +2644,8 @@ const UI = {
                     const taxHtml = splitParts.join(' <span style="color:var(--md-outline);">•</span> ');
                     const safeName = String(l.name || '').replace(/'/g, "\\'").replace(/"/g, "&quot;");
                     const cleanPhone = String(l.phone || '').replace(/[^0-9+]/g, '');
-                    const callBtn = cleanPhone ? `
+                    const phoneDigits = cleanPhone.replace(/\D/g, '').replace(/^0+/, '');
+                    const callBtn = (phoneDigits && phoneDigits !== '91' && phoneDigits.length >= 7) ? `
                         <a href="tel:${cleanPhone}" class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation();" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: flex; align-items: center; justify-content: center; text-decoration: none;">
                             <span class="material-symbols-outlined" style="font-size: 17px;">call</span>
                         </a>` : '';
@@ -2646,8 +2720,10 @@ const UI = {
                     }
                 }
                 data = trashData.filter(t => {
+                    const matchMod = activeMasterFilter === 'All' || String(t._module || '').toLowerCase() === String(activeMasterFilter).toLowerCase();
                     const trashText = `${t.name || ''} ${t.desc || ''} ${t.invoiceNo || ''} ${t.poNo || ''} ${t.expenseNo || ''} ${t.customerName || ''} ${t.supplierName || ''} ${t.category || ''} ${t.amount || ''}`;
-                    return !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, trashText) : trashText.toLowerCase().includes(searchTerm));
+                    const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, trashText) : trashText.toLowerCase().includes(searchTerm));
+                    return matchMod && matchSearch;
                 });
                 if (sortOption === 'date-asc') data.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
                 else data.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
@@ -3239,9 +3315,9 @@ const UI = {
                                         <span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span>
                                     </div>
                                     <div style="flex: 1; min-width: 0; padding-right: 8px;">
-                                        <strong class="large-text" style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${t.desc}</strong>
-                                        <small style="color: var(--md-text-muted); display: block; margin-top: 2px;">${window.Utils.formatDateDisplay(t.date)} ${t.partyName ? '| ' + t.partyName : ''}</small>
-                                        ${t.ref ? `<div style="color: var(--md-text-muted); font-size: 11px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; white-space: normal; line-height: 1.4;">Ref: ${t.ref}</div>` : ''}
+                                        <strong class="large-text" style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.escHtml(t.desc)}</strong>
+                                        <small style="color: var(--md-text-muted); display: block; margin-top: 2px;">${window.Utils.formatDateDisplay(t.date)} ${t.partyName ? '| ' + window.escHtml(t.partyName) : ''}</small>
+                                        ${t.ref ? `<div style="color: var(--md-text-muted); font-size: 11px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; white-space: normal; line-height: 1.4;">Ref: ${window.escHtml(t.ref)}</div>` : ''}
                                     </div>
                                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
                                         <div>
@@ -3301,7 +3377,7 @@ const UI = {
                                         <span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span>
                                     </div>
                                     <div style="flex: 1; min-width: 0; padding-right: 8px;">
-                                        <strong class="large-text" style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${t.desc}</strong>
+                                        <strong class="large-text" style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.escHtml(t.desc)}</strong>
                                         <small style="color: var(--md-text-muted); display: block; margin-top: 2px;">${window.Utils.formatDateDisplay(t.date)}</small>
                                     </div>
                                     <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
@@ -4116,7 +4192,7 @@ const UI = {
         if (sheet && !sheet.classList.contains('open') && window.pushSolloHistoryState) window.pushSolloHistoryState();
         if (sheet && sheet.classList.contains('open')) return;
         const skipMorph = sheetId === 'haptic-menu' || sheetId === 'sheet-install-app';
-        const autoSrc = (!morphSource && !skipMorph && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 600)) ? UI.state.lastTappedTrigger : null;
+        const autoSrc = (!morphSource && !skipMorph && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
         const activeMorphSource = morphSource || autoSrc;
         UI.state.lastTappedTrigger = null;
         const canMorph = !!(sheet && !skipMorph && activeMorphSource && activeMorphSource.isConnected && activeMorphSource.offsetParent !== null && document.startViewTransition);
@@ -4134,45 +4210,53 @@ const UI = {
             });
             const isStackedSheet = openSheets.length > 0;
             sheet._morphSource = activeMorphSource;
-            activeMorphSource.style.viewTransitionName = 'app-morph';
-            sheet.style.viewTransitionName = '';
-            const vt = document.startViewTransition(() => {
-                activeMorphSource.style.viewTransitionName = '';
-                sheet.style.viewTransitionName = 'app-morph';
-                const oldSheetTr = sheet.style.transition;
-                sheet.style.transition = 'none';
-                sheet.classList.remove('sheet-behind', 'hidden');
-                sheet.style.zIndex = highestZ + 10;
-                sheet.style.display = 'flex';
-                sheet.classList.add('open');
-                if (isStackedSheet) {
-                    openSheets.forEach(el => {
-                        el.classList.add('sheet-behind');
-                        el.style.visibility = 'hidden';
-                        el.style.pointerEvents = 'none';
-                    });
-                    if (overlay && lowestSheetZ !== Infinity) overlay.style.zIndex = lowestSheetZ - 5;
-                } else if (overlay) {
-                    overlay.style.zIndex = highestZ + 5;
-                }
-                if (overlay) {
-                    const oldOvTr = overlay.style.transition;
-                    overlay.style.transition = 'none';
-                    overlay.classList.remove('hidden');
-                    overlay.style.display = 'block';
-                    overlay.classList.add('open');
-                    document.body.style.overflow = 'hidden';
-                    void overlay.offsetWidth;
-                    overlay.style.transition = oldOvTr;
-                }
-                void sheet.offsetWidth;
-                sheet.style.transition = oldSheetTr;
-            });
-            vt.finished.then(() => {
+            sheet.classList.remove('sheet-behind', 'hidden');
+            sheet.style.display = 'flex';
+            requestAnimationFrame(() => {
+                if (!sheet.isConnected || sheet.classList.contains('open')) return;
+                const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
+                document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
+                document.documentElement.classList.add('morph-open');
+                activeMorphSource.style.viewTransitionName = 'app-morph';
                 sheet.style.viewTransitionName = '';
-            }).catch(() => {
-                activeMorphSource.style.viewTransitionName = '';
-                sheet.style.viewTransitionName = '';
+                const vt = document.startViewTransition(() => {
+                    activeMorphSource.style.viewTransitionName = '';
+                    sheet.style.viewTransitionName = 'app-morph';
+                    sheet.style.setProperty('transition', 'none', 'important');
+                    sheet.style.setProperty('animation', 'none', 'important');
+                    sheet.classList.remove('sheet-behind', 'hidden');
+                    sheet.style.zIndex = highestZ + 10;
+                    sheet.style.display = 'flex';
+                    sheet.classList.add('open');
+                    if (isStackedSheet) {
+                        openSheets.forEach(el => {
+                            el.classList.add('sheet-behind');
+                            el.style.visibility = 'hidden';
+                            el.style.pointerEvents = 'none';
+                        });
+                        if (overlay && lowestSheetZ !== Infinity) overlay.style.zIndex = lowestSheetZ - 5;
+                    } else if (overlay) {
+                        overlay.style.zIndex = highestZ + 5;
+                    }
+                    if (overlay) {
+                        overlay.style.setProperty('transition', 'none', 'important');
+                        overlay.classList.remove('hidden');
+                        overlay.style.display = 'block';
+                        overlay.classList.add('open');
+                        document.body.style.overflow = 'hidden';
+                    }
+                });
+                const clearOpenOverrides = () => {
+                    if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-open');
+                    sheet.style.viewTransitionName = '';
+                    sheet.style.removeProperty('transition');
+                    sheet.style.removeProperty('animation');
+                    if (overlay) overlay.style.removeProperty('transition');
+                };
+                vt.finished.then(clearOpenOverrides).catch(() => {
+                    activeMorphSource.style.viewTransitionName = '';
+                    clearOpenOverrides();
+                });
             });
         } else {
             if (sheet) {
@@ -4299,12 +4383,22 @@ const UI = {
         if (sheet._morphSource && document.startViewTransition) {
             const src = sheet._morphSource;
             sheet._morphSource = null;
+            const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
+            document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
+            document.documentElement.classList.add('morph-close');
+            const isRowClose = !!(src.isConnected && src.matches('.list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
+            if (isRowClose) {
+                document.documentElement.classList.add('morph-close-row');
+                if (sheet.classList.contains('drilldown-sheet') || (sheet.getAttribute('data-no-swipe') === 'true' && !sheet.classList.contains('centered-modal'))) document.documentElement.classList.add('morph-close-sheet');
+                void src.offsetHeight;
+            }
             sheet.style.viewTransitionName = 'app-morph';
             if (src.isConnected) src.style.viewTransitionName = '';
+            let revealedSheet = null;
             const vt = document.startViewTransition(() => {
                 sheet.style.viewTransitionName = '';
-                const oldSheetTr = sheet.style.transition;
-                sheet.style.transition = 'none';
+                sheet.style.setProperty('transition', 'none', 'important');
+                sheet.style.setProperty('animation', 'none', 'important');
                 sheet.classList.remove('open');
                 sheet.classList.add('hidden');
                 sheet.style.display = '';
@@ -4319,38 +4413,37 @@ const UI = {
                         if (!isNaN(z) && z < lowestZ) lowestZ = z;
                     });
                     if (topRemaining) {
+                        revealedSheet = topRemaining;
+                        topRemaining.style.setProperty('transition', 'none', 'important');
                         topRemaining.classList.remove('sheet-behind');
                         topRemaining.style.visibility = '';
                         topRemaining.style.pointerEvents = '';
                     }
                     if (overlay) overlay.style.zIndex = (lowestZ !== Infinity ? lowestZ : highestZ) - 5;
                 } else if (overlay) {
-                    const oldOvTr = overlay.style.transition;
-                    overlay.style.transition = 'none';
+                    overlay.style.setProperty('transition', 'none', 'important');
                     overlay.classList.remove('open');
                     overlay.classList.add('hidden');
                     overlay.style.zIndex = '';
+                    if (!document.querySelector('.activity-screen.open, #in-app-pdf-viewer, #in-app-excel-viewer')) document.body.style.overflow = '';
                     UI.resetStatusBarColor();
-                    document.body.style.overflow = '';
-                    void overlay.offsetWidth;
-                    overlay.style.transition = oldOvTr;
                 }
                 if (src.isConnected && src.offsetParent !== null) {
                     src.style.viewTransitionName = 'app-morph';
                 }
-                void sheet.offsetWidth;
-                sheet.style.transition = oldSheetTr;
             });
-            vt.finished.then(() => {
-                if (src.isConnected) src.style.viewTransitionName = '';
-                if (sheet && sheet.dataset && sheet.dataset.removeOnClose === 'true') sheet.remove();
-                window.softwareBackLock = false;
-            }).catch(() => {
+            const clearCloseOverrides = () => {
+                if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
                 if (src.isConnected) src.style.viewTransitionName = '';
                 sheet.style.viewTransitionName = '';
+                sheet.style.removeProperty('transition');
+                sheet.style.removeProperty('animation');
+                if (revealedSheet) revealedSheet.style.removeProperty('transition');
+                if (overlay) overlay.style.removeProperty('transition');
                 if (sheet && sheet.dataset && sheet.dataset.removeOnClose === 'true') sheet.remove();
                 window.softwareBackLock = false;
-            });
+            };
+            vt.finished.then(clearCloseOverrides).catch(clearCloseOverrides);
             if ((sheetId === 'sheet-payment-in' || sheetId === 'sheet-payment-out') && typeof app !== 'undefined' && app.state) {
                 app.state.currentReceiptId = null;
             }
@@ -4384,7 +4477,11 @@ const UI = {
                 if (!isNaN(z) && z >= highestZ) { highestZ = z; topRemaining = el; }
                 if (!isNaN(z) && z < lowestZ) lowestZ = z;
             });
-            if (topRemaining) topRemaining.classList.remove('sheet-behind');
+            if (topRemaining) {
+                topRemaining.classList.remove('sheet-behind');
+                topRemaining.style.visibility = '';
+                topRemaining.style.pointerEvents = '';
+            }
             overlay.style.zIndex = (lowestZ !== Infinity ? lowestZ : highestZ) - 5;
         }
 
@@ -4445,7 +4542,7 @@ const UI = {
         if (tabsEl) {
             if (targetType === 'party') {
                 tabsEl.style.display = 'flex';
-                if (window.switchSmartTab) window.switchSmartTab(UI.state.smartSearchPartyFilter || 'customer', true);
+                if (window.selectSmartPartyTab) window.selectSmartPartyTab(UI.state.smartSearchPartyFilter || 'customer', true);
             } else {
                 tabsEl.style.display = 'none';
             }
@@ -4529,11 +4626,18 @@ const UI = {
             const isCust = targetType === 'customer' || (targetType === 'party' && activePartyTab === 'customer');
             const isSupp = targetType === 'supplier' || (targetType === 'party' && activePartyTab === 'supplier');
             
+            const normSmartPhone = (p) => {
+                const d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
+                return (d.length > 10 && d.startsWith('91')) ? d.slice(2) : d;
+            };
+            const qSmartPhone = normSmartPhone(query);
             results = UI.state.rawData.ledgers.filter(l => {
                 const safeType = String(l.type).toLowerCase();
                 if (isCust && safeType !== 'customer') return false;
                 if (isSupp && safeType !== 'supplier') return false;
-                return window.fuzzyMatch(query, `${l.name || ''} ${l.phone || ''} ${l.city || ''} ${l.gst || ''}`);
+                const lPhoneNorm = normSmartPhone(l.phone);
+                if (qSmartPhone && lPhoneNorm && lPhoneNorm.includes(qSmartPhone)) return true;
+                return window.fuzzyMatch(query, `${l.name || ''} ${l.phone || ''} ${lPhoneNorm} ${l.city || ''} ${l.gst || ''}`);
             });
             const partyFreq = {};
             (UI.state.rawData.sales || []).forEach(s => {
@@ -4576,7 +4680,7 @@ const UI = {
                     </div>
                     <div style="flex: 1; min-width: 0;">
                         <strong style="font-size: 15px; color: var(--md-on-surface); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2;">${UI.highlightText(l.name, query)}</strong>
-                        <small style="color: var(--md-text-muted); display: block; margin-top: 4px; line-height: 1.3;">${l.phone || 'No Phone'}</small>
+                        <small style="color: var(--md-text-muted); display: block; margin-top: 4px; line-height: 1.3;">${window.escHtml(l.phone || 'No Phone')}</small>
                     </div>
                 </div>`;
             }, emptyHTML);
@@ -4956,10 +5060,16 @@ const UI = {
         }
         else if (overlay && keptSheets.length > 0) {
             let maxKeptZ = 5110;
+            let topKept = null;
             keptSheets.forEach(el => {
                 const z = parseInt(window.getComputedStyle(el).zIndex, 10);
-                if (!isNaN(z) && z > maxKeptZ) maxKeptZ = z;
+                if (!isNaN(z) && z >= maxKeptZ) { maxKeptZ = z; topKept = el; }
             });
+            if (topKept) {
+                topKept.classList.remove('sheet-behind');
+                topKept.style.visibility = '';
+                topKept.style.pointerEvents = '';
+            }
             overlay.style.zIndex = maxKeptZ - 5;
         }
         
@@ -4976,7 +5086,7 @@ const UI = {
         UI.renderVirtualList(container, ledgers, (l) => {
             return `
             <li class="virtual-item tap-target" onclick="if(window.UI) window.UI.selectLedger('${l.id}', '${String(l.name || '').replace(/'/g, "\\'").replace(/"/g, "&quot;")}', '${prefix}')">
-                <div><div class="large-text">${l.name || 'Unnamed'}</div><small class="color-primary">${l.phone || 'No Phone'}</small></div>
+                <div><div class="large-text">${window.escHtml(l.name || 'Unnamed')}</div><small class="color-primary">${window.escHtml(l.phone || 'No Phone')}</small></div>
             </li>`;
         }, emptyHTML);
     },
@@ -5220,18 +5330,18 @@ const UI = {
         document.getElementById('view-pnl').classList.add('hidden');
         document.getElementById('view-bs').classList.add('hidden');
         
-        ['daybook', 'pnl', 'bs'].forEach(t => {
+        const advTabs = ['daybook', 'pnl', 'bs'];
+        const advPill = document.getElementById('adv-report-pill');
+        if (advPill) {
+            const idx = Math.max(0, advTabs.indexOf(tab));
+            advPill.style.transform = `translateX(${idx * 100}%)`;
+        }
+        advTabs.forEach(t => {
             const btn = document.getElementById(`btn-tab-${t}`);
             if (btn) {
-                if (t === tab) {
-                    btn.style.background = 'var(--md-surface)';
-                    btn.style.boxShadow = 'var(--elevation-1)';
-                    btn.style.color = 'var(--md-primary)';
-                } else {
-                    btn.style.background = 'transparent';
-                    btn.style.boxShadow = 'none';
-                    btn.style.color = 'var(--md-text-muted)';
-                }
+                btn.style.background = 'transparent';
+                btn.style.boxShadow = 'none';
+                btn.style.color = (t === tab) ? 'var(--md-primary)' : 'var(--md-text-muted)';
             }
         });
 
@@ -5311,7 +5421,7 @@ const UI = {
             return `
             <div class="m3-card tap-target" onclick="${dayClick}" style="display:flex; align-items:center; gap: 12px; padding: 12px; margin-bottom: 8px; cursor: pointer;">
                 <div class="icon-circle" style="background: var(--md-surface-variant); color: ${t.color}; width: 40px; height: 40px; flex-shrink: 0;"><span class="material-symbols-outlined" style="font-size:20px;">${t.icon}</span></div>
-                <div style="flex: 1;"><strong class="large-text">${t.type}</strong><br><small style="color: var(--md-text-muted);">${t.desc} | ${window.Utils.formatDateDisplay(targetDate)}</small></div>
+                <div style="flex: 1;"><strong class="large-text">${window.escHtml(t.type)}</strong><br><small style="color: var(--md-text-muted);">${window.escHtml(t.desc)} | ${window.Utils.formatDateDisplay(targetDate)}</small></div>
                 <strong style="font-size: 16px; color: ${t.color};">${t.sign}&#8377;${Math.abs(parseFloat(t.amount) || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
             </div>
         `; }).join('');
@@ -5369,12 +5479,12 @@ const UI = {
 
         let indirectExpense = 0;
         const partyIdSet = new Set();
-        (UI.state.rawData.ledgers || []).forEach(l => { if (l.id) partyIdSet.add(l.id); });
-        (UI.state.rawData.sales || []).forEach(s => { if (s.customerId) partyIdSet.add(s.customerId); });
-        (UI.state.rawData.purchases || []).forEach(p => { if (p.supplierId) partyIdSet.add(p.supplierId); });
+        (UI.state.rawData.ledgers || []).forEach(l => { if (l.id !== undefined && l.id !== null) partyIdSet.add(String(l.id)); });
+        (UI.state.rawData.sales || []).forEach(s => { if (s.customerId !== undefined && s.customerId !== null) partyIdSet.add(String(s.customerId)); });
+        (UI.state.rawData.purchases || []).forEach(p => { if (p.supplierId !== undefined && p.supplierId !== null) partyIdSet.add(String(p.supplierId)); });
         (window.UI.state.rawData.cashbook || []).forEach(c => {
             if ((!activeFirmId || c.firmId === activeFirmId) && c.date >= startDate && c.date <= endDate && !c.invoiceRef && !c.linkedInvoice) {
-                const isCustomerOrSupplier = c.ledgerId && partyIdSet.has(c.ledgerId);
+                const isCustomerOrSupplier = c.ledgerId !== undefined && c.ledgerId !== null && partyIdSet.has(String(c.ledgerId));
                 const ledgerName = (c.ledgerName || '').toLowerCase();
                 const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
                 if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
@@ -5388,7 +5498,7 @@ const UI = {
         if (UI.state.rawData.adjustments) {
             UI.state.rawData.adjustments.forEach(adj => {
                 if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= startDate && adj.date <= endDate) {
-                    const product = UI.state.rawData.items.find(i => i.id === adj.itemId);
+                    const product = UI.state.rawData.items.find(i => String(i.id) === String(adj.itemId));
                     if (product && product.skipStockTracking) return;
                     const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
                     if (adj.type === 'reduce') stockLoss += value;
@@ -5476,7 +5586,7 @@ const UI = {
         const deltaById = new Map();
         const deltaByName = new Map();
         const addDelta = (idKey, nameKey, delta) => {
-            if (idKey) deltaById.set(idKey, (deltaById.get(idKey) || 0) + delta);
+            if (idKey !== undefined && idKey !== null && idKey !== '') deltaById.set(String(idKey), (deltaById.get(String(idKey)) || 0) + delta);
             else if (nameKey) deltaByName.set(nameKey, (deltaByName.get(nameKey) || 0) + delta);
         };
         (UI.state.rawData.sales || []).forEach(s => {
@@ -5513,7 +5623,7 @@ const UI = {
         (UI.state.rawData.items || []).forEach(i => {
             if (i.skipStockTracking) return;
             if (!activeFirmId || i.firmId === activeFirmId) {
-                const stock = (parseFloat(i.stock) || 0) + (deltaById.get(i.id) || 0) + (i.name ? (deltaByName.get(i.name) || 0) : 0);
+                const stock = (parseFloat(i.stock) || 0) + (deltaById.get(String(i.id)) || 0) + (i.name ? (deltaByName.get(i.name) || 0) : 0);
                 const buy = parseFloat(i.buyPrice) || 0;
                 if (stock > 0) {
                     const val = stock * buy;
@@ -5569,14 +5679,14 @@ const UI = {
             let balNon = !isAdv ? ob : -ob;
             const pDocs = isCust ? (UI.state.rawData.sales || []) : (UI.state.rawData.purchases || []);
             pDocs.forEach(d => {
-                if (d.status !== 'Open' && d.status !== 'Cancelled' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? d.customerId === l.id : d.supplierId === l.id)) {
+                if (d.status !== 'Open' && d.status !== 'Cancelled' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? String(d.customerId) === String(l.id) : String(d.supplierId) === String(l.id))) {
                     const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                     const imp = d.documentType === 'return' ? -amt : amt;
                     if (d.invoiceType === 'Non-GST') balNon += imp; else balGST += imp;
                 }
             });
             (UI.state.rawData.cashbook || []).forEach(r => {
-                if (r.ledgerId === l.id && inRange(r.date) && (!activeFirmId || r.firmId === activeFirmId)) {
+                if (String(r.ledgerId) === String(l.id) && inRange(r.date) && (!activeFirmId || r.firmId === activeFirmId)) {
                     let isNon = r.taxPool === 'Non-GST';
                     const legacyRef = r.invoiceRef || r.linkedInvoice;
                     if (!r.taxPool || r.taxPool === 'All') {
@@ -5800,9 +5910,9 @@ const UI = {
             
             UI.state.rawData.cashbook.forEach(c => {
                 if ((!activeFirmId || c.firmId === activeFirmId) && c.date >= start && c.date <= end && !c.invoiceRef && !c.linkedInvoice) {
-                    const isCustomerOrSupplier = UI.state.rawData.ledgers.some(l => l.id === c.ledgerId) || 
-                                                 UI.state.rawData.sales.some(s => s.customerId === c.ledgerId) || 
-                                                 UI.state.rawData.purchases.some(p => p.supplierId === c.ledgerId);
+                    const isCustomerOrSupplier = UI.state.rawData.ledgers.some(l => String(l.id) === String(c.ledgerId)) || 
+                                                 UI.state.rawData.sales.some(s => String(s.customerId) === String(c.ledgerId)) || 
+                                                 UI.state.rawData.purchases.some(p => String(p.supplierId) === String(c.ledgerId));
                     const ledgerName = (c.ledgerName || '').toLowerCase();
                     const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
                 if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
@@ -5815,7 +5925,7 @@ const UI = {
             if (UI.state.rawData.adjustments) {
                 UI.state.rawData.adjustments.forEach(adj => {
                     if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= start && adj.date <= end) {
-                        const product = UI.state.rawData.items.find(i => i.id === adj.itemId);
+                        const product = UI.state.rawData.items.find(i => String(i.id) === String(adj.itemId));
                         if (product && product.skipStockTracking) return;
                         const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
                         if (adj.type === 'reduce') stockLoss += value;
@@ -5976,9 +6086,9 @@ const UI = {
             
             UI.state.rawData.cashbook.forEach(c => {
                 if ((!activeFirmId || c.firmId === activeFirmId) && c.date >= start && c.date <= end && !c.invoiceRef && !c.linkedInvoice) {
-                    const isCustomerOrSupplier = UI.state.rawData.ledgers.some(l => l.id === c.ledgerId) || 
-                                                 UI.state.rawData.sales.some(s => s.customerId === c.ledgerId) || 
-                                                 UI.state.rawData.purchases.some(p => p.supplierId === c.ledgerId);
+                    const isCustomerOrSupplier = UI.state.rawData.ledgers.some(l => String(l.id) === String(c.ledgerId)) || 
+                                                 UI.state.rawData.sales.some(s => String(s.customerId) === String(c.ledgerId)) || 
+                                                 UI.state.rawData.purchases.some(p => String(p.supplierId) === String(c.ledgerId));
                     const ledgerName = (c.ledgerName || '').toLowerCase();
                     const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
                 if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
@@ -5991,7 +6101,7 @@ const UI = {
             if (UI.state.rawData.adjustments) {
                 UI.state.rawData.adjustments.forEach(adj => {
                     if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= start && adj.date <= end) {
-                        const product = UI.state.rawData.items.find(i => i.id === adj.itemId);
+                        const product = UI.state.rawData.items.find(i => String(i.id) === String(adj.itemId));
                         if (product && product.skipStockTracking) return;
                         const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
                         if (adj.type === 'reduce') stockLoss += value;
@@ -6102,14 +6212,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 const formType = btn.getAttribute('data-formtype');
                 const docType = btn.getAttribute('data-doctype') || 'invoice';
 
-                // Delay exactly 200ms to allow the physical "ripple" animation to finish before opening the screen!
-                setTimeout(() => {
-                    if (action === 'form') {
-                        if (window.app) window.app.openForm(formType, null, docType);
-                    } else if (action === 'payment') {
-                        if (window.app) window.app.openNewPayment(formType);
-                    }
-                }, 200);
+                if (window.UI && window.UI.state) {
+                    const iconEl = btn.querySelector('.ws-create-icon') || btn;
+                    window.UI.state.lastClickedCard = iconEl;
+                    window.UI.state.lastTappedTrigger = iconEl;
+                    window.UI.state.lastTappedAt = Date.now();
+                }
+                if (action === 'form') {
+                    if (window.app) window.app.openForm(formType, null, docType);
+                } else if (action === 'payment') {
+                    if (window.app) window.app.openNewPayment(formType);
+                }
             });
         }
 
@@ -6356,9 +6469,9 @@ document.addEventListener('DOMContentLoaded', () => {
                                     if (r.waiting) r.waiting.postMessage({type: 'SKIP_WAITING'});
                                 });
                             }));
-                            setTimeout(() => window.location.reload(true), 1500);
+                            setTimeout(() => window.location.reload(), 1500);
                         } else {
-                            window.location.reload(true);
+                            window.location.reload();
                         }
                         break;
                 }
@@ -6738,6 +6851,10 @@ window.setActiveFilterButton = function(clickedButton) {
 window.animateCurrency = function(elementId, start, end, duration) {
     const obj = document.getElementById(elementId);
     if (!obj) return;
+    if (obj._animFrame) {
+        window.cancelAnimationFrame(obj._animFrame);
+        obj._animFrame = null;
+    }
     
     // If the number is zero or negative, just show it instantly (don't animate)
     if (end <= 0 || Math.abs(start - end) < 0.01) {
@@ -6761,8 +6878,9 @@ window.animateCurrency = function(elementId, start, end, duration) {
         });
         
         if (progress < 1) {
-            window.requestAnimationFrame(step);
+            obj._animFrame = window.requestAnimationFrame(step);
         } else {
+            obj._animFrame = null;
             // Lock the exact final number perfectly at the end
             obj.innerText = '₹' + end.toLocaleString('en-IN', {
                 minimumFractionDigits: 2,
@@ -6770,7 +6888,7 @@ window.animateCurrency = function(elementId, start, end, duration) {
             });
         }
     };
-    window.requestAnimationFrame(step);
+    obj._animFrame = window.requestAnimationFrame(step);
 };
 
 
@@ -7291,62 +7409,52 @@ document.addEventListener('focusin', (e) => {
         let isDraggingSheet = false;
         let activeDragSheet = null;
 
+        let didDragMove = false;
         document.addEventListener('touchstart', (e) => {
             const sheet = e.target.closest('.bottom-sheet.open');
             if (!sheet) return;
-            
-            if (sheet.getAttribute('data-no-swipe') === 'true') return;
-
-            // SCROLL AWARENESS: Only allow drag if at the absolute top of a scrollable area
+            if (sheet.getAttribute('data-no-swipe') === 'true' || sheet.classList.contains('centered-modal')) return;
+            if (e.target.closest('button, a, input, select, textarea, .tap-target, .drilldown-close-btn')) return;
             const scrollTarget = e.target.closest('[style*="overflow-y: auto"], [style*="overflow: auto"], .activity-content, .list-view, .sheet-content, #list-overdue, ul');
             if (scrollTarget && scrollTarget.scrollTop > 0) return;
-
             dragStartY = e.touches[0].clientY;
-            dragStartTime = Date.now(); // Record exact millisecond the touch started
+            dragCurrentY = dragStartY;
+            dragStartTime = Date.now();
             activeDragSheet = sheet;
             isDraggingSheet = true;
-            
-            // Disable CSS transitions so the sheet sticks to the thumb at 120Hz
-            activeDragSheet.style.transition = 'none';
+            didDragMove = false;
         }, { passive: true });
-
         document.addEventListener('touchmove', (e) => {
             if (!isDraggingSheet || !activeDragSheet) return;
-
             dragCurrentY = e.touches[0].clientY;
             let diffY = dragCurrentY - dragStartY;
-
-            // Apply "Rubber Band" resistance if they try to drag it upwards
-            if (diffY < 0) {
-                diffY = diffY * 0.15; 
+            if (!didDragMove) {
+                if (Math.abs(diffY) < 8) return;
+                didDragMove = true;
+                activeDragSheet.style.transition = 'none';
             }
-
+            if (diffY < 0) {
+                diffY = diffY * 0.15;
+            }
             activeDragSheet.style.transform = `translateY(${diffY}px) translateZ(0)`;
         }, { passive: true });
-
         document.addEventListener('touchend', (e) => {
             if (!isDraggingSheet || !activeDragSheet) return;
-            
             const diffY = dragCurrentY - dragStartY;
-            const timeElapsed = Date.now() - dragStartTime;
+            const timeElapsed = Math.max(1, Date.now() - dragStartTime);
             const sheetId = activeDragSheet.id;
-
-            // Calculate flick velocity (pixels per millisecond)
             const velocity = diffY / timeElapsed;
-
-            // 1. Instantly wipe inline styles to return control to CSS
-            activeDragSheet.style.transition = 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
-            activeDragSheet.style.transform = '';
-
-            // 2. The Physics Threshold: Close if dragged past 120px OR if flicked downward fast (> 0.6 px/ms)
-            if (diffY > 120 || (velocity > 0.6 && diffY > 20)) {
-                if (window.UI && window.UI.closeBottomSheet) {
-                    window.UI.closeBottomSheet(sheetId);
+            if (didDragMove) {
+                activeDragSheet.style.transition = 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
+                activeDragSheet.style.transform = '';
+                if (diffY > 120 || (velocity > 0.6 && diffY > 20)) {
+                    if (window.UI && window.UI.closeBottomSheet) {
+                        window.UI.closeBottomSheet(sheetId);
+                    }
                 }
             }
-
-            // Reset variables
             isDraggingSheet = false;
+            didDragMove = false;
             activeDragSheet = null;
             dragStartY = 0;
             dragCurrentY = 0;
@@ -7953,8 +8061,8 @@ window.openInvoiceOverview = function(type, id) {
                             <span class="material-symbols-outlined" style="font-size: 18px;">${isMoneyIn ? 'arrow_downward' : 'arrow_upward'}</span>
                         </div>
                         <div>
-                            <strong style="font-size: 14px; color: var(--md-on-surface); display: block;">${r.receiptNo || 'Receipt'}</strong>
-                            <small style="color:var(--md-text-muted);">${r.date ? window.Utils.formatDateDisplay(r.date) : ''} • ${r.mode}</small>
+                            <strong style="font-size: 14px; color: var(--md-on-surface); display: block;">${window.escHtml(r.receiptNo || 'Receipt')}</strong>
+                            <small style="color:var(--md-text-muted);">${r.date ? window.Utils.formatDateDisplay(r.date) : ''} • ${window.escHtml(r.mode || '')}</small>
                         </div>
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
@@ -8120,7 +8228,7 @@ window.openInvoiceOverview = function(type, id) {
                     <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--md-outline-variant); text-align: left;">
                         <small style="color: var(--md-text-muted); font-size: 10px; text-transform: uppercase; display: block; margin-bottom: 4px; font-weight: 800; letter-spacing: 0.6px;">${isSales ? 'Billed To Party' : 'Supplier Party'}</small>
                         <div class="tap-target" style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; background: transparent; cursor: pointer; border: none; max-width: 100%;" data-sollo-action="open-party-ledger" data-id="${window.escAttr ? window.escAttr(partyId) : partyId}" data-type="${isSales ? 'Customer' : 'Supplier'}" data-name="${window.escAttr ? window.escAttr(partyName) : ''}">
-                            <strong style="color: var(--md-primary); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${partyName}</strong>
+                            <strong style="color: var(--md-primary); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.escHtml(partyName)}</strong>
                             <span class="material-symbols-outlined" style="font-size: 16px; color: var(--md-primary);">open_in_new</span>
                         </div>
                         ${dateGridHTML}
@@ -8177,6 +8285,11 @@ window.openInvoiceOverview = function(type, id) {
                         <strong style="font-size: 14px; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">+ ₹${window.fmtINR(freightVal)}</strong>
                     </div>` : ''}
                     ${gstBreakdownHTML}
+                    ${Math.abs(parseFloat(doc.roundOff) || 0) >= 0.01 ? `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <span style="font-size: 13px; color: var(--md-text-muted);">Round Off</span>
+                        <strong style="font-size: 14px; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${(parseFloat(doc.roundOff) || 0) > 0 ? '+' : '-'} ₹${window.fmtINR(Math.abs(parseFloat(doc.roundOff) || 0))}</strong>
+                    </div>` : ''}
                     <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--md-outline-variant);">
                         <div>
                             <span style="font-size: 13px; font-weight: 800; color: var(--md-primary); text-transform: uppercase; letter-spacing: 0.6px; display: block;">Grand Total</span>

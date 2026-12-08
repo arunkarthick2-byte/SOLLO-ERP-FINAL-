@@ -204,6 +204,7 @@ const Cloud = {
 
                 if (uploadRes.ok) {
                     Cloud._autoBackup401Retried = false;
+                    Cloud._autoBackup404Retried = false;
                     localStorage.setItem(`sollo_last_backup_${activeFirmId}`, now.toString());
                     localStorage.removeItem(`sollo_data_dirty_${activeFirmId}`);
                     localStorage.setItem('sollo_last_backup', now.toString());

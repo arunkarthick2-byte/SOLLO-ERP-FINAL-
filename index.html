@@ -6,8 +6,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0, viewport-fit=cover, interactive-widget=resizes-content">
         <!-- 🚀 NATIVE UX: Colors the phone's top hardware status bar to match the app -->
-    <meta name="theme-color" content="#F7F9FC" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -50,7 +48,7 @@
                         <span class="material-symbols-outlined" style="font-size: 64px; color: #ef4444; margin-bottom: 16px;">warning</span>
                         <h2 style="margin:0 0 8px 0; font-family: 'Inter', sans-serif; color: var(--md-on-surface, #1e1e1e);">System Interruption</h2>
                         <p style="color: var(--md-text-muted, #475569); margin-bottom: 24px; font-family: 'Inter', sans-serif;">A background process encountered an unexpected issue. Your data is safe.</p>
-                        <button onclick="window.location.reload(true)" style="background: var(--md-primary, #0061a4); color:#fff; border:none; padding:14px 32px; border-radius:24px; font-size:16px; font-weight:bold; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.15);">Safe Restart</button>
+                        <button onclick="window.location.reload()" style="background: var(--md-primary, #0061a4); color:#fff; border:none; padding:14px 32px; border-radius:24px; font-size:16px; font-weight:bold; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.15);">Safe Restart</button>
                     `;
                     document.body.appendChild(crashUI);
                 }
@@ -680,7 +678,7 @@
                 <!-- 🚀 LIQUID TAB INDICATOR -->
                 <div style="position: relative; display: flex; background: var(--md-surface-variant); padding: 4px; border-radius: 12px; margin-bottom: 20px; z-index: 1;">
                     <!-- The Sliding Liquid Pill -->
-                    <div id="ws-active-pill" style="position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(33.33% - 5.33px); background: var(--md-surface); border-radius: 8px; box-shadow: var(--elevation-1); transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); z-index: -1;"></div>
+                    <div id="ws-active-pill" style="position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(33.33% - 5.33px); background: var(--md-surface); border-radius: 8px; box-shadow: var(--elevation-1); transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1); z-index: -1;"></div>
 
                     <div id="ws-btn-create" class="tap-target" style="flex: 1; text-align: center; padding: 10px; font-weight: bold; color: var(--md-primary); transition: color 0.3s ease;" onclick="switchWorkspaceTab('create')">Create</div>
                     <div id="ws-btn-trans" class="tap-target" style="flex: 1; text-align: center; padding: 10px; font-weight: bold; color: var(--md-text-muted); transition: color 0.3s ease;" onclick="switchWorkspaceTab('trans')">Transactions</div>
@@ -846,7 +844,10 @@
                         document.getElementById('ws-view-trans').classList.add('hidden');
                         document.getElementById('ws-view-master').classList.add('hidden');
                         document.getElementById('ws-view-' + tab).classList.remove('hidden');
-                        if (tab === 'trans') { UI.applyFilters('sales'); UI.applyFilters('purchases'); UI.applyFilters('cashbook'); }
+                        if (tab === 'trans') {
+                            const activeTrans = localStorage.getItem('sollo_last_trans_view') || 'sales';
+                            if (window.UI && window.UI.applyFilters) window.UI.applyFilters(activeTrans);
+                        }
                         if (tab === 'master') { if(window.UI) window.UI.renderBankBalances(); }
                     }
                     function switchTransView(type) {
@@ -871,6 +872,7 @@
                         } else {
                             document.getElementById('doc-' + type + '-view').classList.remove('hidden');
                         }
+                        if (window.UI && window.UI.applyFilters) window.UI.applyFilters(type);
                     }
                 </script>
             </div>
@@ -911,8 +913,8 @@ Cash Recovery & Aging</strong>
                     
                     <!-- Total Header -->
                     <div class="tap-target" onclick="if(window.app) window.app.openAgingBucketModal('all', 'Total Receivables');" style="background: var(--md-surface); padding: 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
-                        <strong style="font-size: 15px; color: var(--md-text-main);">Total Receivables</strong>
-                        <span style="display: inline-flex; align-items: center; gap: 4px;"><strong id="aging-total-due" style="font-size: 18px; color: var(--md-text-main); font-weight: 900; font-variant-numeric: tabular-nums;">₹0.00</strong><span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-text-muted); opacity: 0.7;">chevron_right</span></span>
+                        <strong style="font-size: 15px; color: var(--md-on-surface);">Total Receivables</strong>
+                        <span style="display: inline-flex; align-items: center; gap: 4px;"><strong id="aging-total-due" style="font-size: 18px; color: var(--md-on-surface); font-weight: 900; font-variant-numeric: tabular-nums;">₹0.00</strong><span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-text-muted); opacity: 0.7;">chevron_right</span></span>
                     </div>
 
                     <!-- Aging Bars -->
@@ -1771,7 +1773,7 @@ Data & Security</strong>
                     
                     <span id="master-more-options" class="material-symbols-outlined tap-target hidden" style="color: var(--md-on-surface-variant); padding: 6px; border-radius: 50%; margin-left: 2px;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-master-actions')">more_vert</span>
                     
-                    <span class="material-symbols-outlined tap-target" style="background: var(--md-primary); color: var(--md-on-primary); padding: 6px; border-radius: 50%; margin-left: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);" 
+                    <span id="master-add-btn" class="material-symbols-outlined tap-target" style="background: var(--md-primary); color: var(--md-on-primary); padding: 6px; border-radius: 50%; margin-left: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);" 
                           onclick="if(window.app) { 
                               const title = document.getElementById('master-view-title').innerText; 
                               if(title.includes('Inventory')) window.app.openForm('product'); 
@@ -2878,7 +2880,7 @@ Data & Security</strong>
                     <!-- 🚀 SOLLO FIX: Unified Sort & Filter Icon -->
                     <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-expenses-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-expenses" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
 
-                    <span class="material-symbols-outlined tap-target" style="background: var(--md-primary); color: var(--md-on-primary); padding: 6px; border-radius: 50%; margin-left: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);" onclick="if(window.app) window.app.openForm('expense')">add</span>
+                    <span id="expense-ledger-add-btn" class="material-symbols-outlined tap-target" style="background: var(--md-primary); color: var(--md-on-primary); padding: 6px; border-radius: 50%; margin-left: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);" onclick="if(window.app) window.app.openForm('expense')">add</span>
                 </div>
             </div>
             
@@ -3117,16 +3119,17 @@ Data & Security</strong>
                         // Configure Call & WhatsApp header icons
                         const callBtn = document.getElementById('btn-call-ledger');
                         const waBtn = document.getElementById('btn-wa-ledger');
-                        const partyObj = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.ledgers || []).find(l => l.id === partyId);
-                        const cleanPhone = partyObj && partyObj.phone ? String(partyObj.phone).replace(/[^0-9]/g, '') : '';
+                        const partyObj = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.ledgers || []).find(l => String(l.id) === String(partyId));
+                        const rawDigits = partyObj && partyObj.phone ? String(partyObj.phone).replace(/[^0-9]/g, '') : '';
+                        const waPhone = (window.Utils && window.Utils.formatWhatsAppNumber) ? window.Utils.formatWhatsAppNumber(rawDigits) : (rawDigits.replace(/^0+/, '').length === 10 ? '91' + rawDigits.replace(/^0+/, '') : rawDigits.replace(/^0+/, ''));
+                        const hasValidPhone = Boolean(waPhone && waPhone.length >= 7);
                         if (callBtn) {
-                            callBtn.style.display = cleanPhone ? 'flex' : 'none';
-                            if (cleanPhone) callBtn.href = 'tel:' + cleanPhone;
+                            callBtn.style.display = hasValidPhone ? 'flex' : 'none';
+                            if (hasValidPhone) callBtn.href = 'tel:' + (rawDigits.length === 10 ? rawDigits : '+' + waPhone);
                         }
                         if (waBtn) {
-                            waBtn.style.display = cleanPhone ? 'flex' : 'none';
-                            if (cleanPhone) {
-                                const waPhone = cleanPhone.length === 10 ? ('91' + cleanPhone) : cleanPhone;
+                            waBtn.style.display = hasValidPhone ? 'flex' : 'none';
+                            if (hasValidPhone) {
                                 waBtn.href = `https://wa.me/${waPhone}`;
                                 waBtn.onclick = async function(ev) {
                                     ev.preventDefault();
@@ -5331,10 +5334,11 @@ Data & Security</strong>
                     <span class="material-symbols-outlined tap-target ded-tune-btn" onclick="if(window.openAdvReportFilter) window.openAdvReportFilter()">tune</span>
                 </div>
             </div>
-            <div style="display: flex; gap: 8px; margin: 10px 0 14px 0; background: var(--md-surface-variant); padding: 4px; border-radius: 8px;">
-                <div id="btn-tab-daybook" class="tap-target" style="flex: 1; text-align: center; padding: 8px; background: var(--md-surface); border-radius: 6px; font-weight: bold; color: var(--md-primary); box-shadow: var(--elevation-1); font-size: 13px;" onclick="UI.switchReportTab('daybook')">Day Book</div>
-                <div id="btn-tab-pnl" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; font-weight: bold; color: var(--md-text-muted); font-size: 13px;" onclick="UI.switchReportTab('pnl')">Profit & Loss</div>
-                <div id="btn-tab-bs" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; font-weight: bold; color: var(--md-text-muted); font-size: 13px;" onclick="UI.switchReportTab('bs')">Balance Sheet</div>
+            <div style="position: relative; display: flex; margin: 10px 0 14px 0; background: var(--md-surface-variant); padding: 4px; border-radius: 10px; z-index: 1;">
+                <div id="adv-report-pill" style="position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); background: var(--md-surface); border-radius: 7px; box-shadow: var(--elevation-1); transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1); z-index: -1; pointer-events: none;"></div>
+                <div id="btn-tab-daybook" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 7px; font-weight: bold; color: var(--md-primary); font-size: 13px; transition: color 0.25s ease;" onclick="UI.switchReportTab('daybook')">Day Book</div>
+                <div id="btn-tab-pnl" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 7px; font-weight: bold; color: var(--md-text-muted); font-size: 13px; transition: color 0.25s ease;" onclick="UI.switchReportTab('pnl')">Profit & Loss</div>
+                <div id="btn-tab-bs" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 7px; font-weight: bold; color: var(--md-text-muted); font-size: 13px; transition: color 0.25s ease;" onclick="UI.switchReportTab('bs')">Balance Sheet</div>
             </div>
             <div id="view-daybook">
                 <div id="daybook-container"></div>
@@ -5815,15 +5819,22 @@ Data & Security</strong>
                     s.src = url;
                     s.async = false;
                     s.onload = function() { resolve(true); };
-                    s.onerror = function() { resolve(false); };
+                    s.onerror = function() {
+                        delete loadedMap[url];
+                        if (s.parentNode) s.parentNode.removeChild(s);
+                        resolve(false);
+                    };
                     document.body.appendChild(s);
                 });
                 return loadedMap[url];
             };
             window.ensurePdfLibs = function() {
                 return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js')
-                    .then(function() { return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js'); })
-                    .then(function() { return loadScriptOnce('https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js'); });
+                    .then(function(ok) { return ok ? loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js') : false; })
+                    .then(function(ok) { return ok ? loadScriptOnce('https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js') : false; });
+            };
+            window.ensurePdfJsLib = function() {
+                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js');
             };
             window.ensureXlsxLib = function() {
                 return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
@@ -7104,9 +7115,9 @@ Data & Security</strong>
         if (e.target.id === 'pay-in-invoice-ref') updateSettleTotalUI('in');
         if (e.target.id === 'pay-out-invoice-ref') updateSettleTotalUI('out');
     });
-    window.applyAdvancePoolToBill = async (billId, maxDue) => {
+    window.applyAdvancePoolToBill = async (billId, maxDue, forcedType) => {
         try {
-            const type = currentSettleType;
+            const type = forcedType || currentSettleType;
             const partyId = document.getElementById(`pay-${type}-${type === 'in' ? 'customer' : 'supplier'}-id`)?.value;
             if (!partyId || !window.app) return;
             const activeFirmId = window.app.state ? window.app.state.firmId : 'firm1';
@@ -7115,24 +7126,24 @@ Data & Security</strong>
             const storeName = isCustomer ? 'sales' : 'purchases';
             const partyKey = isCustomer ? 'customerId' : 'supplierId';
             const allDocs = await window.getAllRecords(storeName, 'firmId', activeFirmId);
-            const targetDoc = allDocs.find(d => d.id === billId || d.invoiceNo === billId || d.poNo === billId || d.orderNo === billId);
+            const targetDoc = allDocs.find(d => String(d[partyKey]) === String(partyId) && (String(d.id) === String(billId) || d.invoiceNo === billId || d.poNo === billId || d.orderNo === billId));
             if (!targetDoc) return;
             const targetIsNonGST = targetDoc.invoiceType === 'Non-GST';
             const returnMap = {};
             allDocs.forEach(d => {
-                if (d.firmId === activeFirmId && d[partyKey] === partyId && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
+                if (d.firmId === activeFirmId && String(d[partyKey]) === String(partyId) && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
                     returnMap[d.orderNo] = (returnMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
                 }
             });
             const allReceipts = await window.getAllRecords('receipts', 'firmId', activeFirmId);
-            const partyReceipts = allReceipts.filter(c => c.firmId === activeFirmId && c.ledgerId === partyId && !c.isAutoGenerated);
+            const partyReceipts = allReceipts.filter(c => c.firmId === activeFirmId && String(c.ledgerId) === String(partyId) && !c.isAutoGenerated);
             partyReceipts.sort((a, b) => window.Utils.safeDate(a.date) - window.Utils.safeDate(b.date));
             let needToSettle = parseFloat(maxDue) || 0;
             let totalApplied = 0;
             for (const c of partyReceipts) {
                 if (needToSettle <= 0.01) break;
                 let amt = parseFloat(c.amount) || 0;
-                let impact = (type === 'in') ? (c.type === 'in' ? amt : -amt) : (c.type === 'out' ? amt : -amt);
+                let impact = isCustomer ? (c.type === 'in' ? amt : -amt) : (c.type === 'out' ? amt : -amt);
                 if (impact <= 0.01) continue;
                 const lRef = c.invoiceRef || c.linkedInvoice;
                 let isNonRec = c.taxPool === 'Non-GST';
@@ -7232,7 +7243,7 @@ Data & Security</strong>
         for (const opt of selectedOpts) {
             const wantAmt = parseFloat(opt.getAttribute('data-allocated')) || parseFloat(opt.getAttribute('data-bal')) || 0;
             if (wantAmt > 0.01) {
-                grandSettled += (await window.applyAdvancePoolToBill(opt.value, wantAmt)) || 0;
+                grandSettled += (await window.applyAdvancePoolToBill(opt.value, wantAmt, type)) || 0;
             }
         }
         if (grandSettled > 0.01) {
@@ -7282,10 +7293,19 @@ Data & Security</strong>
                     // 🚨 INJECTED FILTER: Read the active tab state!
                     const activeTab = window.UI.state.smartSearchPartyFilter || 'customer';
                     
-                    let results = window.UI.state.rawData.ledgers.filter(l => 
-                        String(l.type).toLowerCase() === activeTab && 
-                        (window.fuzzyMatch(query, l.name) || (l.phone && l.phone.includes(query)))
-                    );
+                    const normPhone = (p) => {
+                        const d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
+                        return (d.length > 10 && d.startsWith('91')) ? d.slice(2) : d;
+                    };
+                    const qPhone = normPhone(query);
+                    let results = window.UI.state.rawData.ledgers.filter(l => {
+                        if (String(l.type).toLowerCase() !== activeTab) return false;
+                        if (window.fuzzyMatch(query, l.name)) return true;
+                        if (!l.phone) return false;
+                        if (String(l.phone).includes(query)) return true;
+                        const lPhone = normPhone(l.phone);
+                        return Boolean(qPhone && lPhone && lPhone.includes(qPhone));
+                    });
                     
                     let html = '';
                     results.slice(0, 30).forEach(l => {
@@ -8014,28 +8034,42 @@ Data & Security</strong>
 <!-- 🌟 ELITE PAGE-MORPHING TRIGGER 🌟 -->
 <script>
     document.addEventListener('DOMContentLoaded', () => {
-        // Safely upgrade the Workspace "Create | Transactions | Masters" Tabs
+        const wsOrder = ['create', 'trans', 'master'];
+        const transOrder = ['sales', 'purchases', 'cashbook'];
+        let curWsTab = localStorage.getItem('sollo_last_ws_tab') || 'create';
+        let curTransTab = localStorage.getItem('sollo_last_trans_view') || 'sales';
+        const animatePanel = (panelEl, dir) => {
+            if (!panelEl || !dir) return;
+            panelEl.classList.remove('ws-slide-in-right', 'ws-slide-in-left');
+            void panelEl.offsetWidth;
+            panelEl.classList.add(dir === 'left' ? 'ws-slide-in-right' : 'ws-slide-in-left');
+        };
         const originalWorkspaceSwitch = window.switchWorkspaceTab;
         if (originalWorkspaceSwitch) {
             window.switchWorkspaceTab = function(tab) {
+                const prevIdx = wsOrder.indexOf(curWsTab);
+                const nextIdx = wsOrder.indexOf(tab);
+                curWsTab = tab;
                 try { localStorage.setItem('sollo_last_ws_tab', tab); } catch (e) {}
-                if (document.startViewTransition) {
-                    document.startViewTransition(() => originalWorkspaceSwitch(tab));
-                } else {
-                    originalWorkspaceSwitch(tab);
+                originalWorkspaceSwitch(tab);
+                if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+                    const dir = nextIdx > prevIdx ? 'left' : 'right';
+                    animatePanel(document.getElementById('ws-view-' + tab), dir);
                 }
             };
         }
-
-        // Safely upgrade the "Sales | Purchases | Cashbook" Sub-Tabs
         const originalTransSwitch = window.switchTransView;
         if (originalTransSwitch) {
             window.switchTransView = function(type) {
+                const prevIdx = transOrder.indexOf(curTransTab);
+                const nextIdx = transOrder.indexOf(type);
+                curTransTab = type;
                 try { localStorage.setItem('sollo_last_trans_view', type); } catch (e) {}
-                if (document.startViewTransition) {
-                    document.startViewTransition(() => originalTransSwitch(type));
-                } else {
-                    originalTransSwitch(type);
+                originalTransSwitch(type);
+                if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+                    const dir = nextIdx > prevIdx ? 'left' : 'right';
+                    const targetId = type === 'purchases' ? 'doc-purchase-view' : ('doc-' + type + '-view');
+                    animatePanel(document.getElementById(targetId), dir);
                 }
             };
         }

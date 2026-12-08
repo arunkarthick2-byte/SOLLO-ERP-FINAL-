@@ -616,22 +616,19 @@ const Utils = {
     // ==========================================
 
     formatWhatsAppNumber: (phone) => {
-        let clean = String(phone || '').replace(/\D/g, ''); 
-        // ENTERPRISE FIX: Intercept numbers saved with a '0' and convert to standard +91
-        if (clean.length === 11 && clean.startsWith('0')) {
-            clean = '91' + clean.substring(1);
-        } else if (clean.length === 10) {
-            clean = '91' + clean; 
+        let clean = String(phone || '').replace(/\D/g, '').replace(/^0+/, '');
+        if (!clean || clean === '91' || clean.length < 7) return '';
+        if (clean.length === 10) {
+            clean = '91' + clean;
         }
         return clean;
     },
-    
     shareOverdueReminder: (phone, customerName, balanceAmount, invoiceNo) => {
-        if (!phone) {
-            if (window.Utils) window.Utils.alertModal("No phone number saved for this customer.", "Missing Details");
+        const cleanPhone = Utils.formatWhatsAppNumber(phone);
+        if (!cleanPhone) {
+            if (window.Utils) window.Utils.alertModal("No valid phone number saved for this customer.", "Missing Details");
             return;
         }
-        const cleanPhone = Utils.formatWhatsAppNumber(phone);
         
         // ENTERPRISE FIX: Injected dynamic URL-encoded text so the user doesn't have to manually type the reminder!
         // 🚨 CRITICAL FIX: Passed through safeNumber() so "1,500.00" doesn't parse as "1.00"!
@@ -657,12 +654,11 @@ Please arrange the payment at your earliest convenience. Thank you!`);
         const party = await window.getRecordById('ledgers', partyId);
         
         const phone = party ? party.phone : '';
-        if (!phone) {
-            await window.Utils.alertModal(`No phone number saved for ${partyName}. Please edit their profile in the Master Data to add one.`, "Missing Details");
+        const cleanPhone = window.Utils.formatWhatsAppNumber(phone);
+        if (!cleanPhone) {
+            await window.Utils.alertModal(`No valid phone number saved for ${partyName}. Please edit their profile in the Master Data to add one.`, "Missing Details");
             return;
         }
-
-        const cleanPhone = window.Utils.formatWhatsAppNumber(phone);
         const docNo = (doc.invoiceType === 'Non-GST' ? (doc.orderNo || doc.poNo || doc.invoiceNo) : (doc.invoiceNo || doc.poNo || doc.orderNo)) || doc.id.slice(-6).toUpperCase();
         const date = window.Utils.formatDateDisplay(doc.date);
         
@@ -810,7 +806,7 @@ Please process this accordingly. Thank you!`;
                         await window.importDatabase(data);
                         if (window.Utils) await window.Utils.alertModal("Database imported successfully! The app will now restart to apply changes.", "Import Complete");
                         // 🚨 FIX: Restore the hard reload! Soft refreshes fail to update the Web Worker for Cash Recovery & Aging!
-                        window.location.reload(true);
+                        window.location.reload();
                     }
                 } catch (err) {
                     window.Utils.showToast("Invalid backup file. Make sure it is a valid SOLLO JSON backup.");
@@ -1138,9 +1134,13 @@ Please process this accordingly. Thank you!`;
     // ==========================================
     // 5. PRINT & TEMPLATE ENGINE
     // ==========================================
-    generateInvoicePDF: (doc, biz, party, type) => {
-        if (typeof pdfMake === 'undefined') {
+    generateInvoicePDF: async (doc, biz, party, type) => {
+        if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
             window.Utils.showToast("⏳ Loading Vector Engine...");
+            await window.ensurePdfLibs();
+        }
+        if (typeof pdfMake === 'undefined') {
+            window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
             return;
         }
 
@@ -1962,8 +1962,12 @@ Please process this accordingly. Thank you!`;
     },
 
     printReceivablesReport: async (reportData, grandTotal) => {
-        if (typeof pdfMake === 'undefined') {
+        if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
             if (window.Utils) window.Utils.showToast("⏳ Loading Vector Engine...");
+            await window.ensurePdfLibs();
+        }
+        if (typeof pdfMake === 'undefined') {
+            if (window.Utils) window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
             return;
         }
 
@@ -2384,8 +2388,12 @@ const pdf = window.currentActivePDF;
         return { timeline: filtered, finalBal, periodText };
     },
     downloadStatementPDF: async () => {
-        if (typeof pdfMake === 'undefined') {
+        if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
             if (window.Utils) window.Utils.showToast("⏳ Loading Vector Engine...");
+            await window.ensurePdfLibs();
+        }
+        if (typeof pdfMake === 'undefined') {
+            if (window.Utils) window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
             return;
         }
         const nameEl = document.getElementById('report-party-name');
@@ -2882,8 +2890,12 @@ const pdf = window.currentActivePDF;
     // ENTERPRISE UPGRADE: PARTY-FILTERED ITEM LEDGER PDF
     // ==========================================
     executeItemLedgerReport: async (itemId, itemName, partyId = null, partyName = null, searchText = '', typeFilter = 'ALL', dateFilter = '', actionType = 'preview') => {
-        if (typeof pdfMake === 'undefined') {
+        if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
             if (window.Utils) window.Utils.showToast("⏳ Loading Vector Engine...");
+            await window.ensurePdfLibs();
+        }
+        if (typeof pdfMake === 'undefined') {
+            if (window.Utils) window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
             return;
         }
 
@@ -3323,7 +3335,11 @@ const pdf = window.currentActivePDF;
     // --- ENTERPRISE UPGRADE: TRUE EXCEL (.XLSX) EXPORTER ---
     exportGSTExcel: async (reportData) => {
         try {
-            if (typeof XLSX === 'undefined') return window.Utils.showToast("Excel Engine loading... Please try again in 2 seconds.");
+            if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLib === 'function') {
+                window.Utils.showToast("⏳ Loading Excel Engine...");
+                await window.ensureXlsxLib();
+            }
+            if (typeof XLSX === 'undefined') return window.Utils.showToast("❌ Excel Engine unavailable. Check internet connection.");
             if (!reportData) return window.Utils.showToast("No GST report data to export.");
             const wb = XLSX.utils.book_new();
             const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -3338,6 +3354,8 @@ const pdf = window.currentActivePDF;
             const p2 = reportData.portal2b || {};
             const hsnList = Array.isArray(reportData.hsnSummary) ? reportData.hsnSummary : [];
             const hsnTot = reportData.hsnTotals || { qty: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0 };
+            const bizGstCode = String(firm.gst || '').trim().slice(0, 2);
+            const bizStateNorm = String(firm.state || '').trim().toLowerCase();
             const getDocAmounts = (doc) => {
                 let rawSub = Math.abs(parseFloat(doc.subtotal) || 0);
                 if (!rawSub && Array.isArray(doc.items)) {
@@ -3351,9 +3369,17 @@ const pdf = window.currentActivePDF;
                 const ig = Math.abs(parseFloat(doc.igstTotal) || 0);
                 const cg = Math.abs(parseFloat(doc.cgstTotal) || 0);
                 const sg = Math.abs(parseFloat(doc.sgstTotal) || 0);
+                const partyObj = ledgers.find(l => String(l.id) === String(doc.customerId || doc.supplierId));
+                const pGst = String(doc.customerGst || doc.supplierGst || doc.gstin || (partyObj && partyObj.gst) || '').trim().toUpperCase();
+                const pGstCode = pGst.length >= 2 ? pGst.slice(0, 2) : '';
+                const pStateNorm = String(doc.placeOfSupply || doc.customerState || doc.supplierState || (partyObj && partyObj.state) || '').trim().toLowerCase();
+                const isInterStateByMeta = (bizGstCode && pGstCode && /^\d{2}$/.test(bizGstCode) && /^\d{2}$/.test(pGstCode))
+                    ? (bizGstCode !== pGstCode)
+                    : (bizStateNorm && pStateNorm ? bizStateNorm !== pStateNorm : false);
+                const isIgst = ig > 0.009 || doc.isIGST === true || doc.gstType === 'IGST' || (isInterStateByMeta && totalGst > 0.009);
                 let igst = 0, cgst = 0, sgst = 0;
-                if (ig + cg + sg > 0.009) { igst = ig; cgst = cg; sgst = sg; }
-                else if (doc.isIGST || doc.gstType === 'IGST') { igst = totalGst; }
+                if (isIgst) { igst = ig > 0.009 ? ig : (totalGst > 0.009 ? totalGst : (cg + sg)); }
+                else if (cg + sg > 0.009) { cgst = cg; sgst = sg; }
                 else { cgst = totalGst / 2; sgst = totalGst / 2; }
                 const grand = Math.abs(parseFloat(doc.grandTotal) || (taxable + igst + cgst + sgst));
                 return { taxable, igst, cgst, sgst, totalTax: igst + cgst + sgst, grand };
@@ -3436,7 +3462,7 @@ const pdf = window.currentActivePDF;
                     const cleanGst = String(gstin || '').trim().toUpperCase();
                     const a = getDocAmounts(p);
                     const mult = p.documentType === 'return' ? -1 : 1;
-                    billRows.push([p.date || '', p.invoiceNo || p.billNo || '', p.documentType === 'return' ? 'Debit Note / Return' : 'Purchase Invoice', p.supplierName || (sup && sup.name) || '', cleanGst || 'MISSING', r2(a.taxable * mult), r2(a.igst * mult), r2(a.cgst * mult), r2(a.sgst * mult), r2(a.totalTax * mult), r2(a.grand * mult)]);
+                    billRows.push([p.date || '', p.invoiceNo || p.poNo || p.billNo || '', p.documentType === 'return' ? 'Debit Note / Return' : 'Purchase Invoice', p.supplierName || (sup && sup.name) || '', cleanGst || 'MISSING', r2(a.taxable * mult), r2(a.igst * mult), r2(a.cgst * mult), r2(a.sgst * mult), r2(a.totalTax * mult), r2(a.grand * mult)]);
                     if (i % 50 === 0) await new Promise(resolve => setTimeout(resolve, 0));
                 }
                 XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(billRows), "Inward_Bills");
@@ -3572,7 +3598,11 @@ const pdf = window.currentActivePDF;
 
     exportArrayToExcel: async (dataArray, filename) => {
         if (!dataArray || !dataArray.length) return Utils.showToast("No data to export!");
-        if (typeof XLSX === 'undefined') return window.Utils.showToast("Excel Engine loading... Please try again.");
+        if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLib === 'function') {
+            window.Utils.showToast("⏳ Loading Excel Engine...");
+            await window.ensureXlsxLib();
+        }
+        if (typeof XLSX === 'undefined') return window.Utils.showToast("❌ Excel Engine unavailable. Check internet connection.");
 
         // Convert JSON to Excel Sheet
         const ws = XLSX.utils.json_to_sheet(dataArray);
@@ -3768,8 +3798,12 @@ const pdf = window.currentActivePDF;
     // ENTERPRISE UPGRADE: EXPENSE VOUCHER PDF
     // ==========================================
     generateExpenseVoucherPDF: async (expenseId) => {
-        if (typeof pdfMake === 'undefined') {
+        if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
             window.Utils.showToast("⏳ Loading Vector Engine...");
+            await window.ensurePdfLibs();
+        }
+        if (typeof pdfMake === 'undefined') {
+            window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
             return;
         }
 
@@ -4133,27 +4167,16 @@ const pdf = window.currentActivePDF;
     processVectorPDF: async (docDefinition, filename, customMsg) => {
         if (typeof pdfMake === 'undefined' || typeof pdfjsLib === 'undefined') {
             window.Utils.showToast("⏳ Loading Preview Engine... Just a moment.");
-            
-            if (!document.getElementById('script-pdfmake')) {
-                const s1 = document.createElement('script');
-                s1.id = 'script-pdfmake';
-                s1.src = "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js";
-                document.head.appendChild(s1);
-                
-                const s2 = document.createElement('script');
-                s2.src = "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.min.js";
-                document.head.appendChild(s2);
+            if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
+                await window.ensurePdfLibs();
             }
-
-            if (!document.getElementById('script-pdfjs')) {
-                const s3 = document.createElement('script');
-                s3.id = 'script-pdfjs';
-                s3.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js";
-                document.head.appendChild(s3);
+            if (typeof pdfjsLib === 'undefined' && typeof window.ensurePdfJsLib === 'function') {
+                await window.ensurePdfJsLib();
             }
-
-            setTimeout(() => window.Utils.processVectorPDF(docDefinition, filename, customMsg), 1000);
-            return;
+            if (typeof pdfMake === 'undefined' || typeof pdfjsLib === 'undefined') {
+                window.Utils.showToast("❌ Preview Engine unavailable. Check internet connection.");
+                return;
+            }
         }
 
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
@@ -4298,8 +4321,12 @@ window.executeItemLedgerReport = Utils.executeItemLedgerReport;
 // ENTERPRISE UPGRADE: MASTER TAB KHATA PDF ENGINE
 // ==========================================
 window.executeKhataReport = async (partyId, partyName, partyType) => {
-    if (typeof pdfMake === 'undefined') {
+    if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
         if (window.Utils) window.Utils.showToast("⏳ Loading Vector Engine...");
+        await window.ensurePdfLibs();
+    }
+    if (typeof pdfMake === 'undefined') {
+        if (window.Utils) window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
         return;
     }
 

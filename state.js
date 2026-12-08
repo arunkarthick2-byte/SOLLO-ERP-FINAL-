@@ -131,6 +131,19 @@ window.createObservableArray = function(initialArray, containerId, renderCallbac
                                 actualContainer.children[startIndex].remove();
                             }
                         }
+                        const itemsToInsert = args.slice(2);
+                        if (itemsToInsert.length > 0) {
+                            const fragment = document.createDocumentFragment();
+                            const tempDiv = document.createElement('div');
+                            itemsToInsert.forEach(newItem => {
+                                tempDiv.innerHTML = renderCallback(newItem);
+                                while (tempDiv.firstChild) {
+                                    fragment.appendChild(tempDiv.firstChild);
+                                }
+                            });
+                            const refNode = actualContainer.children[startIndex] || null;
+                            actualContainer.insertBefore(fragment, refNode);
+                        }
                     }
                     return removedItems;
                 };
