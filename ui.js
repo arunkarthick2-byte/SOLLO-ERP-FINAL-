@@ -7,7 +7,7 @@ if (typeof document.startViewTransition === 'function' && !document._solloVTPatc
     const _origStartVT = document.startViewTransition.bind(document);
     let _activeVT = null;
     const _isMorphSurface = (el) => !!(el && (el.matches('.sub-modal-card, .sollo-mp-card, #in-app-pdf-viewer, #in-app-excel-viewer, #activity-account-viewer, #activity-khata-viewer, #split-tender-modal, #sheet-pin-setup') || (el.closest && el.closest('#sollo-pdf-date-modal, #sollo-item-date-modal, .sub-modal-overlay, [id^="ai-analytics-modal-"]'))));
-    const _isFlatRowTarget = (el) => !!(el && el.matches('.list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
+    const _isFlatRowTarget = (el) => !!(el && el.matches('.item-entry-card, .list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
     document.startViewTransition = function(callback) {
         if (_activeVT) {
             try { _activeVT.skipTransition(); } catch (e) {}
@@ -1011,7 +1011,7 @@ const UI = {
             const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
             document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
             document.documentElement.classList.add('morph-close');
-            const isRowClose = card.matches('.list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr');
+            const isRowClose = card.matches('.item-entry-card, .list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr');
             if (isRowClose) {
                 document.documentElement.classList.add('morph-close-row');
                 void card.offsetHeight;
@@ -1401,7 +1401,13 @@ const UI = {
         rows.forEach(tr => {
             const qty = safeNum(tr.querySelector('.row-qty').value);
             const rate = safeNum(tr.querySelector('.row-rate').value);
-            const gstPercent = isGST ? safeNum(tr.querySelector('.row-gst').value) : 0;
+            const rawGst = safeNum(tr.querySelector('.row-gst').value);
+            const gstPercent = isGST ? rawGst : 0;
+            const gstBadge = tr.querySelector('.row-gst-badge');
+            if (gstBadge) {
+                gstBadge.style.display = isGST ? 'inline-block' : 'none';
+                if (isGST) gstBadge.textContent = `${rawGst}% GST`;
+            }
             
             const baseAmount = qty * rate;
             
@@ -1509,14 +1515,20 @@ const UI = {
         const sgstEl = document.getElementById(`${prefix}-sgst-total`);
         const igstEl = document.getElementById(`${prefix}-igst-total`);
 
-        if (isIGST) {
-            // Hide CGST/SGST, Show IGST
+        const gstRow = gstTotalEl ? gstTotalEl.parentElement : null;
+        if (!isGST) {
+            if (gstRow) gstRow.style.display = 'none';
+            if (cgstRow) cgstRow.style.display = 'none';
+            if (sgstRow) sgstRow.style.display = 'none';
+            if (igstRow) igstRow.style.display = 'none';
+        } else if (isIGST) {
+            if (gstRow) gstRow.style.display = 'flex';
             if (cgstRow) cgstRow.style.display = 'none';
             if (sgstRow) sgstRow.style.display = 'none';
             if (igstRow) igstRow.style.display = 'flex';
             if (igstEl) igstEl.innerHTML = `&#8377;${window.fmtINR(roundedIgst)}`;
         } else {
-            // Show CGST/SGST, Hide IGST
+            if (gstRow) gstRow.style.display = 'flex';
             if (cgstRow) cgstRow.style.display = 'flex';
             if (sgstRow) sgstRow.style.display = 'flex';
             if (igstRow) igstRow.style.display = 'none';
@@ -4330,7 +4342,10 @@ const UI = {
         }
         else if (sheetId === 'sheet-products') {
             const searchBox = document.getElementById('search-products');
-            if (searchBox) { searchBox.value = ''; } 
+            if (searchBox) {
+                searchBox.value = '';
+                if (searchBox.nextElementSibling) searchBox.nextElementSibling.classList.add('hidden');
+            }
             
             // 🚨 DYNAMIC FIX: Clear the selection memory HERE when the sheet first opens!
             UI.state.selectedProducts = []; 
@@ -4386,7 +4401,7 @@ const UI = {
             const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
             document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
             document.documentElement.classList.add('morph-close');
-            const isRowClose = !!(src.isConnected && src.matches('.list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
+            const isRowClose = !!(src.isConnected && src.matches('.item-entry-card, .list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
             if (isRowClose) {
                 document.documentElement.classList.add('morph-close-row');
                 if (sheet.classList.contains('drilldown-sheet') || (sheet.getAttribute('data-no-swipe') === 'true' && !sheet.classList.contains('centered-modal'))) document.documentElement.classList.add('morph-close-sheet');
@@ -4549,6 +4564,7 @@ const UI = {
         }
         
         inputEl.value = '';
+        if (inputEl.nextElementSibling) inputEl.nextElementSibling.classList.add('hidden');
         UI.executeSmartSearch(); // Load initial list
         UI.openBottomSheet('sheet-smart-search');
         
@@ -4750,7 +4766,7 @@ const UI = {
                     
                     return `
                     <div class="m3-card tap-target" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer;"
-                        onclick="UI.addSmartItemRow('${prefix}', '${i.id}', '${safeName}', ${price}, ${i.gst || 0}, '${safeUom}', '${safeHsn}', ${i.buyPrice || 0}, 1, true); if(window.Utils) window.Utils.showToast('✅ Added ${safeName}'); UI.closeBottomSheet('sheet-smart-search');">
+                        onclick="UI.addSmartItemRow('${prefix}', '${i.id}', '${safeName}', ${price}, ${i.gst || 0}, '${safeUom}', '${safeHsn}', ${i.buyPrice || 0}, 1, false); if(window.Utils) window.Utils.showToast('✅ Added ${safeName}'); UI.closeBottomSheet('sheet-smart-search');">
                         
                         <div class="icon-circle" style="width: 40px; height: 40px; min-width: 40px; background: var(--md-surface-variant); color: ${stockVal <= 0 ? 'var(--md-error)' : 'var(--md-primary)'}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                             <span class="material-symbols-outlined" style="font-size: 20px;">inventory_2</span>
@@ -4939,13 +4955,21 @@ const UI = {
                     qtyInput.value = (parseFloat(qtyInput.value) || 0) + customQty;
                     qtyInput.dispatchEvent(new Event('input', { bubbles: true })); // Triggers math recalculation
                     
-                    // Flash the row blue to show the user it was bumped
-                    duplicateRow.style.transition = 'none';
-                    duplicateRow.style.backgroundColor = 'rgba(0, 97, 164, 0.15)';
+                    const openSheet = document.querySelector('#sheet-smart-search.open, #sheet-products.open');
+                    const rect = duplicateRow.getBoundingClientRect();
+                    if (rect.top < 80 || rect.bottom > window.innerHeight - 90) {
+                        duplicateRow.scrollIntoView({ behavior: openSheet ? 'instant' : 'smooth', block: 'nearest' });
+                    }
+                    if (openSheet) openSheet._morphSource = duplicateRow;
+                    const bumpDelay = openSheet ? 220 : 0;
+                    duplicateRow.classList.remove('item-row-bumped');
                     setTimeout(() => {
-                        duplicateRow.style.transition = 'background-color 0.4s ease';
-                        duplicateRow.style.backgroundColor = 'var(--md-surface)';
-                    }, 50);
+                        void duplicateRow.offsetWidth;
+                        duplicateRow.classList.add('item-row-bumped');
+                        setTimeout(() => {
+                            duplicateRow.classList.remove('item-row-bumped');
+                        }, 650);
+                    }, bumpDelay);
                     return; // Stop here, do not create a duplicate row!
                 }
             }
@@ -4973,13 +4997,13 @@ const UI = {
                                 <span style="font-size: 11px; color: var(--md-text-muted); font-weight: 700;">${item.uom || 'Unit'}</span>
                                 <span style="font-size: 12px; color: var(--md-text-muted); font-weight: bold; margin: 0 2px;">×</span>
                                 <input type="text" inputmode="decimal" class="row-rate" value="${item.finalRate}" oninput="UI.calc${prefix.charAt(0).toUpperCase() + prefix.slice(1)}Totals();" style="width: 85px; padding: 6px 4px; border: 1px solid var(--md-outline-variant); border-radius: 4px; font-size: 16px; background: var(--md-surface); outline: none;">
-                                <span style="display: inline-block; font-size: 10px; color: var(--md-text-muted); background: transparent; padding: 2px 4px; border-radius: 0; font-weight: 800; white-space: nowrap; line-height: 1.2; margin-top: 2px;">${item.gst || 0}% GST</span>
+                                <span class="row-gst-badge" style="display: inline-block; font-size: 10px; color: var(--md-text-muted); background: transparent; padding: 2px 4px; border-radius: 0; font-weight: 800; white-space: nowrap; line-height: 1.2; margin-top: 2px;">${item.gst || 0}% GST</span>
                                 <input type="hidden" class="row-gst" value="${item.gst || 0}">
                                 <input type="hidden" class="row-hsn" value="${item.hsn || ''}">
                             </div>
                         </div>
                         <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex-shrink: 0;">
-                            <div class="tap-target" onclick="const card = this.closest('.item-entry-card'); const index = Array.from(card.parentNode.children).indexOf(card); window['${prefix}ObservableItems'].splice(index, 1); UI.calc${prefix.charAt(0).toUpperCase() + prefix.slice(1)}Totals()" style="color: var(--md-error); background: transparent; padding: 4px; border-radius: 6px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;">
+                            <div class="tap-target" onclick="const card = this.closest('.item-entry-card'); const parent = card.parentNode; const index = Array.from(parent.children).indexOf(card); window['${prefix}ObservableItems'].splice(index, 1); if (parent.children.length === 0) { const emp = document.getElementById('${prefix}-empty-items'); if (emp) emp.style.display = 'block'; } UI.calc${prefix.charAt(0).toUpperCase() + prefix.slice(1)}Totals()" style="color: var(--md-error); background: transparent; padding: 4px; border-radius: 6px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;">
                                 <span class="material-symbols-outlined" style="font-size: 18px;">delete</span>
                             </div>
                             <strong class="row-total" style="font-size: 16px; color: var(--md-on-surface); margin-top: auto; padding-top: 6px; font-variant-numeric: tabular-nums;">0.00</strong>
@@ -5029,13 +5053,22 @@ const UI = {
         
         prefix === 'sales' ? UI.calcSalesTotals() : UI.calcPurchaseTotals();
         
-        // Scroll to the newest item
-        setTimeout(() => {
-            const container = document.getElementById(containerId);
-            if (container && container.lastElementChild) {
-                container.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const addedRow = container ? container.lastElementChild : null;
+        if (addedRow && !forceRate) {
+            const openSheet = document.querySelector('#sheet-smart-search.open, #sheet-products.open');
+            const rect = addedRow.getBoundingClientRect();
+            if (rect.bottom > window.innerHeight - 90) {
+                addedRow.scrollIntoView({ behavior: openSheet ? 'instant' : 'smooth', block: 'nearest' });
             }
-        }, 150);
+            if (openSheet) {
+                openSheet._morphSource = addedRow;
+            } else {
+                addedRow.classList.add('item-row-entering');
+                setTimeout(() => {
+                    addedRow.classList.remove('item-row-entering');
+                }, 500);
+            }
+        }
     },
 
     closeAllBottomSheets: () => {
@@ -6351,8 +6384,20 @@ document.addEventListener('DOMContentLoaded', () => {
             if (tapTarget.closest('.activity-header') && (tapTarget.innerText.includes('arrow_back') || tapTarget.innerText.includes('close'))) {
                 const activity = tapTarget.closest('.activity-screen');
                 if (activity && window.UI) {
+                    e.stopPropagation();
+                    if ((activity.id === 'activity-sales-form' || activity.id === 'activity-purchase-form') && window.Utils && typeof window.Utils.confirmModal === 'function') {
+                        const prefix = activity.id === 'activity-sales-form' ? 'sales' : 'purchase';
+                        const partyKey = prefix === 'sales' ? 'customer' : 'supplier';
+                        const hasItems = document.querySelectorAll(`#${prefix}-items-body .item-entry-card`).length > 0;
+                        const hasParty = Boolean((document.getElementById(`${prefix}-${partyKey}-id`) || {}).value);
+                        if (hasItems || hasParty) {
+                            window.Utils.confirmModal('You have unsaved work in this invoice. Discard and close?', 'Discard', true).then(ok => {
+                                if (ok) window.UI.closeActivity(activity.id);
+                            });
+                            return;
+                        }
+                    }
                     window.UI.closeActivity(activity.id);
-                    e.stopPropagation(); // 🛡️ Kills any leftover inline onclicks instantly so they don't double-fire!
                 }
                 return;
             }
@@ -7048,6 +7093,18 @@ const closeTopmostView = () => {
                 window.UI.closeBottomSheet(topLayer.id);
             }
             return true;
+        }
+        if ((topLayer.id === 'activity-sales-form' || topLayer.id === 'activity-purchase-form') && window.Utils && typeof window.Utils.confirmModal === 'function') {
+            const prefix = topLayer.id === 'activity-sales-form' ? 'sales' : 'purchase';
+            const partyKey = prefix === 'sales' ? 'customer' : 'supplier';
+            const hasItems = document.querySelectorAll(`#${prefix}-items-body .item-entry-card`).length > 0;
+            const hasParty = Boolean((document.getElementById(`${prefix}-${partyKey}-id`) || {}).value);
+            if (hasItems || hasParty) {
+                window.Utils.confirmModal('You have unsaved work in this invoice. Discard and close?', 'Discard', true).then(ok => {
+                    if (ok) window.UI.closeActivity(topLayer.id);
+                });
+                return true;
+            }
         }
         if (window.UI) window.UI.closeActivity(topLayer.id);
         return true;

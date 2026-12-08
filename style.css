@@ -5375,6 +5375,10 @@ body.dark-mode #app-shell div.screen-section .search-bar {
     justify-content: center;
     align-items: center;
 }
+@keyframes m3Pulse {
+    0%, 100% { transform: scale(1); opacity: 0.14; }
+    50% { transform: scale(1.32); opacity: 0.04; }
+}
 .splash-pulse-ring {
     position: absolute;
     width: 100px;
@@ -5940,16 +5944,19 @@ html body.dark-mode #activity-item-ledger .search-bar {
 }
 #sheet-smart-search .search-container,
 #sheet-products .search-container {
-    margin: 0 -16px 12px -16px !important;
+    margin: 0 -16px 0 -16px !important;
     padding: 0 16px !important;
     border-radius: 0 !important;
     border: none !important;
     border-top: 1px solid var(--md-outline-variant) !important;
-    border-bottom: 1px solid var(--md-outline-variant) !important;
+    border-bottom: none !important;
     background: transparent !important;
     box-shadow: none !important;
     display: flex !important;
     align-items: center !important;
+}
+#sheet-smart-search #smart-search-tabs {
+    margin-top: 8px !important;
 }
 body.dark-mode #sheet-smart-search .search-container,
 body.dark-mode #sheet-products .search-container {
@@ -7574,9 +7581,6 @@ html body.dark-mode #sheet-document-formats:not(#_) {
     background: #121212 !important;
     border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
-html body #sheet-products > div:nth-child(2) {
-    padding: 0 !important;
-}
 html body #list-products > .m3-card:not(#_) {
     margin: 0 !important;
     border-radius: 0 !important;
@@ -7598,9 +7602,6 @@ html body.dark-mode #sheet-settle-bills input.allocation-input:not(#_) {
     background: transparent !important;
     border-color: #60A5FA !important;
     color: #F8FAFC !important;
-}
-html body #sheet-linked-docs > div:nth-child(2) {
-    padding: 0 !important;
 }
 html body #sheet-linked-docs .sub-radio-row {
     padding: 14px 16px !important;
@@ -7883,14 +7884,71 @@ html body.dark-mode #purchase-freight:not(#_) {
     font-size: 15px !important;
     font-weight: 700 !important;
 }
+@keyframes solloItemTintFade {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+}
+@keyframes solloQtyPop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.14); }
+    100% { transform: scale(1); }
+}
 html body #sales-items-body .item-entry-card:not(#_),
 html body #purchase-items-body .item-entry-card:not(#_) {
-    margin: 0 -20px !important;
+    position: relative !important;
+    box-sizing: border-box !important;
+    margin: 0 -16px !important;
     padding: 14px 16px !important;
+    border-radius: 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-top: none !important;
     border-bottom: 1px solid var(--md-outline-variant) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    animation: none !important;
 }
 html body.dark-mode #sales-items-body .item-entry-card:not(#_),
 html body.dark-mode #purchase-items-body .item-entry-card:not(#_) {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+html body #sales-items-body .item-entry-card:last-child:not(#_),
+html body #purchase-items-body .item-entry-card:last-child:not(#_),
+html body.dark-mode #sales-items-body .item-entry-card:last-child:not(#_),
+html body.dark-mode #purchase-items-body .item-entry-card:last-child:not(#_) {
+    border-bottom: none !important;
+}
+html body #sales-items-body .item-entry-card.item-row-entering::after,
+html body #purchase-items-body .item-entry-card.item-row-entering::after,
+html body #sales-items-body .item-entry-card.item-row-bumped::after,
+html body #purchase-items-body .item-entry-card.item-row-bumped::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 97, 164, 0.08);
+    pointer-events: none;
+    animation: solloItemTintFade 0.45s ease-out both;
+}
+html body.dark-mode #sales-items-body .item-entry-card.item-row-entering::after,
+html body.dark-mode #purchase-items-body .item-entry-card.item-row-entering::after,
+html body.dark-mode #sales-items-body .item-entry-card.item-row-bumped::after,
+html body.dark-mode #purchase-items-body .item-entry-card.item-row-bumped::after {
+    background: rgba(96, 165, 250, 0.12);
+}
+html body #sales-items-body .item-entry-card.item-row-bumped .row-qty:not(#_),
+html body #purchase-items-body .item-entry-card.item-row-bumped .row-qty:not(#_) {
+    animation: solloQtyPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+html body #smart-search-results > .m3-card:not(#_) {
+    margin: 0 -16px !important;
+    padding: 13px 16px !important;
+    border-radius: 0 !important;
+    border: none !important;
+    border-bottom: 1px solid var(--md-outline-variant) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+html body.dark-mode #smart-search-results > .m3-card:not(#_) {
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 .icon-circle[style*="color: #f57f17"],
@@ -9484,11 +9542,6 @@ html body.dark-mode #activity-purchase-form .m3-card:not(#_) {
 html body #activity-sales-form .sticky-totals:not(#_),
 html body #activity-purchase-form .sticky-totals:not(#_) {
     font-variant-numeric: tabular-nums !important;
-}
-html body.dark-mode #sales-items-body .item-entry-card:not(#_),
-html body.dark-mode #purchase-items-body .item-entry-card:not(#_) {
-    background: #181818 !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 html body #activity-payment-in-form .premium-input:not(#_),
 html body #activity-payment-out-form .premium-input:not(#_),
@@ -11386,12 +11439,10 @@ html body #sheet-bs-breakdown:not(#_) {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18) !important;
     border: 1px solid var(--md-outline-variant) !important;
 }
-html body #sheet-settle-bills .sheet-header:not(#_),
-html body #sheet-bs-breakdown > div:first-child:not(#_) {
+html body #sheet-settle-bills .sheet-header:not(#_) {
     padding: 14px 16px !important;
 }
-html body #sheet-settle-bills > div:last-child:not(#_),
-html body #sheet-bs-breakdown > div:last-child:not(#_) {
+html body #sheet-settle-bills > div:last-child:not(#_) {
     padding: 12px 16px !important;
 }
 html body #sheet-settle-bills .btn-primary:not(#_) {

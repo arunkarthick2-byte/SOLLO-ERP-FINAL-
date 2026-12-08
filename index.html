@@ -2090,7 +2090,7 @@ Data & Security</strong>
                         <span style="font-size: 15px; color: var(--md-primary); font-weight: 700;">Add Product</span>
                         <span class="material-symbols-outlined" style="color: var(--md-outline); margin-left: auto;" onclick="event.stopPropagation(); if(window.app) window.app.openForm('product')">post_add</span>
                     </div>
-                    <div id="sales-items-body" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                    <div id="sales-items-body" style="display: flex; flex-direction: column;"></div>
                     <div id="sales-empty-items" style="padding: 24px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No items added yet. Search above to begin.</div>
                 </div>
 
@@ -2325,7 +2325,7 @@ Data & Security</strong>
                         <span style="font-size: 15px; color: #f57f17; font-weight: 700;">Add Product</span>
                         <span class="material-symbols-outlined" style="color: var(--md-outline); margin-left: auto;" onclick="event.stopPropagation(); if(window.app) window.app.openForm('product')">post_add</span>
                     </div>
-                    <div id="purchase-items-body" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                    <div id="purchase-items-body" style="display: flex; flex-direction: column;"></div>
                     <div id="purchase-empty-items" style="padding: 24px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No items added yet. Search above to begin.</div>
                 </div>
 
@@ -3803,27 +3803,25 @@ Data & Security</strong>
     
         <!-- 🚀 BALANCE SHEET DRILL-DOWN MENU -->
     <div id="sheet-bs-breakdown" class="bottom-sheet drilldown-sheet" data-no-swipe="true">
-        <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface);">
+        <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative;">
             <div class="sheet-sticky-glass sheet-sticky-flush">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <strong id="bs-breakdown-title" style="font-size: 17px; font-weight: 700; color: var(--md-on-surface);">Details</strong>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;">
+                    <strong id="bs-breakdown-title" style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Details</strong>
                     <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-breakdown')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
-                <div class="search-container" style="position: relative; margin-bottom: 10px;">
-                    <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
-                    <input type="text" id="bs-breakdown-search" enterkeyhint="search" placeholder="Search party or item..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsBreakdown) window._filterBsBreakdown(this.value)" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 15px; background: transparent; outline: none; box-sizing: border-box;">
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
+                    <span id="bs-breakdown-count" style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">0 Records</span>
+                    <strong id="bs-breakdown-total" style="font-size: 15px; font-weight: 800; color: var(--md-primary); font-variant-numeric: tabular-nums;">₹0.00</strong>
+                </div>
+                <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
+                    <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
+                    <input type="text" id="bs-breakdown-search" enterkeyhint="search" placeholder="Search party or item..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsBreakdown) window._filterBsBreakdown(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; box-sizing: border-box;">
                     <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window._filterBsBreakdown) window._filterBsBreakdown('');">close</span>
                 </div>
             </div>
-            <div id="bs-breakdown-list" style="display: flex; flex-direction: column; gap: 0;"></div>
+            <div id="bs-breakdown-list" style="display: flex; flex-direction: column; gap: 0; padding-bottom: 18px;"></div>
         </div>
-        <div style="padding: 16px; background: var(--md-surface); border-top: 1px solid var(--md-outline-variant); flex-shrink: 0;">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-size: 13px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Total</span>
-                <strong id="bs-breakdown-total" style="font-size: 20px; color: var(--md-primary);">₹0.00</strong>
-            </div>
-        </div>
-            </div>
+    </div>
     
     
 
@@ -6702,7 +6700,7 @@ Data & Security</strong>
             if (btn) {
                 if (t === filterType) {
                     btn.style.background = 'var(--md-surface)';
-                    btn.style.color = currentSettleType === 'in' ? 'var(--md-primary)' : '#ba1a1a';
+                    btn.style.color = currentSettleType === 'in' ? 'var(--md-primary)' : 'var(--md-error)';
                     btn.style.boxShadow = 'var(--elevation-1)';
                 } else {
                     btn.style.background = 'transparent';
@@ -6764,7 +6762,7 @@ Data & Security</strong>
     window.renderSettleSheet = () => {
         const listContainer = document.getElementById('settle-bills-list');
         const hiddenSelect = document.getElementById(`pay-${currentSettleType}-invoice-ref`);
-        const themeColor = currentSettleType === 'in' ? 'var(--md-primary)' : '#ba1a1a';
+        const themeColor = currentSettleType === 'in' ? 'var(--md-primary)' : 'var(--md-error)';
         const themeBg = currentSettleType === 'in' ? 'rgba(0, 97, 164, 0.05)' : 'rgba(186, 26, 26, 0.05)';
         const currentFilter = document.getElementById(`pay-${currentSettleType}-bill-filter`).value || 'All';
         
@@ -6993,7 +6991,7 @@ Data & Security</strong>
 
     window.updateSettleTotalUI = (type) => {
         const hiddenSelect = document.getElementById(`pay-${type}-invoice-ref`);
-        const themeColor = type === 'in' ? 'var(--md-primary)' : '#ba1a1a';
+        const themeColor = type === 'in' ? 'var(--md-primary)' : 'var(--md-error)';
         let totalAllocated = 0;
         let count = 0;
         
@@ -7023,9 +7021,12 @@ Data & Security</strong>
         const activeAdvBar = document.getElementById('active-receipt-adv-bar');
         if (activeAdvBar && currentSettleType === type) {
             const amtEl = document.getElementById(`pay-${type}-amount`);
-            const recTotal = parseFloat(amtEl ? amtEl.value : 0) || 0;
+            const splitSec = document.getElementById(`pay-${type}-split-section`);
+            const splitEl = document.getElementById(`pay-${type}-amount-2`);
+            const splitAmt = (splitSec && !splitSec.classList.contains('hidden')) ? (parseFloat(splitEl ? splitEl.value : 0) || 0) : 0;
+            const recTotal = (parseFloat(amtEl ? amtEl.value : 0) || 0) + splitAmt;
             const diffAmt = recTotal - totalAllocated;
-            const statusLabel = diffAmt < -0.01 ? `Exceeds Receipt: <strong style="color:#ba1a1a;">+₹${Math.abs(diffAmt).toFixed(2)}</strong>` : `Unlinked Advance: <strong style="color:${diffAmt > 0.01 ? '#ba1a1a' : 'var(--md-success)'};">₹${Math.max(0, diffAmt).toFixed(2)}</strong>`;
+            const statusLabel = diffAmt < -0.01 ? `Exceeds Receipt: <strong style="color:var(--md-error);">+₹${Math.abs(diffAmt).toFixed(2)}</strong>` : `Unlinked Advance: <strong style="color:${diffAmt > 0.01 ? 'var(--md-error)' : 'var(--md-success)'};">₹${Math.max(0, diffAmt).toFixed(2)}</strong>`;
             activeAdvBar.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;"><span>Receipt: <strong>₹${recTotal.toFixed(2)}</strong></span><span>Linked: <strong style="color:var(--md-success);">₹${totalAllocated.toFixed(2)}</strong></span><span>${statusLabel}</span></div>`;
         }
         if (hiddenSelect && currentSettleType === type) {
@@ -7074,7 +7075,10 @@ Data & Security</strong>
         const allocatedToBills = parseFloat(totalStr) || 0;
         
         const amountInput = document.getElementById(`pay-${currentSettleType}-amount`);
-        const currentTypedAmount = parseFloat(amountInput.value) || 0;
+        const splitSec = document.getElementById(`pay-${currentSettleType}-split-section`);
+        const splitInput = document.getElementById(`pay-${currentSettleType}-amount-2`);
+        const activeSplitAmount = (splitSec && !splitSec.classList.contains('hidden')) ? (parseFloat(splitInput ? splitInput.value : 0) || 0) : 0;
+        const currentTypedAmount = (parseFloat(amountInput.value) || 0) + activeSplitAmount;
         const hiddenSelect = document.getElementById(`pay-${currentSettleType}-invoice-ref`);
 
         let hasSelections = false;
@@ -7086,8 +7090,14 @@ Data & Security</strong>
 
         // 🚨 SMART OVERPAYMENT ENGINE
         // If the user hasn't typed enough to cover the bills, auto-fill the total for them!
+        if (window.isUsingAdvancePool && hasSelections) {
+            if (!amountInput.value) amountInput.value = '0';
+            if (window.Utils && allocatedToBills > 0) window.Utils.showToast(`₹${allocatedToBills.toFixed(2)} queued from Advance Pool`);
+            if (window.UI) window.UI.closeBottomSheet('sheet-settle-bills');
+            return;
+        }
         if (currentTypedAmount < allocatedToBills) {
-            amountInput.value = allocatedToBills.toFixed(2);
+            amountInput.value = Math.max(0, allocatedToBills - activeSplitAmount).toFixed(2);
             amountInput.style.backgroundColor = currentSettleType === 'in' ? 'rgba(0, 97, 164, 0.15)' : 'rgba(186, 26, 26, 0.15)';
             setTimeout(() => { amountInput.style.backgroundColor = 'transparent'; }, 400);
             amountInput.dispatchEvent(new Event('input', { bubbles: true }));

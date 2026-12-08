@@ -1477,11 +1477,13 @@ const app = {
                 return;
             }
             const amt = Math.abs(parseFloat(s.grandTotal) || 0);
+            const isRet = s.documentType === 'return';
             if (dueMap.has(cid)) {
-                dueMap.set(cid, dueMap.get(cid) + (s.documentType === 'return' ? -amt : amt));
+                dueMap.set(cid, dueMap.get(cid) + (isRet ? -amt : amt));
             }
-            if (s.documentType === 'return' || !s.date) return;
+            if (!s.date) return;
             if (!custMap.has(cid)) {
+                if (isRet) return;
                 const l = ledgerMap.get(cid);
                 custMap.set(cid, {
                     id: cid,
@@ -1495,6 +1497,20 @@ const app = {
                 });
             }
             const entry = custMap.get(cid);
+            if (isRet) {
+                entry.totalSales = Math.max(0, entry.totalSales - amt);
+                (s.items || []).forEach(row => {
+                    const iid = String(row.itemId || row.id || row.name || '').trim();
+                    const ie = iid ? entry.itemMap.get(iid) : null;
+                    if (ie) {
+                        const qty = Math.abs(parseFloat(row.qty) || 0);
+                        const rate = Math.abs(parseFloat(row.rate) || 0);
+                        ie.totalQty = Math.max(0, ie.totalQty - qty);
+                        ie.totalVal = Math.max(0, ie.totalVal - (qty * rate));
+                    }
+                });
+                return;
+            }
             entry.dates.push(s.date);
             entry.billHistory.push({ date: s.date, amt });
             entry.totalSales += amt;
@@ -1554,9 +1570,11 @@ const app = {
             const overdueItems = [];
             let topItemAll = null;
             c.itemMap.forEach(it => {
+                if (it.totalVal <= 0) return;
                 if (!topItemAll || it.totalVal > topItemAll.totalVal) topItemAll = it;
                 const ist = calcMedianCycle(it.dates);
-                if (!ist) return;
+                if (!ist || ist.uniq.length < 3) return;
+                if (c.totalSales > 0 && it.totalVal < c.totalSales * 0.1) return;
                 const iLastMs = new Date(ist.lastDate + 'T00:00:00').getTime();
                 const iDays = Math.max(0, Math.round((todayMs - iLastMs) / 86400000));
                 if (iDays > 365) return;
@@ -1575,12 +1593,17 @@ const app = {
             let volDropPct = 0;
             if (!isFullSilent && c.billHistory.length >= 4 && daysSince <= 90) {
                 const sortedBills = c.billHistory.slice().sort((a, b) => a.date.localeCompare(b.date));
-                const recent3 = sortedBills.slice(-3);
-                const prev = sortedBills.slice(0, -3);
-                const avgRecent = recent3.reduce((s, b) => s + b.amt, 0) / recent3.length;
-                const avgPrev = prev.reduce((s, b) => s + b.amt, 0) / prev.length;
-                if (avgPrev > 0 && avgRecent < avgPrev * 0.6) {
-                    volDropPct = Math.round(((avgPrev - avgRecent) / avgPrev) * 100);
+                const recent3 = sortedBills.slice(-3).map(b => b.amt).sort((a, b) => a - b);
+                const prev = sortedBills.slice(-9, -3).map(b => b.amt).sort((a, b) => a - b);
+                const med = (arr) => {
+                    if (!arr.length) return 0;
+                    const m = Math.floor(arr.length / 2);
+                    return arr.length % 2 === 1 ? arr[m] : (arr[m - 1] + arr[m]) / 2;
+                };
+                const medRecent = med(recent3);
+                const medPrev = med(prev);
+                if (medPrev > 0 && medRecent < medPrev * 0.6) {
+                    volDropPct = Math.round(((medPrev - medRecent) / medPrev) * 100);
                 }
             }
             if (isFullSilent) {
@@ -1631,13 +1654,19 @@ const app = {
             map[custId] = Date.now();
             localStorage.setItem('sollo_silent_contacted_v1', JSON.stringify(map));
         } catch (e) {}
-        setTimeout(() => { if (app.renderSilentCustomersReport) app.renderSilentCustomersReport(); }, 250);
+        setTimeout(() => {
+            if (app.renderSilentCustomersReport) app.renderSilentCustomersReport();
+            if (app.updateHomeSilentAlert) app.updateHomeSilentAlert();
+        }, 250);
     },
     updateHomeSilentAlert: () => {
         const box = document.getElementById('home-silent-customer-banner');
         const txt = document.getElementById('home-silent-customer-sub');
         if (!box || !txt) return;
-        const list = app.computeSilentCustomers();
+        let contactedMap = {};
+        try { contactedMap = JSON.parse(localStorage.getItem('sollo_silent_contacted_v1') || '{}'); } catch (e) {}
+        const sevenDaysAgo = Date.now() - (7 * 86400000);
+        const list = app.computeSilentCustomers().filter(x => (contactedMap[x.id] || 0) < sevenDaysAgo);
         if (!list || list.length === 0) {
             box.classList.add('hidden');
             return;
@@ -1675,11 +1704,17 @@ const app = {
         const sortMode = app.state.silentRadarSort || 'value';
         const sortLbl = document.getElementById('label-silent-radar-sort');
         if (sortLbl) sortLbl.innerText = sortMode === 'days' ? 'Sort: Days Silent' : 'Sort: Value';
+        const sevenDaysAgo = Date.now() - (7 * 86400000);
         const filtered = (!term ? modeFiltered : modeFiltered.filter(x => {
             const itemTxt = x.focusItem ? x.focusItem.name : '';
             const hay = `${x.name} ${x.phone} ${itemTxt} ${x.daysSince} ${x.avgCycle}`;
             return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
-        })).slice().sort((a, b) => sortMode === 'days' ? (b.daysSince - a.daysSince || b.estMonthly - a.estMonthly) : (b.estMonthly - a.estMonthly || b.daysSince - a.daysSince));
+        })).slice().sort((a, b) => {
+            const aSnoozed = (contactedMap[a.id] || 0) >= sevenDaysAgo ? 1 : 0;
+            const bSnoozed = (contactedMap[b.id] || 0) >= sevenDaysAgo ? 1 : 0;
+            if (aSnoozed !== bSnoozed) return aSnoozed - bSnoozed;
+            return sortMode === 'days' ? (b.daysSince - a.daysSince || b.estMonthly - a.estMonthly) : (b.estMonthly - a.estMonthly || b.daysSince - a.daysSince);
+        });
         const fmt = (n) => '₹' + (window.fmtINR ? window.fmtINR(n) : (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
         const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
         const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4813,6 +4848,7 @@ const app = {
                 document.getElementById(`${type}-subtotal`).innerText = '\u20B90.00';
                 document.getElementById(`${type}-gst-total`).innerText = '\u20B90.00';
                 document.getElementById(`${type}-grand-total`).innerText = '\u20B90.00';
+                if (window.UI && window.UI.calculateDocumentTotals) window.UI.calculateDocumentTotals(type);
                 
                 if (document.getElementById(`${type}-sticky-total`)) document.getElementById(`${type}-sticky-total`).innerText = '\u20B90.00';
                 if (document.getElementById(`${type}-installment-tracker`)) document.getElementById(`${type}-installment-tracker`).style.display = 'none';
@@ -6215,6 +6251,8 @@ if (data.id && splitConfirmed) {
                         if (displayEl) {
                             displayEl.innerText = data.name;
                             displayEl.style.color = 'var(--md-on-surface)';
+                            const ledgerAct = document.getElementById('activity-ledger-form');
+                            if (ledgerAct) ledgerAct._morphSource = displayEl.closest('.tap-target, .dropdown-btn') || displayEl;
                         }
                         if (window.Utils) window.Utils.showToast("Party Saved & Auto-Selected! ✅");
                     } 
@@ -6226,6 +6264,16 @@ if (data.id && splitConfirmed) {
                         if (window.UI && window.UI.addSmartItemRow) {
                             const itemRate = isSalesFormOpen ? (parseFloat(data.sellPrice) || 0) : (parseFloat(data.buyPrice) || 0);
                             window.UI.addSmartItemRow(prefix, data.id, data.name, itemRate, data.gst || 0, data.uom || '', data.hsn || '', data.buyPrice || 0, 1, false);
+                            const itemsContainer = document.getElementById(`${prefix}-items-body`);
+                            const newRow = itemsContainer ? itemsContainer.lastElementChild : null;
+                            const prodAct = document.getElementById('activity-product-form');
+                            if (newRow && prodAct) {
+                                const rect = newRow.getBoundingClientRect();
+                                if (rect.bottom > window.innerHeight - 90) {
+                                    newRow.scrollIntoView({ behavior: 'instant', block: 'nearest' });
+                                }
+                                prodAct._morphSource = newRow;
+                            }
                         }
                         if (window.Utils) window.Utils.showToast("Product Saved & Added! ✅");
                     }
@@ -6612,6 +6660,16 @@ if (data.id && splitConfirmed) {
                                 return;
                             }
                         }
+                    if (window.isUsingAdvancePool && typeof window.settleSelectedWithAdvancePool === 'function') {
+                        const settledFromAdv = await window.settleSelectedWithAdvancePool(type);
+                        if (settledFromAdv > 0.01) {
+                            saveSucceeded = true;
+                            UI.showSuccess();
+                            UI.closeActivity(`activity-payment-${type}-form`);
+                            await app.refreshAll();
+                            return;
+                        }
+                    }
                         const checkAmt = parseFloat(document.getElementById(`pay-${type}-amount`).value) || 0;
                         if (checkAmt <= 0) {
                             if (window.Utils) window.Utils.alertModal("Error: Payment amount must be strictly greater than zero.", "Invalid Amount");
@@ -6625,16 +6683,6 @@ if (data.id && splitConfirmed) {
                                 return;
                             }
                         }
-                    if (window.isUsingAdvancePool && typeof window.settleSelectedWithAdvancePool === 'function') {
-                        const settledFromAdv = await window.settleSelectedWithAdvancePool(type);
-                        if (settledFromAdv > 0.01) {
-                            saveSucceeded = true;
-                            UI.showSuccess();
-                            UI.closeActivity(`activity-payment-${type}-form`);
-                            await app.refreshAll();
-                            return;
-                        }
-                    }
                     const ledger = await getRecordById('ledgers', targetPartyId);
                     const accountId = document.getElementById(`pay-${type}-account`).value;
 
@@ -15788,17 +15836,21 @@ window.app.showBSBreakdown = function(type, title, color, customAsOf) {
                         <strong style="display: block; font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escBs(item.name)}</strong>
                         <small style="color: var(--md-text-muted);">${escBs(item.desc)}</small>
                     </div>
-                    <strong style="font-size: 15px; color: ${color};">₹${item.amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong>
+                    <strong style="font-size: 15px; color: ${color}; flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums;">₹${item.amount.toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong>
                 </div>
             `;
         });
     }
-
     listEl.innerHTML = html;
+    const countEl = document.getElementById('bs-breakdown-count');
+    if (countEl) countEl.innerText = `${data.length} ${data.length === 1 ? 'Record' : 'Records'}`;
     totalEl.innerText = '₹' + total.toLocaleString('en-IN', {minimumFractionDigits: 2});
     totalEl.style.color = color;
     const bsSearch = document.getElementById('bs-breakdown-search');
-    if (bsSearch) bsSearch.value = '';
+    if (bsSearch) {
+        bsSearch.value = '';
+        if (bsSearch.nextElementSibling) bsSearch.nextElementSibling.classList.add('hidden');
+    }
     window._filterBsBreakdown = (q) => {
         const t = String(q || '').trim().toLowerCase();
         Array.from(listEl.children).forEach(row => {
@@ -15952,7 +16004,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
                     <strong style="display: block; font-size: 14px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(r.title)}</strong>
                     <small style="color: var(--md-text-muted);">${esc(fmtDate(r.date))}${r.sub ? ' • ' + esc(r.sub) : ''}</small>
                 </div>
-                <div style="text-align: right; flex-shrink: 0;">
+                <div style="text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums;">
                     <strong style="display: block; font-size: 14px; color: ${r.amtColor};">${esc(r.amtText)}</strong>
                     <small style="color: var(--md-text-muted); font-size: 11px;">${esc(r.balText)}</small>
                 </div>
@@ -15960,28 +16012,29 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
         `).join('');
     const sheetHtml = `
         <div id="sheet-bs-detail" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
-            <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface);">
+            <div style="padding: 0; flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative;">
                 <div class="sheet-sticky-glass sheet-sticky-flush">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;">
                         <div style="min-width: 0; flex: 1;">
-                            <strong style="display: block; font-size: 16px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(sheetTitle)}</strong>
-                            <small style="color: var(--md-text-muted); font-size: 12px;">${esc(subMeta)} • ${rows.length} entries</small>
+                            <strong style="display: block; font-size: 16.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(sheetTitle)}</strong>
+                            <small style="display: block; color: var(--md-text-muted); font-size: 11.5px; margin-top: 2px;">${esc(subMeta)} • ${rows.length} ${rows.length === 1 ? 'Entry' : 'Entries'}</small>
                         </div>
                         <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-detail')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                     </div>
-                    <div class="search-container" style="position: relative; margin-bottom: 6px;">
-                        <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
-                        <input type="text" id="bs-detail-search" enterkeyhint="search" placeholder="Search bill, date, amount..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsDetail) window._filterBsDetail(this.value)" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 15px; background: transparent; outline: none; box-sizing: border-box;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; margin: 0 -16px 12px -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
+                        <div style="min-width: 0;">
+                            <span style="display: block; font-size: 11px; font-weight: 600; color: var(--md-text-muted);">${esc(footerLabel)}</span>
+                            <strong style="font-size: 15px; font-weight: 800; color: ${footerColor}; font-variant-numeric: tabular-nums;">${esc(footerValue)}</strong>
+                        </div>
+                        ${fullBtnClick ? `<button type="button" class="tap-target" onclick="${fullBtnClick}" style="border: none; background: rgba(0, 97, 164, 0.12); color: var(--md-primary); font-size: 11.5px; font-weight: 700; padding: 6px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; flex-shrink: 0;">${esc(fullBtnLabel)}</button>` : ''}
+                    </div>
+                    <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
+                        <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
+                        <input type="text" id="bs-detail-search" enterkeyhint="search" placeholder="Search bill, date, amount..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsDetail) window._filterBsDetail(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; box-sizing: border-box;">
                         <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window._filterBsDetail) window._filterBsDetail('');">close</span>
                     </div>
                 </div>
-                <div id="bs-detail-list" style="display: flex; flex-direction: column; gap: 0;">${listHtml}</div>
-            </div>
-            <div style="padding: 16px; background: var(--md-surface); border-top: 1px solid var(--md-outline-variant); flex-shrink: 0;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 13px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.5px;">${esc(footerLabel)}</span>
-                    <strong style="font-size: 20px; color: ${footerColor};">${esc(footerValue)}</strong>
-                </div>
+                <div id="bs-detail-list" style="display: flex; flex-direction: column; gap: 0; padding-bottom: 18px;">${listHtml}</div>
             </div>
         </div>
     `;
