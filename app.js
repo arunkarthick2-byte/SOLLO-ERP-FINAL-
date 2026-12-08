@@ -6317,7 +6317,7 @@ if (data.id && splitConfirmed) {
                     // 🚨 AUTO-HEAL 2: Refresh Party Ledger (Khata) if Party details were edited!
                     if (type === 'ledger' && document.getElementById('activity-report-viewer') && document.getElementById('activity-report-viewer').classList.contains('open')) {
                         const pname = document.getElementById('ledger-name').value;
-                        const ptype = document.querySelector('select[name="type"]').value;
+                        const ptype = (document.querySelector('#form-ledger select[name="type"]') || {}).value || 'Customer';
                         app.openPartyLedger(data.id, ptype, pname);
                     }
                     if (type === 'account' && document.getElementById('activity-report-viewer') && document.getElementById('activity-report-viewer').classList.contains('open')) {
@@ -15325,7 +15325,7 @@ window.AnalyticsEngine = {
             <div style="background:var(--md-surface, #ffffff); color:var(--md-on-surface, #0f172a); padding:0; border-radius:16px; width:100%; max-width:440px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
                 <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--md-outline-variant); padding: 16px 20px;">
                     <h3 style="margin:0; color:var(--md-on-surface); font-size:17px; font-weight:800;">${title}</h3>
-                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('${modalId}'); if(el && window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(el, () => { document.body.style.overflow=''; }); else { if(el) el.remove(); document.body.style.overflow=''; }"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('${modalId}'); if(el && window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(el, () => { if(window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow(); }); else { if(el) el.remove(); if(window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow(); }"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
                 <div style="background:var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); color:${summaryColor}; padding:14px 20px; font-weight:800; font-size: 14px; text-align:center;">
                     ${summaryText}

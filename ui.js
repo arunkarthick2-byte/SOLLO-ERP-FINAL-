@@ -6,6 +6,28 @@ window.fmtINR = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFra
 if (typeof document.startViewTransition === 'function' && !document._solloVTPatched) {
     const _origStartVT = document.startViewTransition.bind(document);
     let _activeVT = null;
+    let _vtSeq = 0;
+    const _clearAllMorphNames = () => {
+        document.querySelectorAll('[style*="view-transition-name"]').forEach(el => {
+            el.style.viewTransitionName = '';
+        });
+        document.documentElement.classList.remove('morph-open', 'morph-close', 'morph-close-row', 'morph-close-sheet', 'fp-closing');
+    };
+    window._solloSkipActiveVT = () => {
+        _vtSeq++;
+        if (_activeVT) {
+            try { _activeVT.skipTransition(); } catch (e) {}
+            _activeVT = null;
+        }
+        _clearAllMorphNames();
+    };
+    const _isBlockingOverlayVisible = () => {
+        const sa = document.getElementById('success-animation');
+        if (sa && !sa.classList.contains('hidden')) return true;
+        const ls = document.getElementById('app-lock-screen');
+        if (ls && !ls.classList.contains('hidden') && window.getComputedStyle(ls).display !== 'none') return true;
+        return false;
+    };
     const _isMorphSurface = (el) => !!(el && (el.matches('.sub-modal-card, .sollo-mp-card, #in-app-pdf-viewer, #in-app-excel-viewer, #activity-account-viewer, #activity-khata-viewer, #split-tender-modal, #sheet-pin-setup') || (el.closest && el.closest('#sollo-pdf-date-modal, #sollo-item-date-modal, .sub-modal-overlay, [id^="ai-analytics-modal-"]'))));
     const _isFlatRowTarget = (el) => !!(el && el.matches('.item-entry-card, .list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
     document.startViewTransition = function(callback) {
@@ -13,7 +35,19 @@ if (typeof document.startViewTransition === 'function' && !document._solloVTPatc
             try { _activeVT.skipTransition(); } catch (e) {}
             _activeVT = null;
         }
+        if (_isBlockingOverlayVisible()) {
+            _clearAllMorphNames();
+            try { if (typeof callback === 'function') callback(); } catch (e) {}
+            _clearAllMorphNames();
+            return {
+                ready: Promise.resolve(),
+                finished: Promise.resolve(),
+                updateCallbackDone: Promise.resolve(),
+                skipTransition: () => {}
+            };
+        }
         const root = document.documentElement;
+        const mySeq = ++_vtSeq;
         const hasExplicit = root.classList.contains('morph-open') || root.classList.contains('morph-close') || root.classList.contains('fp-closing') || root.classList.contains('slide-left') || root.classList.contains('slide-right');
         const prevMorphEl = !hasExplicit ? document.querySelector('[style*="view-transition-name: app-morph"], [style*="view-transition-name:app-morph"]') : null;
         let autoClass = '';
@@ -36,8 +70,10 @@ if (typeof document.startViewTransition === 'function' && !document._solloVTPatc
         if (vt && vt.ready) vt.ready.catch(() => {});
         if (vt && vt.finished) {
             vt.finished.catch(() => {}).finally(() => {
-                if (autoClass) root.classList.remove(autoClass);
-                if (autoRowClass) root.classList.remove('morph-close-row');
+                if (_vtSeq === mySeq) {
+                    if (autoClass) root.classList.remove(autoClass);
+                    if (autoRowClass) root.classList.remove('morph-close-row');
+                }
                 if (_activeVT === vt) _activeVT = null;
             });
         }
@@ -90,7 +126,8 @@ const UI = {
         // (Predictive Database Fetch has been removed here to permanently kill UI stuttering!)
         document.addEventListener('pointerdown', (e) => {
             const clickedRow = e.target.closest('tr.tap-target, tr[onclick], .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, .premium-row, .list-card, .virtual-item, li.tap-target, li[onclick], div.tap-target[onclick], div.tap-target[data-sollo-action]');
-            const clickedCard = clickedRow || e.target.closest('.m3-card.tap-target, .m3-card[onclick], .m3-card[data-action]');
+            const rawCard = clickedRow || e.target.closest('.m3-card.tap-target, .m3-card[onclick], .m3-card[data-action]');
+            const clickedCard = (rawCard && !rawCard.closest('.activity-header, .sheet-header')) ? rawCard : null;
             UI.state.lastClickedCard = clickedCard || null;
             const tappedEl = clickedRow || e.target.closest('.tap-target, button, .premium-row, .list-card, .m3-card[data-action], [onclick]');
             UI.state.lastTappedTrigger = tappedEl || null;
@@ -678,12 +715,24 @@ const UI = {
     // ==========================================
     // 1. SPLASH SCREEN & INSTANT NAVIGATION
     // ==========================================
+    _syncBodyOverflow: () => {
+        if (!document.querySelector('.bottom-sheet.open:not(#haptic-menu), .activity-screen.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer, [id^="ai-analytics-modal-"]')) {
+            document.body.style.overflow = '';
+        } else {
+            document.body.style.overflow = 'hidden';
+        }
+    },
     showSuccess: () => {
         window.isFormDirty = false;
+        if (typeof window._solloSkipActiveVT === 'function') window._solloSkipActiveVT();
         if (UI.state) {
             UI.state.lastClickedCard = null;
             UI.state.lastOpenedCard = null;
+            UI.state.lastTappedTrigger = null;
         }
+        document.querySelectorAll('.activity-screen, .bottom-sheet, [id^="ai-analytics-modal-"], .sub-modal-overlay').forEach(el => {
+            el._morphSource = null;
+        });
         document.querySelectorAll('.btn-loading').forEach(btn => {
             btn.classList.remove('btn-loading');
             btn.classList.add('btn-success');
@@ -711,11 +760,21 @@ const UI = {
             el.classList.remove('hidden');
             UI._successFadeTimer = setTimeout(() => {
                 el.style.opacity = '0';
-                UI._successHideTimer = setTimeout(() => el.classList.add('hidden'), 220);
+                UI._successHideTimer = setTimeout(() => { el.classList.add('hidden'); el.style.display = 'none'; }, 220);
             }, 920);
         }
     },
     showDeleted: () => {
+        window.isFormDirty = false;
+        if (typeof window._solloSkipActiveVT === 'function') window._solloSkipActiveVT();
+        if (UI.state) {
+            UI.state.lastClickedCard = null;
+            UI.state.lastOpenedCard = null;
+            UI.state.lastTappedTrigger = null;
+        }
+        document.querySelectorAll('.activity-screen, .bottom-sheet, [id^="ai-analytics-modal-"], .sub-modal-overlay').forEach(s => {
+            s._morphSource = null;
+        });
         const el = document.getElementById('success-animation');
         if (!el) return;
         if (!document.getElementById('sollo-gpay-style')) {
@@ -734,7 +793,7 @@ const UI = {
         el.classList.remove('hidden');
         UI._successFadeTimer = setTimeout(() => {
             el.style.opacity = '0';
-            UI._successHideTimer = setTimeout(() => el.classList.add('hidden'), 220);
+            UI._successHideTimer = setTimeout(() => { el.classList.add('hidden'); el.style.display = 'none'; }, 220);
         }, 920);
     },
 
@@ -832,6 +891,7 @@ const UI = {
     openActivity: (activityId) => {
         const a = document.getElementById(activityId);
         if(!a) return;
+        if (a.classList.contains('open')) return;
         if (window.pushSolloHistoryState) window.pushSolloHistoryState();
         const bttBtn = document.getElementById('sollo-back-to-top');
         if (bttBtn) bttBtn.classList.remove('visible');
@@ -852,6 +912,7 @@ const UI = {
 
             a.classList.remove('hidden'); 
             a.style.display = 'flex'; 
+            document.body.style.overflow = 'hidden';
             void a.offsetWidth; 
             
             requestAnimationFrame(() => {
@@ -874,7 +935,8 @@ const UI = {
             }
         };
 
-        const recentTap = (UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+        const rawTap = (UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+        const recentTap = (rawTap && !rawTap.closest('.activity-header, .sheet-header')) ? rawTap : null;
         const morphCard = (UI.state.lastClickedCard && UI.state.lastClickedCard.isConnected && UI.state.lastClickedCard.offsetParent !== null) ? UI.state.lastClickedCard : ((recentTap && recentTap.isConnected && recentTap.offsetParent !== null) ? recentTap : null);
         UI.state.lastClickedCard = null;
         UI.state.lastTappedTrigger = null;
@@ -899,6 +961,7 @@ const UI = {
             a.style.zIndex = highestZ + 10;
             a.classList.remove('hidden');
             a.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
             requestAnimationFrame(() => {
                 if (!a.isConnected || a.classList.contains('open')) return;
                 const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
@@ -979,6 +1042,7 @@ const UI = {
             a.classList.add('hidden');
             a.style.display = '';
             a.style.zIndex = '';
+            UI._syncBodyOverflow();
             restoreMainScroll();
             requestAnimationFrame(restoreMainScroll);
             window.softwareBackLock = false;
@@ -1002,7 +1066,9 @@ const UI = {
         };
 
         // 🚨 ENTERPRISE FIX: The Reverse Container Transform
-        const closeCard = (a._morphSource && a._morphSource.isConnected) ? a._morphSource : ((UI.state.lastOpenedCard && UI.state.lastOpenedCard.isConnected) ? UI.state.lastOpenedCard : null);
+        const successAnimEl = document.getElementById('success-animation');
+        const isSuccessShowing = !!(successAnimEl && !successAnimEl.classList.contains('hidden'));
+        const closeCard = !isSuccessShowing ? ((a._morphSource && a._morphSource.isConnected) ? a._morphSource : ((UI.state.lastOpenedCard && UI.state.lastOpenedCard.isConnected) ? UI.state.lastOpenedCard : null)) : null;
         a._morphSource = null;
         if (document.startViewTransition && closeCard) {
             const card = closeCard;
@@ -1136,6 +1202,8 @@ const UI = {
             
             const actionBtn = document.getElementById('btn-master-action');
             if (actionBtn) actionBtn.classList.add('hidden');
+            const moreBtnAdj = document.getElementById('master-more-options');
+            if (moreBtnAdj) moreBtnAdj.classList.add('hidden');
 
             const emptyHTML = '<p class="empty-state">No stock adjustments logged yet.</p>';
             
@@ -1199,7 +1267,7 @@ const UI = {
         }
         const addMasterBtn = document.getElementById('master-add-btn');
         if (addMasterBtn) {
-            if (type === 'trash') addMasterBtn.classList.add('hidden');
+            if (type === 'trash' || type === 'pay-in' || type === 'pay-out') addMasterBtn.classList.add('hidden');
             else addMasterBtn.classList.remove('hidden');
         }
 
@@ -4204,7 +4272,8 @@ const UI = {
         if (sheet && !sheet.classList.contains('open') && window.pushSolloHistoryState) window.pushSolloHistoryState();
         if (sheet && sheet.classList.contains('open')) return;
         const skipMorph = sheetId === 'haptic-menu' || sheetId === 'sheet-install-app';
-        const autoSrc = (!morphSource && !skipMorph && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+        const rawSheetTap = (!morphSource && !skipMorph && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+        const autoSrc = (rawSheetTap && !rawSheetTap.closest('.activity-header, .sheet-header')) ? rawSheetTap : null;
         const activeMorphSource = morphSource || autoSrc;
         UI.state.lastTappedTrigger = null;
         const canMorph = !!(sheet && !skipMorph && activeMorphSource && activeMorphSource.isConnected && activeMorphSource.offsetParent !== null && document.startViewTransition);
@@ -4225,7 +4294,7 @@ const UI = {
             sheet.classList.remove('sheet-behind', 'hidden');
             sheet.style.display = 'flex';
             requestAnimationFrame(() => {
-                if (!sheet.isConnected || sheet.classList.contains('open')) return;
+                if (!sheet.isConnected || sheet.classList.contains('open') || sheet.classList.contains('hidden')) return;
                 const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
                 document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
                 document.documentElement.classList.add('morph-open');
@@ -4285,9 +4354,13 @@ const UI = {
                 });
                 sheet.classList.remove('sheet-behind');
                 sheet.style.zIndex = highestZ + 10;
-                const isStackedDrilldown = sheet.classList.contains('drilldown-sheet') && openSheets.length > 0;
-                if (isStackedDrilldown) {
-                    openSheets.forEach(el => el.classList.add('sheet-behind'));
+                const isStackedNonMorph = openSheets.length > 0;
+                if (isStackedNonMorph) {
+                    openSheets.forEach(el => {
+                        el.classList.add('sheet-behind');
+                        el.style.visibility = 'hidden';
+                        el.style.pointerEvents = 'none';
+                    });
                     if (overlay && lowestSheetZ !== Infinity) overlay.style.zIndex = lowestSheetZ - 5;
                 } else if (overlay) {
                     overlay.style.zIndex = highestZ + 5;
@@ -4380,6 +4453,15 @@ const UI = {
         // ENTERPRISE FIX: Prevent double-tapping from popping multiple history states and crashing the main form!
         if (!sheet || !sheet.classList.contains('open')) { window.softwareBackLock = false; return; }
         
+        if (typeof UI !== 'undefined' && UI.closeNumpad) {
+            UI.closeNumpad();
+        }
+        if (!sheet.classList.contains('open')) {
+            sheet.classList.add('hidden');
+            sheet.style.display = '';
+            sheet.style.zIndex = '';
+            sheet._morphSource = null;
+        }
         // 🚨 STABILITY FIX: The Orphaned Keyboard & Ghost Calendar Shield!
         if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
             document.activeElement.blur();
@@ -4392,10 +4474,11 @@ const UI = {
             // Failsafe visual cleanup
             document.querySelectorAll('.flatpickr-calendar.open').forEach(p => p.classList.remove('open'));
         }
-
         const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(s => s.id !== sheetId);
         const overlay = document.getElementById('sheet-overlay');
-        if (sheet._morphSource && document.startViewTransition) {
+        const successAnimSheetEl = document.getElementById('success-animation');
+        const isSuccessShowingSheet = !!(successAnimSheetEl && !successAnimSheetEl.classList.contains('hidden'));
+        if (sheet._morphSource && !isSuccessShowingSheet && document.startViewTransition) {
             const src = sheet._morphSource;
             sheet._morphSource = null;
             const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
@@ -4439,8 +4522,9 @@ const UI = {
                     overlay.style.setProperty('transition', 'none', 'important');
                     overlay.classList.remove('open');
                     overlay.classList.add('hidden');
+                    overlay.style.display = '';
                     overlay.style.zIndex = '';
-                    if (!document.querySelector('.activity-screen.open, #in-app-pdf-viewer, #in-app-excel-viewer')) document.body.style.overflow = '';
+                    UI._syncBodyOverflow();
                     UI.resetStatusBarColor();
                 }
                 if (src.isConnected && src.offsetParent !== null) {
@@ -4513,7 +4597,8 @@ const UI = {
             const currentlyOpen = document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)').length;
             if (currentlyOpen === 0 && overlay) {
                 overlay.classList.add('hidden');
-                document.body.style.overflow = '';
+                overlay.style.display = '';
+                UI._syncBodyOverflow();
             }
             window.softwareBackLock = false;
         });
@@ -4618,7 +4703,7 @@ const UI = {
                         nameBox.dispatchEvent(new Event('input', { bubbles: true }));
                         
                         // 🚀 Bonus: Auto-select Customer or Supplier based on what they were searching!
-                        const typeBox = document.querySelector('select[name="type"]');
+                        const typeBox = document.querySelector('#form-ledger select[name="type"]');
                         if (typeBox && UI.state.smartSearchTarget) {
                             typeBox.value = UI.state.smartSearchTarget === 'supplier' ? 'Supplier' : 'Customer';
                         }
@@ -5072,10 +5157,23 @@ const UI = {
     },
 
     closeAllBottomSheets: () => {
+        if (typeof UI !== 'undefined' && UI.closeNumpad) UI.closeNumpad();
         let closedSomething = false;
         document.querySelectorAll('.bottom-sheet.open:not(#sheet-aging-bucket):not(#sheet-fulfillment-bucket):not(#sheet-overdue-bucket):not(#sheet-awaiting-delivery):not(#sheet-bs-breakdown):not(#sheet-pnl-subdetail):not([data-keep-open="true"])').forEach(sheet => {
-            sheet.classList.remove('open');
-            setTimeout(() => { if (!sheet.classList.contains('open')) sheet.classList.add('hidden'); }, 300);
+            sheet.classList.remove('open', 'sheet-behind');
+            sheet.style.visibility = '';
+            sheet.style.pointerEvents = '';
+            setTimeout(() => {
+                if (!sheet.classList.contains('open')) {
+                    if (sheet.dataset && sheet.dataset.removeOnClose === 'true') {
+                        sheet.remove();
+                    } else {
+                        sheet.classList.add('hidden');
+                        sheet.style.display = '';
+                        sheet.style.zIndex = '';
+                    }
+                }
+            }, 300);
             closedSomething = true;
         });
         const overlay = document.getElementById('sheet-overlay');
@@ -5086,7 +5184,9 @@ const UI = {
                 const currentlyOpen = document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)').length;
                 if (currentlyOpen === 0) {
                     overlay.classList.add('hidden');
-                    document.body.style.overflow = '';
+                    overlay.style.display = '';
+                    overlay.style.zIndex = '';
+                    UI._syncBodyOverflow();
                 }
             }, 300);
             closedSomething = true;
@@ -6979,11 +7079,18 @@ const closeTopmostView = () => {
         else monthPickerModal.remove();
         return true;
     }
+    const visibleModalsTop = Array.from(document.querySelectorAll('#enterprise-dialog:not(.hidden), #enterprise-confirm:not(.hidden), #enterprise-swipe:not(.hidden)'));
+    if (visibleModalsTop.length > 0) {
+        const topModal = visibleModalsTop[visibleModalsTop.length - 1];
+        const cancelBtn = topModal.querySelector('button');
+        if (cancelBtn) cancelBtn.click();
+        return true;
+    }
     const topSelectOrAiModal = document.querySelector('[id^="ai-analytics-modal-"]');
     if (topSelectOrAiModal) {
         if (window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(topSelectOrAiModal);
         else topSelectOrAiModal.remove();
-        if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer')) document.body.style.overflow = '';
+        if (window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow();
         return true;
     }
     const excelViewer = document.getElementById('in-app-excel-viewer');
@@ -6991,7 +7098,7 @@ const closeTopmostView = () => {
         const closeExcelBtn = document.getElementById('excel-action-close');
         if (closeExcelBtn) closeExcelBtn.click();
         else excelViewer.remove();
-        document.body.style.overflow = '';
+        if (window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow();
         return true;
     }
     const pdfViewer = document.getElementById('in-app-pdf-viewer');
@@ -7001,7 +7108,7 @@ const closeTopmostView = () => {
         else {
             if (window.currentActivePDF) { window.currentActivePDF.destroy(); window.currentActivePDF = null; }
             pdfViewer.remove();
-            document.body.style.overflow = '';
+            if (window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow();
             const printArea = document.getElementById('print-area');
             if (printArea) printArea.innerHTML = '';
         }
@@ -7010,7 +7117,7 @@ const closeTopmostView = () => {
     const restoreOverlay = document.getElementById('manual-restore-overlay');
     if (restoreOverlay) {
         restoreOverlay.remove();
-        document.body.style.overflow = '';
+        if (window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow();
         return true;
     }
     const pinModal = document.querySelector('#sheet-pin-setup.pin-modal-open');
@@ -7101,7 +7208,10 @@ const closeTopmostView = () => {
             const hasParty = Boolean((document.getElementById(`${prefix}-${partyKey}-id`) || {}).value);
             if (hasItems || hasParty) {
                 window.Utils.confirmModal('You have unsaved work in this invoice. Discard and close?', 'Discard', true).then(ok => {
-                    if (ok) window.UI.closeActivity(topLayer.id);
+                    if (ok) {
+                        window.isFormDirty = false;
+                        window.UI.closeActivity(topLayer.id);
+                    }
                 });
                 return true;
             }
@@ -8759,7 +8869,7 @@ window.closeSolloViewerWithMorph = function(viewer, doClose) {
     const src = viewer._morphSource;
     viewer._morphSource = null;
     const restoreOverflow = () => {
-        if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer')) document.body.style.overflow = '';
+        if (window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow();
     };
     if (document.startViewTransition && src && src.isConnected && src.offsetParent !== null) {
         viewer.style.viewTransitionName = 'app-morph';

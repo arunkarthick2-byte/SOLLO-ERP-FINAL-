@@ -2778,7 +2778,7 @@ Data & Security</strong>
                 </div>
 
                 <div id="ledger-khata-card" style="padding: 0; display: none;">
-                    <div class="m3-card tap-target" style="display: flex; align-items: center; gap: 16px; padding: 14px 16px; margin-bottom: 24px; background: var(--md-surface); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant); border-left: none; border-right: none; border-radius: 0; box-shadow: none;" onclick="const pid = window.app.state.currentMasterId; const pname = document.getElementById('ledger-name').value; const ptype = document.querySelector('select[name=\'type\']').value; if(window.app) window.app.openPartyLedger(pid, ptype, pname);">
+                    <div class="m3-card tap-target" style="display: flex; align-items: center; gap: 16px; padding: 14px 16px; margin-bottom: 24px; background: var(--md-surface); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant); border-left: none; border-right: none; border-radius: 0; box-shadow: none;" onclick="const pid = window.app.state.currentMasterId; const pname = document.getElementById('ledger-name').value; const ptype = (document.querySelector('#form-ledger select[name=\'type\']') || {}).value || 'Customer'; if(window.app) window.app.openPartyLedger(pid, ptype, pname);">
                         <span class="material-symbols-outlined" style="color: var(--md-primary); font-size: 24px;">menu_book</span>
                         <div style="flex: 1;">
                             <strong style="font-size: 15px; color: var(--md-on-surface); display: block;">View Khata Ledger</strong>

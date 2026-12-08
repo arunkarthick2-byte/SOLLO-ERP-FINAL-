@@ -2955,10 +2955,13 @@ body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus)
 .pos-numpad-overlay {
     z-index: 99998 !important;
 }
-#toast-container,
+#toast-container {
+    z-index: 1600000 !important;
+}
 #enterprise-dialog,
-#enterprise-confirm {
-    z-index: 99999 !important;
+#enterprise-confirm,
+#enterprise-swipe {
+    z-index: 1500000 !important;
 }
 .m3-card.tap-target:active,
 .list-view li:active,
@@ -14090,6 +14093,7 @@ html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal).open:not(#_):
     transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease, visibility 0s linear 0s !important;
 }
 /* Deep Analytics drilldown sheets use unified .drilldown-sheet animation */
+html body .bottom-sheet.open.sheet-behind:not(#_):not(#__):not(#___):not(#____),
 html body .bottom-sheet.drilldown-sheet.open.sheet-behind:not(#_):not(#__):not(#___):not(#____),
 html body .bottom-sheet[data-no-swipe="true"]:not(.centered-modal).open.sheet-behind:not(#_):not(#__):not(#___):not(#____) {
     opacity: 0 !important;
