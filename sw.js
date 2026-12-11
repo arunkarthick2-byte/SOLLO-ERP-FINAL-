@@ -1,7 +1,8 @@
 // ==========================================
 // SOLLO ERP - SMART OFFLINE ENGINE (v6.5 Auto-Fresh)
 // ==========================================
-const CACHE_NAME = 'sollo-erp-v7-28';
+const CACHE_NAME = 'sollo-erp-v7-42';
+const CDN_CACHE_NAME = 'sollo-erp-cdn-v3';
 const LOCAL_APP_ASSETS = [
     './',
     './index.html',
@@ -28,17 +29,26 @@ const EXTERNAL_ASSETS = [
     'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js',
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js',
-    'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js'
+    'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'
 ];
 self.addEventListener('install', (event) => {
-    event.waitUntil(
-        caches.open(CACHE_NAME).then(async (cache) => {
-            await Promise.all(LOCAL_APP_ASSETS.map(url => cache.add(new Request(url, { cache: 'reload' }))));
-            await Promise.all(EXTERNAL_ASSETS.map(url => cache.add(new Request(url, { cache: 'reload' })).catch(err => {
+    event.waitUntil((async () => {
+        const appCache = await caches.open(CACHE_NAME);
+        await Promise.all(LOCAL_APP_ASSETS.map(url => appCache.add(new Request(url, { cache: 'reload' }))));
+        const cdnCache = await caches.open(CDN_CACHE_NAME);
+        await Promise.all(EXTERNAL_ASSETS.map(async (url) => {
+            const existing = await cdnCache.match(url, { ignoreSearch: !url.includes('fonts.googleapis.com') });
+            if (existing) return;
+            try {
+                const res = await fetch(new Request(url, { cache: 'reload' }));
+                if (res && (res.ok || res.type === 'opaque')) await cdnCache.put(url, res);
+            } catch (err) {
                 console.warn(`Failed to precache external: ${url}`, err);
-            })));
-        })
-    );
+            }
+        }));
+    })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -46,7 +56,7 @@ self.addEventListener('activate', (event) => {
         caches.keys().then((cacheNames) => {
             return Promise.all(
                 cacheNames.map((cacheName) => {
-                    if (cacheName !== CACHE_NAME) {
+                    if (cacheName !== CACHE_NAME && cacheName !== CDN_CACHE_NAME) {
                         console.log('SW: Purging old zombie cache -', cacheName);
                         return caches.delete(cacheName);
                     }
@@ -76,19 +86,15 @@ const fetchWithTimeout = (request, timeout = 1500, fetchOptions = {}) => {
 self.addEventListener('fetch', (event) => {
     const url = event.request.url;
 
-    // 1. Bypass Google Auth and Drive API requests only (preserves fonts.googleapis.com)
-    if (url.includes('apis.google.com') || 
-        url.includes('accounts.google.com') || 
-        url.includes('content.googleapis.com') || 
-        url.includes('www.googleapis.com/drive')) {
-        return; 
+    if (url.includes('apis.google.com') || url.includes('accounts.google.com') || (url.includes('googleapis.com') && !url.includes('fonts.googleapis.com'))) {
+        return;
     }
 
     // 2. Skip non-GET and non-HTTP(S) requests
 
     if (event.request.method !== 'GET') return;
     if (url.startsWith('blob:') || url.startsWith('data:')) return;
-    if (url.includes('api.postalpincode.in') || url.includes('nominatim.openstreetmap.org') || url.includes('api.zippopotam.us')) return;
+    if (url.includes('api.postalpincode.in') || url.includes('nominatim.openstreetmap.org') || url.includes('api.zippopotam.us') || url.includes('api.mastersindia.co')) return;
 
     const urlObj = new URL(url);
     const isLocalAsset = urlObj.origin === self.location.origin;
@@ -98,18 +104,19 @@ self.addEventListener('fetch', (event) => {
         urlObj.pathname.endsWith('manifest.json')
     );
 
-    // 2.5. Instant 0ms Cache-First for App Icons & Manifest (Prevents Chrome Icon Flash on Launch)
     if (isAppIdentityAsset) {
         event.respondWith(
-            caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
-                const networkFetch = fetch(event.request).then((networkResponse) => {
-                    if (networkResponse && networkResponse.status === 200) {
-                        const copy = networkResponse.clone();
-                        caches.open(CACHE_NAME).then(c => c.put(event.request, copy));
-                    }
-                    return networkResponse;
-                }).catch(() => cachedResponse || new Response('', { status: 408, statusText: 'Offline' }));
-                return cachedResponse || networkFetch;
+            caches.open(CACHE_NAME).then((cache) => {
+                return cache.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
+                    const networkFetch = fetch(event.request).then((networkResponse) => {
+                        if (networkResponse && networkResponse.status === 200) {
+                            const copy = networkResponse.clone();
+                            cache.put(event.request, copy);
+                        }
+                        return networkResponse;
+                    }).catch(() => cachedResponse || new Response('', { status: 408, statusText: 'Offline' }));
+                    return cachedResponse || networkFetch;
+                });
             })
         );
         return;
@@ -146,20 +153,20 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 4. External Vendor CDNs & Google Fonts (.woff2): Cache-First for Instant Speed
     const shouldIgnoreSearch = !url.includes('fonts.googleapis.com');
     event.respondWith(
-        caches.match(event.request, { ignoreSearch: shouldIgnoreSearch }).then((cachedResponse) => {
-            if (cachedResponse) return cachedResponse;
-
-            return fetchWithTimeout(event.request, 8000).then((networkResponse) => {
-                if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
-                    const copy = networkResponse.clone();
-                    caches.open(CACHE_NAME).then(c => c.put(event.request, copy));
-                }
-                return networkResponse;
-            }).catch(() => {
-                return new Response('', { status: 408, statusText: 'Offline' });
+        caches.open(CDN_CACHE_NAME).then((cache) => {
+            return cache.match(event.request, { ignoreSearch: shouldIgnoreSearch }).then((cachedResponse) => {
+                if (cachedResponse) return cachedResponse;
+                return fetchWithTimeout(event.request, 8000).then((networkResponse) => {
+                    if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
+                        const copy = networkResponse.clone();
+                        cache.put(event.request, copy);
+                    }
+                    return networkResponse;
+                }).catch(() => {
+                    return new Response('', { status: 408, statusText: 'Offline' });
+                });
             });
         })
     );

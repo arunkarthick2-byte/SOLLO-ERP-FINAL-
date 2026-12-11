@@ -147,10 +147,12 @@ const UI = {
                 if (!e.target.getAttribute('inputmode')) e.target.setAttribute('inputmode', 'decimal');
             }
             else if (e.target.type === 'date') {
-                // 🚨 CRITICAL FIX: UTC Timezone Bug! 
-                // new Date().toISOString() runs in London Time, preventing users from invoicing between 12AM and 5:30AM!
-                if (window.Utils && typeof window.Utils.getLocalDate === 'function') {
+                const dateId = String(e.target.id || '').toLowerCase();
+                const isFilterOrReportDate = dateId.includes('start-date') || dateId.includes('end-date') || dateId.includes('from-date') || dateId.includes('to-date') || !e.target.closest('#form-sales, #form-purchase, #form-expense, #form-payment-in, #form-payment-out, #form-stock-adjustment, #form-contra-transfer');
+                if (!isFilterOrReportDate && window.Utils && typeof window.Utils.getLocalDate === 'function') {
                     e.target.setAttribute('max', window.Utils.getLocalDate());
+                } else {
+                    e.target.removeAttribute('max');
                 }
             }
             
@@ -483,8 +485,8 @@ const UI = {
         if (metaTheme) metaTheme.setAttribute('content', isDark ? '#000000' : '#F7F9FC');
         
         if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('medium');
-        
-        // 🚨 Instantly redraw the Dashboard chart to match the new dark/light theme!
+        UI._dashDirty = true;
+        if (UI._lastChartData) UI._pendingChartData = UI._lastChartData;
         if (document.getElementById('tab-dashboard') && document.getElementById('tab-dashboard').classList.contains('active-screen')) {
             if (typeof window.UI.renderDashboard === 'function') window.UI.renderDashboard();
         }
@@ -592,46 +594,42 @@ const UI = {
     // ==========================================
     renderBankBalances: () => {
         const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
-        const accounts = (UI.state.rawData.accounts || []).filter(a => !activeFirmId || a.firmId === activeFirmId);
-        const receipts = (UI.state.rawData.cashbook || []).filter(r => !activeFirmId || r.firmId === activeFirmId);
+        const accFirmMatch = (r) => !activeFirmId || !r.firmId || String(r.firmId) === String(activeFirmId);
+        const accounts = (UI.state.rawData.accounts || []).filter(accFirmMatch);
+        const receipts = (UI.state.rawData.cashbook || []).filter(accFirmMatch);
         const container = document.getElementById('bank-balances-container');
         if (!container) return;
-
+        const defaultCashId = window.getCashAccountId ? window.getCashAccountId(activeFirmId || 'firm1') : 'cash';
+        const isCashIdFn = window.isCashAccountId || ((id) => !id || String(id) === 'cash' || String(id).startsWith('cash_'));
         const displayAccounts = [...accounts];
-        if (!displayAccounts.find(a => a.id === 'cash')) {
-            displayAccounts.unshift({ id: 'cash', name: 'Cash Drawer', openingBalance: 0 });
+        if (!displayAccounts.find(a => String(a.id) === defaultCashId || isCashIdFn(a.id))) {
+            displayAccounts.unshift({ id: defaultCashId, name: 'Cash Drawer', type: 'Cash', openingBalance: 0 });
         }
-
-        // 🚀 O(N) PERFORMANCE UPGRADE: Pre-calculate all receipt impacts in a single pass!
-        // This stops the app from freezing on massive databases by eliminating nested loops.
         const balanceMap = {};
         receipts.forEach(r => {
-            const targetId = r.accountId || 'cash';
+            const targetId = isCashIdFn(r.accountId) ? defaultCashId : String(r.accountId);
             if (!balanceMap[targetId]) balanceMap[targetId] = 0;
-            
-            const amt = parseFloat(r.amount) || 0;
+            const amt = Math.abs(parseFloat(r.amount) || 0);
             if (r.type === 'in') balanceMap[targetId] += amt;
             else if (r.type === 'out') balanceMap[targetId] -= amt;
         });
-
         let html = '';
         let totalLiquid = 0;
         displayAccounts.forEach(acc => {
-            let balance = (parseFloat(acc.openingBalance) || 0) + (balanceMap[acc.id] || 0);
+            const accKey = String(acc.id);
+            let balance = (parseFloat(acc.openingBalance) || 0) + (balanceMap[accKey] || 0);
             totalLiquid += balance;
-            
             const color = balance >= 0 ? 'var(--md-success)' : 'var(--md-error)';
-            const clickAction = `app.openAccountLedger('${acc.id}')`;
-            const icon = acc.id === 'cash' ? 'payments' : 'account_balance';
-            
-            // Ensures malicious names don't break the UI layout
-            const safeAccName = (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(acc.name) : acc.name;
-            
-            // Premium icon tinting based on account type
-            const isCash = acc.id === 'cash';
+            const clickAction = `app.openAccountLedger('${accKey}')`;
+            const isCash = isCashIdFn(accKey) || String(acc.type || '').toLowerCase() === 'cash';
+            const icon = isCash ? 'payments' : 'account_balance';
+            const safeAccName = (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(acc.name) : (window.escHtml ? window.escHtml(acc.name) : acc.name);
+            const rawAccNo = String(acc.accountNumber || '').trim();
+            const maskedAccNo = rawAccNo ? (rawAccNo.length > 4 ? '••••' + rawAccNo.slice(-4) : rawAccNo) : '';
+            const rawSub = isCash ? (isCashIdFn(accKey) ? 'Cash Drawer' : 'Cash Account') : ((acc.type || 'Bank') + (maskedAccNo ? ' • ' + maskedAccNo : ' Account'));
+            const safeSub = (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(rawSub) : (window.escHtml ? window.escHtml(rawSub) : rawSub);
             const iconBg = isCash ? 'rgba(20, 108, 46, 0.08)' : 'rgba(0, 97, 164, 0.08)';
             const iconColor = isCash ? '#16a34a' : '#0061a4';
-
             html += `
                 <div class="m3-card tap-target" onclick="${clickAction}" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin-bottom: 10px; border-radius: 12px; border: 1px solid var(--md-outline-variant); background: var(--md-surface); box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
                     <div class="icon-circle" style="background: ${iconBg}; color: ${iconColor}; width: 44px; height: 44px; flex-shrink: 0; border-radius: 10px; display: flex; justify-content: center; align-items: center; box-shadow: none;">
@@ -639,7 +637,7 @@ const UI = {
                     </div>
                     <div style="flex: 1; min-width: 0; overflow: hidden;">
                         <strong style="font-size: 15px; color: var(--md-on-surface); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px;">${safeAccName}</strong>
-                        <small style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">View Statement</small>
+                        <small style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${safeSub}</small>
                     </div>
                     <div style="text-align: right; flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
                         <strong style="font-size: 16px; color: ${color};">&#8377;${balance.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
@@ -700,6 +698,19 @@ const UI = {
                 trashEl.textContent = cnt.toLocaleString('en-IN');
                 trashEl.classList.toggle('hidden', cnt <= 0);
             }).catch(() => {});
+        }
+        const storTxt = document.getElementById('settings-storage-text');
+        const storBar = document.getElementById('settings-storage-bar');
+        if (storTxt && storBar && navigator.storage && navigator.storage.estimate) {
+            navigator.storage.estimate().then(est => {
+                const usedBytes = est.usage || 0;
+                const quotaBytes = est.quota || 0;
+                const fmtSize = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+                const pct = quotaBytes > 0 ? Math.min(100, (usedBytes / quotaBytes) * 100) : 0;
+                storTxt.textContent = quotaBytes > 0 ? `${fmtSize(usedBytes)} / ${fmtSize(quotaBytes)} (${pct.toFixed(1)}%)` : `${fmtSize(usedBytes)} used`;
+                storBar.style.width = Math.max(pct > 0 ? 2 : 0, pct).toFixed(1) + '%';
+                storBar.style.background = pct >= 90 ? 'var(--md-error)' : (pct >= 75 ? '#f59e0b' : 'var(--md-primary)');
+            }).catch(() => { storTxt.textContent = 'Unavailable'; });
         }
     },
     state: {
@@ -981,7 +992,6 @@ const UI = {
                     a.style.viewTransitionName = '';
                     a.style.removeProperty('transition');
                     a.style.removeProperty('animation');
-                    if (window.evaluateSmartZoom) window.evaluateSmartZoom();
                 };
                 transition.finished.then(clearActOpen).catch(() => {
                     card.style.viewTransitionName = '';
@@ -1187,66 +1197,12 @@ const UI = {
             </div>
         `;
         
-        // Handle Stock Adjustments Audit Trail
         if (type === 'adjustments') {
-            const searchInput = document.getElementById('search-master-view');
-            if (searchInput && searchInput.parentElement) searchInput.parentElement.style.display = 'none';
-            
+            const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+            const latestAdj = (await getAllRecords('adjustments').catch(() => [])) || [];
+            UI.state.rawData.adjustments = latestAdj.filter(a => !activeFirmId || a.firmId === activeFirmId);
             const badge = document.getElementById('sum-masters');
             if (badge) badge.style.display = 'none';
-
-            // ENTERPRISE FIX: Ensure multi-company data isolation for the Stock Ledger
-            const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
-            const records = (await getAllRecords('adjustments')).filter(a => !activeFirmId || a.firmId === activeFirmId);
-            const products = (await getAllRecords('items')).filter(p => !activeFirmId || p.firmId === activeFirmId);
-            
-            const actionBtn = document.getElementById('btn-master-action');
-            if (actionBtn) actionBtn.classList.add('hidden');
-            const moreBtnAdj = document.getElementById('master-more-options');
-            if (moreBtnAdj) moreBtnAdj.classList.add('hidden');
-
-            const emptyHTML = '<p class="empty-state">No stock adjustments logged yet.</p>';
-            
-            // Sort chronologically before feeding to Virtual Engine
-            records.sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
-
-            UI.renderVirtualList(container, records, (adj) => {
-                const prod = products.find(p => p.id === adj.itemId);
-                const prodName = prod ? prod.name : 'Deleted Product';
-                
-                // Explicitly sanitize database strings before building the list
-                const safeProdName = window.Utils.sanitizeHTML(prodName);
-                const safeNotes = window.Utils.sanitizeHTML(adj.notes || 'No Reason Provided');
-                
-                const sign = adj.type === 'add' ? '+' : '-';
-                const color = adj.type === 'add' ? 'var(--md-success)' : 'var(--md-error)';
-                
-                const isGST = adj.pool === 'gst';
-                const poolBadge = adj.pool ? `<span style="background: ${isGST ? 'rgba(0, 97, 164, 0.08)' : 'rgba(245, 127, 23, 0.08)'}; color: ${isGST ? 'var(--md-primary)' : '#d84315'}; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; border: 1px solid ${isGST ? 'rgba(0, 97, 164, 0.2)' : 'rgba(245, 127, 23, 0.2)'}; display: inline-block;">${isGST ? 'GST POOL' : 'NON-GST POOL'}</span>` : '';
-                
-                // Add smart icons for stock in vs stock out
-                const rowIcon = adj.type === 'add' ? 'library_add' : 'remove_circle_outline';
-                const iconColor = adj.type === 'add' ? 'var(--md-success)' : 'var(--md-error)';
-                const iconBg = adj.type === 'add' ? 'rgba(20, 108, 46, 0.1)' : 'rgba(186, 26, 26, 0.1)';
-
-                return `
-                <div class="m3-card tap-target" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${adj.itemId}', '${safeProdName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;')}')" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-                        <div class="icon-circle" style="width: 40px; height: 40px; background: ${iconBg}; color: ${iconColor}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="font-size: 20px;">${rowIcon}</span>
-                        </div>
-                        <div style="flex: 1; min-width: 0; padding-right: 8px;">
-                            <strong style="font-size: 15px; color: var(--md-on-surface); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; font-weight: 700;">${safeProdName}</strong>
-                            <small style="color: var(--md-text-muted); display: block; margin-top: 4px; font-size: 12px; font-weight: 600;">${window.Utils.formatDateDisplay(adj.date)} | ${safeNotes}</small>
-                            ${poolBadge ? `<div style="margin-top: 6px;">${poolBadge}</div>` : ''}
-                        </div>
-                        <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: center;">
-                            <strong style="font-size: 16px; color: ${color}; line-height: 1.2;">${sign}${parseFloat(adj.qty).toFixed(2)}</strong>
-                        </div>
-                    </div>
-                </div>`;
-            }, emptyHTML);
-            return; 
         }
 
         const searchInput = document.getElementById('search-master-view');
@@ -1286,6 +1242,10 @@ const UI = {
             } else if (type === 'pay-in' || type === 'pay-out') {
                 filterSelect.innerHTML = `<option value="All">All Modes</option><option value="Cash">Cash Only</option><option value="Bank">Bank / Online Only</option>`;
                 if(sortSelect) sortSelect.innerHTML = `<option value="date-desc">Newest First</option><option value="date-asc">Oldest First</option>`;
+            } else if (type === 'adjustments') {
+                filterSelect.innerHTML = `<option value="All">All Adjustments</option><option value="Additions">Additions (+)</option><option value="Deductions">Deductions (-)</option><option value="GST Pool">GST Pool Only</option><option value="Non-GST Pool">Non-GST Pool Only</option>`;
+                if(sortSelect) { sortSelect.innerHTML = `<option value="date-desc">Newest First</option><option value="date-asc">Oldest First</option><option value="name-asc">Product A to Z</option><option value="name-desc">Product Z to A</option>`; sortSelect.value = 'date-desc'; }
+                if (UI.state.activeSorts) UI.state.activeSorts['masters'] = 'date-desc';
             } else if (type === 'trash') {
                 filterSelect.innerHTML = `<option value="All">All Trashed Items</option>`;
                 if(sortSelect) sortSelect.innerHTML = `<option value="date-desc">Recently Deleted</option>`;
@@ -1438,12 +1398,13 @@ const UI = {
         const rows = document.querySelectorAll(`#${prefix}-items-body .item-entry-card`);
         
         // 1. Calculate Gross Subtotal
+        const M = window.Money;
         let rawSubtotal = 0;
         rows.forEach(tr => {
             const qty = safeNum(tr.querySelector('.row-qty').value);
             const rate = safeNum(tr.querySelector('.row-rate').value);
-            const lineTotal = qty * rate;
-            rawSubtotal += Math.round(lineTotal * 100) / 100;
+            const lineTotal = M ? M.mul(rate, qty) : (Math.round((qty * rate) * 100) / 100);
+            rawSubtotal = M ? M.add(rawSubtotal, lineTotal) : (Math.round((rawSubtotal + lineTotal) * 100) / 100);
         });
 
         // 2. Parse Global Discount
@@ -1455,6 +1416,7 @@ const UI = {
             ? Math.round((rawSubtotal * (discountInput / 100)) * 100) / 100 
             : discountInput;
         
+        globalDiscountAmt = M ? M.round(globalDiscountAmt) : (Math.round(globalDiscountAmt * 100) / 100);
         if (rawSubtotal < 0 && globalDiscountAmt > 0) globalDiscountAmt = -globalDiscountAmt;
         if (Math.abs(globalDiscountAmt) > Math.abs(rawSubtotal)) globalDiscountAmt = rawSubtotal;
 
@@ -1465,7 +1427,16 @@ const UI = {
         
         let finalSubtotal = 0;
         let totalGst = 0;
-
+        let totalQtyCount = 0;
+        const rowQtyByItem = {};
+        rows.forEach(tr => {
+            const qVal = Math.abs(safeNum(tr.querySelector('.row-qty').value));
+            totalQtyCount += qVal;
+            const rid = tr.querySelector('.row-item-id')?.value;
+            if (rid) rowQtyByItem[String(rid)] = (rowQtyByItem[String(rid)] || 0) + qVal;
+        });
+        const isSalesReturnDoc = isSales && window.app && window.app.state && window.app.state.currentDocType === 'return';
+        const masterItems = (UI.state && UI.state.rawData && UI.state.rawData.items) || [];
         rows.forEach(tr => {
             const qty = safeNum(tr.querySelector('.row-qty').value);
             const rate = safeNum(tr.querySelector('.row-rate').value);
@@ -1476,56 +1447,71 @@ const UI = {
                 gstBadge.style.display = isGST ? 'inline-block' : 'none';
                 if (isGST) gstBadge.textContent = `${rawGst}% GST`;
             }
-            
-            const baseAmount = qty * rate;
-            
-            // Pre-tax vs Post-tax Handling
+            const baseAmount = M ? M.mul(rate, qty) : (qty * rate);
             let taxableBase = baseAmount;
-            let discountedBase = baseAmount - (baseAmount * discountRatio);
-
+            let discountedBase = M ? M.sub(baseAmount, M.mul(baseAmount, discountRatio)) : (baseAmount - (baseAmount * discountRatio));
             if (logic === 'pre_tax') {
-                // GST is calculated on the discounted price
                 taxableBase = discountedBase;
             }
-            
-            const gstAmount = taxableBase * (gstPercent / 100);
-            
-            const roundedDiscountedBase = Math.round(discountedBase * 100) / 100;
-            const roundedGst = Math.round(gstAmount * 100) / 100;
-            const rowTotal = roundedDiscountedBase + roundedGst;
-            
-            // Update Row Total UI
+            const gstAmount = M ? M.pct(taxableBase, gstPercent) : (taxableBase * (gstPercent / 100));
+            const roundedDiscountedBase = M ? M.round(discountedBase) : (Math.round(discountedBase * 100) / 100);
+            const roundedGst = M ? M.round(gstAmount) : (Math.round(gstAmount * 100) / 100);
+            const rowTotal = window.Money ? window.Money.add(roundedDiscountedBase, roundedGst) : (roundedDiscountedBase + roundedGst);
             const rowTotalEl = tr.querySelector('.row-total');
             if (rowTotalEl) {
-                rowTotalEl.innerText = (window.Utils && window.Utils.roundFinancial) 
-                    ? window.Utils.roundFinancial(rowTotal).toFixed(2) 
-                    : rowTotal.toFixed(2);
+                rowTotalEl.innerText = rowTotal.toFixed(2);
             }
-            
-            finalSubtotal += roundedDiscountedBase;
-            totalGst += roundedGst;
-
-            // Update Live Margin (Only for Sales)
+            finalSubtotal = window.Money ? window.Money.add(finalSubtotal, roundedDiscountedBase) : (finalSubtotal + roundedDiscountedBase);
+            totalGst = window.Money ? window.Money.add(totalGst, roundedGst) : (totalGst + roundedGst);
             if (isSales) {
                 const buyPriceInput = tr.querySelector('.row-item-buyprice');
                 const buyPrice = buyPriceInput ? (parseFloat(buyPriceInput.value) || 0) : 0;
                 const marginSpan = tr.querySelector('.live-margin');
                 if (marginSpan) {
-                    const effectiveRate = rate - (rate * discountRatio); 
+                    const effectiveRate = rate - (rate * discountRatio);
                     const profitAmt = effectiveRate - buyPrice;
                     const marginPercent = effectiveRate > 0 ? ((profitAmt / effectiveRate) * 100).toFixed(1) : 0;
                     marginSpan.innerText = `Margin: ${marginPercent}% (\u20B9${profitAmt.toFixed(2)}/unit)`;
                     marginSpan.style.color = profitAmt < 0 ? 'var(--md-error)' : 'var(--md-success)';
                 }
+                const stockPill = tr.querySelector('.live-stock-pill');
+                if (stockPill) {
+                    const rid = tr.querySelector('.row-item-id')?.value;
+                    const dbItem = rid ? masterItems.find(it => String(it.id) === String(rid)) : null;
+                    if (dbItem && !dbItem.skipStockTracking) {
+                        const rawG = parseFloat(dbItem.stockGst);
+                        const rawN = parseFloat(dbItem.stockNonGst);
+                        let avail = isGST ? (isNaN(rawG) ? (parseFloat(dbItem.stock) || 0) : rawG) : (isNaN(rawN) ? 0 : rawN);
+                        const editId = (window.app && window.app.state) ? window.app.state.currentEditId : null;
+                        if (editId) {
+                            const existingDoc = ((UI.state && UI.state.rawData && UI.state.rawData.sales) || []).find(s => String(s.id) === String(editId));
+                            if (existingDoc && existingDoc.status !== 'Open' && existingDoc.status !== 'Cancelled' && existingDoc.documentType !== 'return') {
+                                const oldIsGST = existingDoc.invoiceType !== 'Non-GST';
+                                if (oldIsGST === isGST) {
+                                    const oldQty = (existingDoc.items || []).filter(i => String(i.itemId || i.id) === String(rid)).reduce((sum, i) => sum + Math.abs(parseFloat(i.qty) || 0), 0);
+                                    avail += oldQty;
+                                }
+                            }
+                        }
+                        const reqQty = rowQtyByItem[String(rid)] || 0;
+                        const availFmt = Number.isInteger(avail) ? String(avail) : avail.toFixed(2);
+                        const poolLbl = isGST ? 'GST' : 'Non-GST';
+                        const isShort = !isSalesReturnDoc && reqQty > avail + 0.0001;
+                        stockPill.textContent = isShort ? `Low Stock: ${availFmt} (${poolLbl})` : `Stock: ${availFmt} (${poolLbl})`;
+                        stockPill.style.color = isShort ? 'var(--md-error)' : 'var(--md-text-muted)';
+                    } else {
+                        stockPill.textContent = '';
+                    }
+                }
             }
         });
 
         // 4. Calculate Final Totals
-        const freight = safeNum((document.getElementById(`${prefix}-freight`) || {}).value);
-        const exactTotal = finalSubtotal + totalGst + freight;
+        const freight = window.Money ? window.Money.round(safeNum((document.getElementById(`${prefix}-freight`) || {}).value)) : safeNum((document.getElementById(`${prefix}-freight`) || {}).value);
+        const exactTotal = window.Money ? window.Money.add(finalSubtotal, totalGst, freight) : (finalSubtotal + totalGst + freight);
         
         const roundedTotal = Math.round(exactTotal);
-        let roundOff = roundedTotal - exactTotal;
+        let roundOff = window.Money ? window.Money.sub(roundedTotal, exactTotal) : (roundedTotal - exactTotal);
         if (Math.abs(roundOff) < 0.01) roundOff = 0;
 
         // 5. Inject Results into the UI
@@ -1552,7 +1538,7 @@ const UI = {
         
         // 1. Identify Interstate transaction from Company State vs Party State / GSTIN
         const partyId = (document.getElementById(`${prefix}-${prefix === 'sales' ? 'customer' : 'supplier'}-id`) || {}).value;
-        const party = (UI.state.rawData.ledgers || []).find(l => l.id === partyId);
+        const party = (UI.state.rawData.ledgers || []).find(l => String(l.id) === String(partyId));
         const bizState = (document.getElementById('profile-state') || {}).value || window.AppState?.profileState || '';
         const bizGst = (document.getElementById('profile-gst') || {}).value || window.AppState?.profileGst || '';
         
@@ -1569,9 +1555,9 @@ const UI = {
             }
         }
 
-        const roundedTotalGst = Math.round(totalGst * 100) / 100;
-        const roundedCgst = isIGST ? 0 : Math.round((roundedTotalGst / 2) * 100) / 100;
-        const roundedSgst = isIGST ? 0 : (roundedTotalGst - roundedCgst);
+        const roundedTotalGst = window.Money ? window.Money.round(totalGst) : (Math.round(totalGst * 100) / 100);
+        const roundedCgst = isIGST ? 0 : (window.Money ? window.Money.fromPaise(Math.round(window.Money.toPaise(roundedTotalGst) / 2)) : (Math.round((roundedTotalGst / 2) * 100) / 100));
+        const roundedSgst = isIGST ? 0 : (window.Money ? window.Money.sub(roundedTotalGst, roundedCgst) : (roundedTotalGst - roundedCgst));
         const roundedIgst = isIGST ? roundedTotalGst : 0;
 
         // 2. Update Tax Display Elements
@@ -1620,6 +1606,11 @@ const UI = {
             const currentStickyVal = parseFloat(stickyTotal.innerText.replace(/[^\d.-]/g, '')) || 0;
             if (window.animateCurrency) window.animateCurrency(`${prefix}-sticky-total`, currentStickyVal, roundedTotal, 300);
             else stickyTotal.innerHTML = `&#8377;${roundedTotal.toFixed(2)}`;
+        }
+        const stickyMeta = document.getElementById(`${prefix}-sticky-meta`);
+        if (stickyMeta) {
+            const qtyDisp = Number.isInteger(totalQtyCount) ? String(totalQtyCount) : totalQtyCount.toFixed(2);
+            stickyMeta.textContent = rows.length > 0 ? `${rows.length} item${rows.length === 1 ? '' : 's'} • ${qtyDisp} qty` : '';
         }
         
         UI.updateInstallmentTracker(prefix);
@@ -1713,7 +1704,8 @@ const UI = {
             const hasCustomDate = (dStart && dStart.value && dStart.value !== defStart) || (dEnd && dEnd.value && dEnd.value !== defEnd);
             const taxEl = document.getElementById(`${tab}-tax-filter`);
             const modeEl = tab === 'cashbook' ? document.getElementById('cashbook-mode-filter') : (tab === 'expenses' ? document.getElementById('expenses-mode-filter') : null);
-            const hasExtra = (taxEl && taxEl.value && taxEl.value !== 'All') || (modeEl && modeEl.value && modeEl.value !== 'All');
+            const dateBasisEl = tab === 'sales' ? document.getElementById('sales-date-basis') : null;
+            const hasExtra = (taxEl && taxEl.value && taxEl.value !== 'All') || (modeEl && modeEl.value && modeEl.value !== 'All') || (dateBasisEl && dateBasisEl.value === 'invoice');
             const hasActive = (activeFilter && activeFilter !== 'All') || hasCustomDate || hasExtra;
             filterDot.classList.toggle('hidden', !hasActive);
         }
@@ -1831,10 +1823,19 @@ const UI = {
         const ledgerExplicitlyLinked = {}; 
 
         if (tab === 'sales' || tab === 'purchases') {
-            // STRICT ERP LOGIC: Build an O(1) Document Hash Map to prevent O(N^2) Search Bar Freezes!
+            // STRICT ERP LOGIC: Scope document lookup strictly to the active tab & party to prevent Sales/Purchase number collisions!
             const docMap = {};
-            UI.state.rawData.sales.forEach(d => { docMap[d.id] = d; if(d.invoiceNo) docMap[d.invoiceNo] = d; if(d.orderNo) docMap[d.orderNo] = d; });
-            UI.state.rawData.purchases.forEach(d => { docMap[d.id] = d; if(d.poNo) docMap[d.poNo] = d; if(d.invoiceNo) docMap[d.invoiceNo] = d; if(d.orderNo) docMap[d.orderNo] = d; });
+            const partyDocMap = {};
+            const activeTabDocs = tab === 'sales' ? (UI.state.rawData.sales || []) : (UI.state.rawData.purchases || []);
+            const activePartyKey = tab === 'sales' ? 'customerId' : 'supplierId';
+            activeTabDocs.forEach(d => {
+                const pid = String(d[activePartyKey] || '');
+                const refsToIndex = [d.id, d.invoiceNo, d.poNo, d.orderNo].filter(Boolean).map(String);
+                refsToIndex.forEach(ref => {
+                    docMap[ref] = d;
+                    if (pid) partyDocMap[`${pid}_${ref}`] = d;
+                });
+            });
 
             // ENTERPRISE FIX: We MUST pre-calculate Returns BEFORE processing explicit payments so refund money isn't blackholed!
             const globalReturnMap = {};
@@ -1872,7 +1873,7 @@ const UI = {
                         // But if it has a linked history, we respect the original document type
                         if (legacyRef) {
                             const firstRef = String(legacyRef).split(',')[0].trim();
-                            const linkedDoc = docMap[firstRef];
+                            const linkedDoc = partyDocMap[`${c.ledgerId}_${firstRef}`] || docMap[firstRef];
                             if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNon = false;
                         }
                     }
@@ -1880,10 +1881,10 @@ const UI = {
                     floatingPools[poolKey] = (floatingPools[poolKey] || 0) + amt;
 
                     if (legacyRef) {
-                        const refs = String(legacyRef).split(',').map(r => r.trim());
+                        const refs = String(legacyRef).split(',').map(r => r.trim()).filter(Boolean);
                         let remainingAmt = amt;
                         
-                        const matchedDocs = refs.map(ref => docMap[ref] || { id: ref, grandTotal: Infinity, date: '1970-01-01' });
+                        const matchedDocs = refs.map(ref => partyDocMap[`${c.ledgerId}_${ref}`] || docMap[ref] || { id: ref, grandTotal: Infinity, date: '1970-01-01' });
                         matchedDocs.sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
                         
                         matchedDocs.forEach((doc, index) => {
@@ -1891,9 +1892,10 @@ const UI = {
                             const key = `${c.ledgerId}_${doc.id}`;
                             const currentPaid = paymentMap[key] || 0;
                             
-                            // 🚨 BUG FIX: Use the active Tab to determine the prefix so Refunds find their Credit Notes!
+                            // 🚨 BUG FIX: Use the active Tab to determine the prefix and deduplicate refs so Credit/Debit Notes aren't double-counted!
                             const prefix = tab === 'sales' ? 'sales_' : 'purchases_';
-                            const returned = [doc.orderNo, doc.poNo, doc.invoiceNo, doc.id].filter(Boolean).reduce((sum, ref) => sum + (globalReturnMap[prefix + ref] || 0), 0);
+                            const uniqueRetRefs = [...new Set([doc.orderNo, doc.poNo, doc.invoiceNo, doc.id].filter(Boolean).map(String))];
+                            const returned = uniqueRetRefs.reduce((sum, ref) => sum + (globalReturnMap[prefix + ref] || 0), 0);
                             const docTotal = doc.grandTotal === Infinity ? Infinity : Math.max(0, (parseFloat(doc.grandTotal) || 0) - returned);
                             
                             let allocation = 0;
@@ -1918,37 +1920,12 @@ const UI = {
                 }
             });
 
-            // 3. Strict Bill-to-Payment Linking (Do not auto-pay unlinked bills from floating advance pool)
-            const allUnpaidDocs = [];
-
-            allUnpaidDocs.forEach(doc => {
-                const partyId = tab === 'sales' ? doc.customerId : doc.supplierId;
-                const isNon = doc.invoiceType === 'Non-GST';
-                const primaryPool = isNon ? `${partyId}_Non` : `${partyId}_GST`;
-                const secondaryPool = isNon ? `${partyId}_GST` : `${partyId}_Non`;
-
-                // 🚨 STRICT ERP LOGIC: Strict Tax Pool Isolation! GST Advances CANNOT pay Non-GST bills!
-                const availableMoney = floatingPools[primaryPool] || 0;
-
-                if (availableMoney > 0.01) {
-                    const prefix = tab === 'sales' ? 'sales_' : 'purchases_';
-                    const returned = [doc.orderNo, doc.poNo, doc.invoiceNo, doc.id].filter(Boolean).reduce((sum, ref) => sum + (globalReturnMap[prefix + ref] || 0), 0);
-                    const uniqueRefs = [...new Set([doc.orderNo, doc.poNo, doc.invoiceNo, doc.id].filter(Boolean))];
-                    const explicitPaid = uniqueRefs.reduce((sum, ref) => sum + (paymentMap[`${partyId}_${ref}`] || 0), 0);
-                    
-                    const docTotal = parseFloat(doc.grandTotal) || 0;
-                    const remainingDebt = Math.max(0, docTotal - returned - explicitPaid);
-
-                    if (remainingDebt > 0.01) {
-                        const allocation = Math.min(remainingDebt, availableMoney);
-                        const mapKey = `${partyId}_${doc.id}`;
-                        paymentMap[mapKey] = (paymentMap[mapKey] || 0) + allocation;
-                        
-                        // Deduct ONLY from the primary matching tax pool
-                        floatingPools[primaryPool] -= allocation;
-                    }
-                }
-            });
+            // 3. Strict Bill-to-Payment Linking (Unified via shared computeBillAllocations helper)
+            if (window.computeBillAllocations) {
+                const shared = window.computeBillAllocations({ docs: activeTabDocs, receipts: (UI.state.rawData.cashbook || []), isSales: tab === 'sales' });
+                Object.keys(paymentMap).forEach(k => delete paymentMap[k]);
+                Object.assign(paymentMap, shared.paymentMap);
+            }
         }
 
         // ------------------ SALES ------------------
@@ -1980,24 +1957,21 @@ const UI = {
                 }
             });
 
-            data = UI.state.rawData.sales.filter(s => {
-                // 🚨 ENTERPRISE FIX: Apply Dashboard Date Filter if Active!
-                if (!isDateInRange(s.date)) return false;
-
+            const activeSalesFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+            const sDateBasis = (document.getElementById('sales-date-basis') || {}).value || 'profit';
+            data = (UI.state.rawData.sales || []).filter(s => {
+                if (activeSalesFirmId && s.firmId && String(s.firmId) !== String(activeSalesFirmId)) return false;
+                const sEffectiveDate = (sDateBasis === 'invoice') ? (s.date || '') : ((window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date) || '');
+                if (!isDateInRange(sEffectiveDate)) return false;
                 const sDateDisp = (window.Utils && window.Utils.formatDateDisplay && s.date) ? window.Utils.formatDateDisplay(s.date) : (s.date || '');
                 const sItemsTxt = Array.isArray(s.items) ? s.items.map(it => it.name || '').join(' ') : '';
                 const saleSearchText = `${s.customerName || ''} ${s.invoiceNo || ''} ${s.orderNo || ''} ${sDateDisp} ${s.grandTotal || ''} ${window.fmtINR(s.grandTotal || 0)} ${sItemsTxt}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, saleSearchText) : saleSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
-                
-                // FIX: Check ALL references to catch cross-linked payments, and respect FIFO completion!
                 const uniqueRefs = [...new Set([s.orderNo, s.invoiceNo, s.id].filter(Boolean))];
                 const paid = uniqueRefs.reduce((sum, ref) => sum + (paymentMap[`${s.customerId}_${ref}`] || 0), 0);
-                
-                // ENTERPRISE FIX: O(1) Instant Lookup instead of iterating through the whole database!
                 const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (returnMap[ref] || 0), 0);
-                
-                const balance = Math.max(0, (parseFloat(s.grandTotal) || 0) - paid - returnTotal);
+                const balance = Math.max(0, Math.abs(parseFloat(s.grandTotal) || 0) - paid - returnTotal);
                 
                 if (activeFilter === 'Open') matchFilter = s.status === 'Open' || s.status === 'Unpaid';
                 else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Cancelled' && s.documentType !== 'return';
@@ -2026,9 +2000,9 @@ const UI = {
                 
                 // 🚨 Strict Date Boundary Checker (Docs Tab)
                 let matchDate = true;
-                if (sStart && sEnd && s.date) matchDate = (s.date >= sStart && s.date <= sEnd);
-                else if (sStart && s.date) matchDate = (s.date >= sStart);
-                else if (sEnd && s.date) matchDate = (s.date <= sEnd);
+                if (sStart && sEnd && sEffectiveDate) matchDate = (sEffectiveDate >= sStart && sEffectiveDate <= sEnd);
+                else if (sStart && sEffectiveDate) matchDate = (sEffectiveDate >= sStart);
+                else if (sEnd && sEffectiveDate) matchDate = (sEffectiveDate <= sEnd);
                 const sTaxVal = (document.getElementById('sales-tax-filter') || {}).value || 'All';
                 if (sTaxVal === 'GST' && s.invoiceType === 'Non-GST') return false;
                 if (sTaxVal === 'Non-GST' && s.invoiceType !== 'Non-GST') return false;
@@ -2036,7 +2010,7 @@ const UI = {
             });
 
             data.forEach(s => sumValue += (s.documentType === 'return' ? -Math.abs(parseFloat(s.grandTotal) || 0) : Math.abs(parseFloat(s.grandTotal) || 0)));
-            if (document.getElementById('sum-sales')) document.getElementById('sum-sales').innerText = `\u20B9${window.fmtINR(sumValue)}`;
+            if (document.getElementById('sum-sales')) document.getElementById('sum-sales').innerText = `${data.length} • \u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
             if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -2156,14 +2130,14 @@ const UI = {
                     const warningHTML = unshippedHTML + overdueHTML;
                     
                     return `
-                    <div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" onclick="window.openInvoiceOverview('sales', '${s.id}')">
+                    <div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" data-sollo-action="invoice-overview" data-type="sales" data-id="${window.escAttr(s.id)}">
                         <div style="display: flex; flex-direction: column; gap: 6px;">
                             <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
                                 <strong style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--md-on-surface); font-size: 15px; font-weight: 700; line-height: 1.25;">${window.escHtml(s.customerName || 'Unknown Party')} ${isReturn ? '<span style="color:var(--md-error); font-size:12px; font-weight:bold;">(CR)</span>' : ''}</strong>
                                 <strong style="flex-shrink: 0; font-size: 16px; color: ${isReturn ? 'var(--md-error)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${window.fmtINR(Math.abs(parseFloat(s.grandTotal) || parseFloat(s.amount) || 0))}</strong>
                             </div>
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                                <span style="flex: 1; min-width: 0; color: var(--md-text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${((s.invoiceNo || '').trim() && (s.orderNo || '').trim() && (s.invoiceNo || '').trim() !== (s.orderNo || '').trim()) ? `${(s.invoiceNo || '').trim()} • ${/^ord\b/i.test((s.orderNo || '').trim()) ? (s.orderNo || '').trim() : 'Ord: ' + (s.orderNo || '').trim()}` : ((s.invoiceNo || s.orderNo || '').trim() || 'Draft')}</span>
+                                <span style="flex: 1; min-width: 0; color: var(--md-text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.escHtml(((s.invoiceNo || '').trim() && (s.orderNo || '').trim() && (s.invoiceNo || '').trim() !== (s.orderNo || '').trim()) ? `${(s.invoiceNo || '').trim()} • ${/^ord\b/i.test((s.orderNo || '').trim()) ? (s.orderNo || '').trim() : 'Ord: ' + (s.orderNo || '').trim()}` : ((s.invoiceNo || s.orderNo || '').trim() || 'Draft'))}</span>
                                 <span style="flex-shrink: 0; background: ${statusBg}; color: ${statusColor}; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.35; display: inline-flex; align-items: center; white-space: nowrap;">${statusText}</span>
                             </div>
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
@@ -2172,10 +2146,10 @@ const UI = {
                                     ${warningHTML}
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-                                    <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('sales', '${s.id}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                                    <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" data-sollo-action="share-doc-wa" data-type="sales" data-id="${window.escAttr(s.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
                                     </div>
-                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${s.id}'; window.app.generatePDF('sales'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" data-sollo-action="gen-doc-pdf" data-type="sales" data-id="${window.escAttr(s.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
                                         <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                     </div>
                                 </div>
@@ -2215,23 +2189,19 @@ const UI = {
                 }
             });
 
-            data = UI.state.rawData.purchases.filter(p => {
-                // 🚨 ENTERPRISE FIX: Apply Dashboard Date Filter if Active!
+            const activePurchFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+            data = (UI.state.rawData.purchases || []).filter(p => {
+                if (activePurchFirmId && p.firmId && String(p.firmId) !== String(activePurchFirmId)) return false;
                 if (!isDateInRange(p.date)) return false;
-
                 const pDateDisp = (window.Utils && window.Utils.formatDateDisplay && p.date) ? window.Utils.formatDateDisplay(p.date) : (p.date || '');
                 const pItemsTxt = Array.isArray(p.items) ? p.items.map(it => it.name || '').join(' ') : '';
                 const purchSearchText = `${p.supplierName || ''} ${p.invoiceNo || ''} ${p.poNo || ''} ${p.orderNo || ''} ${pDateDisp} ${p.grandTotal || ''} ${window.fmtINR(p.grandTotal || 0)} ${pItemsTxt}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, purchSearchText) : purchSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
-
-                // FIX: Check ALL references to catch cross-linked payments, and respect FIFO completion!
                 const uniqueRefs = [...new Set([p.orderNo, p.poNo, p.invoiceNo, p.id].filter(Boolean))];
                 const paid = uniqueRefs.reduce((sum, ref) => sum + (paymentMap[`${p.supplierId}_${ref}`] || 0), 0);
-                
-                // ENTERPRISE FIX: Deduct the Debit Notes from the total debt!
                 const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (purchaseReturnMap[ref] || 0), 0);
-                const balance = Math.max(0, (parseFloat(p.grandTotal) || 0) - paid - returnTotal);
+                const balance = Math.max(0, Math.abs(parseFloat(p.grandTotal) || 0) - paid - returnTotal);
 
                 // ENTERPRISE FIX: The "Ghost Penny" Shield for Purchases!
                 if (activeFilter === 'To Pay') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return';
@@ -2272,7 +2242,7 @@ const UI = {
             });
 
             data.forEach(p => sumValue += (p.documentType === 'return' ? -Math.abs(parseFloat(p.grandTotal) || 0) : Math.abs(parseFloat(p.grandTotal) || 0)));
-            if (document.getElementById('sum-purchases')) document.getElementById('sum-purchases').innerText = `\u20B9${window.fmtINR(sumValue)}`;
+            if (document.getElementById('sum-purchases')) document.getElementById('sum-purchases').innerText = `${data.length} • \u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
             if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -2372,14 +2342,14 @@ const UI = {
                             const warningHTML = (p.status === 'Unpaid' && !isReturn) ? `<span style="color:#d97706; font-size:10.5px; font-weight:700; background:rgba(245, 127, 23, 0.12); padding:2px 8px; border-radius:999px; line-height:1.35; display:inline-flex; align-items:center; white-space:nowrap;">Not Received</span>` : '';
                             
                             return `
-<div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" onclick="window.openInvoiceOverview('purchase', '${p.id}')">
+<div class="m3-card tap-target list-card ${attentionClass}" style="padding: 13px 16px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" data-sollo-action="invoice-overview" data-type="purchase" data-id="${window.escAttr(p.id)}">
     <div style="display: flex; flex-direction: column; gap: 6px;">
         <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
             <strong style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--md-on-surface); font-size: 15px; font-weight: 700; line-height: 1.25;">${window.escHtml(p.supplierName || 'Unknown Party')} ${isReturn ? '<span style="color:var(--md-error); font-size:12px; font-weight:bold;">(DR)</span>' : ''}</strong>
             <strong style="flex-shrink: 0; font-size: 16px; color: ${isReturn ? 'var(--md-success)' : 'var(--md-on-surface)'}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isReturn ? '-' : ''}\u20B9${window.fmtINR(Math.abs(parseFloat(p.grandTotal) || parseFloat(p.amount) || 0))}</strong>
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-            <span style="flex: 1; min-width: 0; color: var(--md-text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${(((p.invoiceNo || p.poNo || '').trim()) && (p.orderNo || '').trim() && ((p.invoiceNo || p.poNo || '').trim()) !== (p.orderNo || '').trim()) ? `${(p.invoiceNo || p.poNo || '').trim()} • ${/^po\b/i.test((p.orderNo || '').trim()) ? (p.orderNo || '').trim() : 'PO: ' + (p.orderNo || '').trim()}` : (((p.invoiceNo || p.poNo || p.orderNo || '').trim()) || 'Draft')}</span>
+            <span style="flex: 1; min-width: 0; color: var(--md-text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.escHtml((((p.invoiceNo || p.poNo || '').trim()) && (p.orderNo || '').trim() && ((p.invoiceNo || p.poNo || '').trim()) !== (p.orderNo || '').trim()) ? `${(p.invoiceNo || p.poNo || '').trim()} • ${/^po\b/i.test((p.orderNo || '').trim()) ? (p.orderNo || '').trim() : 'PO: ' + (p.orderNo || '').trim()}` : (((p.invoiceNo || p.poNo || p.orderNo || '').trim()) || 'Draft'))}</span>
             <span style="flex-shrink: 0; background: ${statusBg}; color: ${statusColor}; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.35; display: inline-flex; align-items: center; white-space: nowrap;">${statusText}</span>
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
@@ -2388,10 +2358,10 @@ const UI = {
                 ${warningHTML}
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-                <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.shareDocumentWhatsApp('purchases', '${p.id}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" data-sollo-action="share-doc-wa" data-type="purchases" data-id="${window.escAttr(p.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
                 </div>
-                <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app){ window.app.state.currentEditId = '${p.id}'; window.app.generatePDF('purchase'); }" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+                <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" data-sollo-action="gen-doc-pdf" data-type="purchase" data-id="${window.escAttr(p.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
                     <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                 </div>
             </div>
@@ -2421,103 +2391,94 @@ const UI = {
                 <p style="margin: 8px 0 0 0; color: var(--md-text-muted);">Try adjusting your search or filters.</p>
             </div>`;
 
-            // 🚀 ENTERPRISE UPGRADE: TRUE LEDGER SIMULATION ENGINE
-            // Mirrors the exact, foolproof math used in the Party Ledger PDF!
             const splitBalances = {};
             const advPoolMap = {};
             const activeFirmIdForMaster = (window.app && window.app.state) ? window.app.state.firmId : null;
-
-            UI.state.rawData.ledgers.forEach(l => {
-                const isCustomer = String(l.type).toLowerCase() === 'customer';
-                let ob = parseFloat(l.openingBalance) || 0;
-                const balType = (l.balanceType || '').toLowerCase();
-                let isAdv = isCustomer ? (balType.includes('pay') || balType.includes('credit')) : (balType.includes('receive') || balType.includes('debit'));
-                
-                // Legacy Opening Balance always falls to Non-GST
-                let trueBalGST = 0;
-                let trueBalNonGST = !isAdv ? ob : -ob;
-
-                const relatedDocs = isCustomer ? UI.state.rawData.sales : UI.state.rawData.purchases;
-
-                relatedDocs.forEach(d => {
-                    if ((!activeFirmIdForMaster || d.firmId === activeFirmIdForMaster) && (isCustomer ? d.customerId : d.supplierId) === l.id && d.status !== 'Open' && d.status !== 'Cancelled') {
-                        const amt = parseFloat(d.grandTotal) || 0;
-                        const impact = (d.documentType === 'return' ? -amt : amt);
-                        if (d.invoiceType === 'Non-GST') trueBalNonGST += impact;
-                        else trueBalGST += impact;
-                    }
-                });
-
-                UI.state.rawData.cashbook.forEach(r => {
-                    if ((!activeFirmIdForMaster || r.firmId === activeFirmIdForMaster) && r.ledgerId === l.id) {
-                        let isNonGstReceipt = r.taxPool === 'Non-GST';
-                        const legacyRef = r.invoiceRef || r.linkedInvoice;
-
-                        if (!r.taxPool || r.taxPool === 'All') {
-                            isNonGstReceipt = true;
-                            if (legacyRef) {
-                                const firstRef = String(legacyRef).split(',')[0].trim();
-                                const linkedDoc = relatedDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
-                                if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNonGstReceipt = false;
+            const masterFirmMatch = (r) => !activeFirmIdForMaster || !r.firmId || String(r.firmId) === String(activeFirmIdForMaster);
+            if (activeTab === 'customers' || activeTab === 'suppliers' || activeTab === 'contacts') {
+                (UI.state.rawData.ledgers || []).forEach(l => {
+                    if (!masterFirmMatch(l)) return;
+                    const isCustomer = String(l.type).toLowerCase() === 'customer';
+                    const lIdStr = String(l.id);
+                    const ob = Math.abs(parseFloat(l.openingBalance) || 0);
+                    const balType = (l.balanceType || '').toLowerCase();
+                    const isAdv = isCustomer ? (balType.includes('pay') || balType.includes('credit')) : (balType.includes('receive') || balType.includes('debit'));
+                    let trueBalGST = 0;
+                    let trueBalNonGST = !isAdv ? ob : -ob;
+                    const relatedDocs = (isCustomer ? UI.state.rawData.sales : UI.state.rawData.purchases) || [];
+                    relatedDocs.forEach(d => {
+                        if (masterFirmMatch(d) && String(isCustomer ? d.customerId : d.supplierId) === lIdStr && d.status !== 'Open' && d.status !== 'Cancelled') {
+                            const amt = Math.abs(parseFloat(d.grandTotal) || 0);
+                            const impact = (d.documentType === 'return' ? -amt : amt);
+                            if (d.invoiceType === 'Non-GST') trueBalNonGST += impact;
+                            else trueBalGST += impact;
+                        }
+                    });
+                    (UI.state.rawData.cashbook || []).forEach(r => {
+                        if (masterFirmMatch(r) && String(r.ledgerId) === lIdStr) {
+                            let isNonGstReceipt = r.taxPool === 'Non-GST';
+                            const legacyRef = r.invoiceRef || r.linkedInvoice;
+                            if (!r.taxPool || r.taxPool === 'All') {
+                                isNonGstReceipt = true;
+                                if (legacyRef) {
+                                    const firstRef = String(legacyRef).split(',')[0].trim();
+                                    const linkedDoc = relatedDocs.find(d => String(d.id) === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
+                                    if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNonGstReceipt = false;
+                                }
+                            }
+                            const amt = Math.abs(parseFloat(r.amount) || 0);
+                            const impact = isCustomer ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
+                            if (isNonGstReceipt) trueBalNonGST += impact;
+                            else trueBalGST += impact;
+                        }
+                    });
+                    const trueBalance = trueBalGST + trueBalNonGST;
+                    const pRetMap = {};
+                    relatedDocs.forEach(d => {
+                        if (masterFirmMatch(d) && String(isCustomer ? d.customerId : d.supplierId) === lIdStr && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
+                            pRetMap[d.orderNo] = (pRetMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
+                        }
+                    });
+                    const pPayMap = {};
+                    (UI.state.rawData.cashbook || []).forEach(c => {
+                        if (masterFirmMatch(c) && String(c.ledgerId) === lIdStr && (c.invoiceRef || c.linkedInvoice)) {
+                            const cAmt = Math.abs(parseFloat(c.amount) || 0);
+                            const imp = isCustomer ? (c.type === 'in' ? cAmt : -cAmt) : (c.type === 'out' ? cAmt : -cAmt);
+                            if (imp > 0) {
+                                const refs = String(c.invoiceRef || c.linkedInvoice).split(',').map(x => x.trim()).filter(Boolean);
+                                let remP = imp;
+                                refs.forEach(ref => {
+                                    const lDoc = relatedDocs.find(d => String(d.id) === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
+                                    const retA = [lDoc?.orderNo, lDoc?.invoiceNo, lDoc?.poNo, lDoc?.id, ref].filter(Boolean).reduce((s, r) => s + (pRetMap[r] || 0), 0);
+                                    let appA = (c.allocationMap && c.allocationMap[ref] !== undefined) ? (parseFloat(c.allocationMap[ref]) || 0) : Math.min(lDoc ? Math.max(0, Math.abs(parseFloat(lDoc.grandTotal) || 0) - retA) : (imp / refs.length), remP);
+                                    if (appA > 0) { remP -= appA; pPayMap[ref] = (pPayMap[ref] || 0) + appA; }
+                                });
+                                if (remP > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) pPayMap[refs[0]] = (pPayMap[refs[0]] || 0) + remP;
                             }
                         }
-
-                        const amt = parseFloat(r.amount) || 0;
-                        const impact = isCustomer ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
-
-                        if (isNonGstReceipt) trueBalNonGST += impact;
-                        else trueBalGST += impact;
-                    }
-                });
-
-                const trueBalance = trueBalGST + trueBalNonGST;
-                const pRetMap = {};
-                relatedDocs.forEach(d => {
-                    if ((!activeFirmIdForMaster || d.firmId === activeFirmIdForMaster) && (isCustomer ? d.customerId : d.supplierId) === l.id && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
-                        pRetMap[d.orderNo] = (pRetMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
-                    }
-                });
-                const pPayMap = {};
-                UI.state.rawData.cashbook.forEach(c => {
-                    if ((!activeFirmIdForMaster || c.firmId === activeFirmIdForMaster) && c.ledgerId === l.id && (c.invoiceRef || c.linkedInvoice)) {
-                        const cAmt = parseFloat(c.amount) || 0;
-                        const imp = isCustomer ? (c.type === 'in' ? cAmt : -cAmt) : (c.type === 'out' ? cAmt : -cAmt);
-                        if (imp > 0) {
-                            const refs = String(c.invoiceRef || c.linkedInvoice).split(',').map(x => x.trim()).filter(Boolean);
-                            let remP = imp;
-                            refs.forEach(ref => {
-                                const lDoc = relatedDocs.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
-                                const retA = [lDoc?.orderNo, lDoc?.invoiceNo, lDoc?.poNo, lDoc?.id, ref].filter(Boolean).reduce((s, r) => s + (pRetMap[r] || 0), 0);
-                                let appA = (c.allocationMap && c.allocationMap[ref] !== undefined) ? (parseFloat(c.allocationMap[ref]) || 0) : Math.min(lDoc ? Math.max(0, (parseFloat(lDoc.grandTotal) || 0) - retA) : (imp / refs.length), remP);
-                                if (appA > 0) { remP -= appA; pPayMap[ref] = (pPayMap[ref] || 0) + appA; }
-                            });
-                            if (remP > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) pPayMap[refs[0]] = (pPayMap[refs[0]] || 0) + remP;
+                    });
+                    let pDebtG = 0, pDebtN = 0;
+                    relatedDocs.forEach(d => {
+                        if (masterFirmMatch(d) && String(isCustomer ? d.customerId : d.supplierId) === lIdStr && d.documentType !== 'return' && d.status !== 'Open' && d.status !== 'Cancelled') {
+                            const uRefs = [...new Set([d.orderNo, d.invoiceNo, d.poNo, d.id].filter(Boolean).map(String))];
+                            const ePaid = uRefs.reduce((s, r) => s + (pPayMap[r] || 0), 0);
+                            const eRet = uRefs.reduce((s, r) => s + (pRetMap[r] || 0), 0);
+                            const dBal = Math.max(0, Math.abs(parseFloat(d.grandTotal) || 0) - ePaid - eRet);
+                            if (dBal > 0.01) { if (d.invoiceType === 'Non-GST') pDebtN += dBal; else pDebtG += dBal; }
                         }
-                    }
+                    });
+                    advPoolMap[l.id] = Math.max(0, pDebtG - trueBalGST) + Math.max(0, pDebtN - trueBalNonGST);
+                    splitBalances[l.id] = {
+                        gst: trueBalGST,
+                        non: trueBalNonGST,
+                        total: trueBalance
+                    };
                 });
-                let pDebtG = 0, pDebtN = 0;
-                relatedDocs.forEach(d => {
-                    if ((!activeFirmIdForMaster || d.firmId === activeFirmIdForMaster) && (isCustomer ? d.customerId : d.supplierId) === l.id && d.documentType !== 'return' && d.status !== 'Open' && d.status !== 'Cancelled') {
-                        const uRefs = [...new Set([d.orderNo, d.invoiceNo, d.poNo, d.id].filter(Boolean).map(String))];
-                        const ePaid = uRefs.reduce((s, r) => s + (pPayMap[r] || 0), 0);
-                        const eRet = uRefs.reduce((s, r) => s + (pRetMap[r] || 0), 0);
-                        const dBal = Math.max(0, (parseFloat(d.grandTotal) || 0) - ePaid - eRet);
-                        if (dBal > 0.01) { if (d.invoiceType === 'Non-GST') pDebtN += dBal; else pDebtG += dBal; }
-                    }
-                });
-                advPoolMap[l.id] = Math.max(0, pDebtG - trueBalGST) + Math.max(0, pDebtN - trueBalNonGST);
-
-                splitBalances[l.id] = { 
-                    gst: trueBalGST, 
-                    non: trueBalNonGST, 
-                    total: trueBalance 
-                };
-            });
-
+            }
             const getBal = (id, type) => splitBalances[id] ? splitBalances[id].total : 0;
-
             if (activeTab === 'products') {
-                data = UI.state.rawData.items.filter(i => {
+                data = (UI.state.rawData.items || []).filter(i => {
+                    if (!masterFirmMatch(i)) return false;
                     const itemSearchText = `${i.name || ''} ${i.sku || ''} ${i.hsn || ''}`;
                     const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, itemSearchText) : itemSearchText.toLowerCase().includes(searchTerm));
                     let matchFilter = true;
@@ -2531,7 +2492,7 @@ const UI = {
                     const min = parseFloat(i.minStock) || 0;
 
                     if (activeMasterFilter === 'In Stock') matchFilter = tot > 0;
-                    else if (activeMasterFilter === 'Out of Stock') matchFilter = tot <= 0;
+                    else if (activeMasterFilter === 'Out of Stock') matchFilter = !i.skipStockTracking && tot <= 0;
                     else if (activeMasterFilter === 'Low Stock') matchFilter = !i.skipStockTracking && min > 0 && tot <= min;
                     else if (activeMasterFilter === 'GST Stock') matchFilter = gst > 0;
                     else if (activeMasterFilter === 'Non-GST Stock') matchFilter = non > 0;
@@ -2572,24 +2533,15 @@ const UI = {
                 UI.renderVirtualList(container, data, (i) => {
                     const currentStock = parseFloat(i.stock) || 0;
                     const minStock = parseFloat(i.minStock) || 0;
-                    const isLowStock = !i.skipStockTracking && minStock > 0 && currentStock < minStock;
-                    
-                    // Bulletproof Math
+                    const isLowStock = !i.skipStockTracking && minStock > 0 && currentStock <= minStock;
                     const rawGst = parseFloat(i.stockGst);
                     const rawNon = parseFloat(i.stockNonGst);
                     const gstStock = isNaN(rawGst) ? currentStock : rawGst;
                     const nonGstStock = isNaN(rawNon) ? 0 : rawNon;
-                    
-                    // Smart Highlight Display based on the active filter
                     let primaryStockLabel = `Tot: ${currentStock}`;
                     if (activeMasterFilter === 'GST Stock') primaryStockLabel = `GST: ${gstStock}`;
                     else if (activeMasterFilter === 'Non-GST Stock') primaryStockLabel = `Non-GST: ${nonGstStock}`;
-                    
-                    const stockLabel = `
-                        <span style="${isLowStock ? 'color:var(--md-error); font-weight:bold;' : ''}">${primaryStockLabel} ${i.uom || ''} ${isLowStock ? '⚠️' : ''}</span>
-                        <span style="font-size: 11px; color: var(--md-text-muted); display: block; margin-top: 2px;">GST: ${gstStock} | Non-GST: ${nonGstStock}</span>
-                    `;
-
+                    const safeUom = window.escHtml ? window.escHtml(String(i.uom || '')) : String(i.uom || '');
                     const safeName = String(i.name || '').replace(/'/g, "\\'").replace(/"/g, "&quot;");
                     return `
                     <div class="m3-card tap-target" style="padding: 12px 16px; margin-bottom: 10px; border-radius: 12px; background: var(--md-surface); border: 1px solid var(--md-outline-variant); position: relative; overflow: hidden;" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${i.id}', '${safeName}')">
@@ -2598,11 +2550,10 @@ const UI = {
                                 <div class="icon-circle" style="width: 42px; height: 42px; background: rgba(0, 97, 164, 0.08); color: ${isLowStock ? 'var(--md-error)' : 'var(--md-primary)'}; border-radius: 10px; display: flex; justify-content: center; align-items: center; flex-shrink: 0; box-shadow: none;">
                                     <span class="material-symbols-outlined" style="font-size: 21px;">inventory_2</span>
                                 </div>
-                                
                                 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;">
                                     <strong style="font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; margin-bottom: 4px;">${UI.highlightText(i.name || 'Unnamed Product', searchTerm)}</strong>
                                     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                        <span style="font-size: 11px; font-weight: 700; color: ${isLowStock ? 'var(--md-error)' : 'var(--md-primary)'}; background: ${isLowStock ? 'rgba(186, 26, 26, 0.1)' : 'rgba(0, 97, 164, 0.1)'}; padding: 2px 8px; border-radius: 999px; line-height: 1.3; display: inline-flex; align-items: center;">Tot: ${currentStock} ${i.uom || ''}</span>
+                                        <span style="font-size: 11px; font-weight: 700; color: ${isLowStock ? 'var(--md-error)' : 'var(--md-primary)'}; background: ${isLowStock ? 'rgba(186, 26, 26, 0.1)' : 'rgba(0, 97, 164, 0.1)'}; padding: 2px 8px; border-radius: 999px; line-height: 1.3; display: inline-flex; align-items: center;">${primaryStockLabel}${safeUom ? ' ' + safeUom : ''}</span>
                                         <span style="font-size: 11px; color: var(--md-text-muted); font-weight: 600;">GST: ${gstStock} | Non: ${nonGstStock}</span>
                                     </div>
                                 </div>
@@ -2626,7 +2577,8 @@ const UI = {
                     return (d.length > 10 && d.startsWith('91')) ? d.slice(2) : d;
                 };
                 const qPhoneTerm = normPhoneSearch(searchTerm);
-                data = UI.state.rawData.ledgers.filter(l => {
+                data = (UI.state.rawData.ledgers || []).filter(l => {
+                    if (!masterFirmMatch(l)) return false;
                     const safeType = String(l.type).toLowerCase();
                     const lPhoneNorm = normPhoneSearch(l.phone);
                     const partySearchText = `${l.name || ''} ${l.phone || ''} ${lPhoneNorm} ${l.city || ''} ${l.gst || ''}`;
@@ -2847,7 +2799,7 @@ const UI = {
                     const iconColor = adj.type === 'add' ? 'var(--md-success)' : 'var(--md-error)';
                     const iconBg = adj.type === 'add' ? 'rgba(20, 108, 46, 0.1)' : 'rgba(186, 26, 26, 0.1)';
                     return `
-                    <div class="m3-card tap-target" onclick="if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${adj.itemId}', '${safeProdName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;')}')" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
+                        <div class="m3-card tap-target" data-sollo-action="item-ledger" data-id="${window.escAttr ? window.escAttr(adj.itemId) : ''}" data-name="${window.escAttr ? window.escAttr(safeProdName) : ''}" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
                             <div class="icon-circle" style="width: 40px; height: 40px; background: ${iconBg}; color: ${iconColor}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                                 <span class="material-symbols-outlined" style="font-size: 20px;">${rowIcon}</span>
@@ -2887,25 +2839,30 @@ const UI = {
             const eStart = eStartEl ? eStartEl.value : '';
             const eEnd = eEndEl ? eEndEl.value : '';
 
-            data = UI.state.rawData.expenses.filter(e => {
+            const activeExpFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+            const expCashAccIds = new Set([window.getCashAccountId ? window.getCashAccountId(activeExpFirmId) : 'cash', 'cash']);
+            (UI.state.rawData.accounts || []).forEach(a => {
+                if (String(a.type || '').toLowerCase() === 'cash' && a.id !== undefined && a.id !== null) expCashAccIds.add(String(a.id));
+            });
+            data = (UI.state.rawData.expenses || []).filter(e => {
+                if (activeExpFirmId && e.firmId && String(e.firmId) !== String(activeExpFirmId)) return false;
                 const eDateDisp = (window.Utils && window.Utils.formatDateDisplay && e.date) ? window.Utils.formatDateDisplay(e.date) : (e.date || '');
                 const expSearchText = `${e.category || ''} ${e.notes || ''} ${e.mode || ''} ${e.expenseNo || ''} ${eDateDisp} ${e.amount || ''}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, expSearchText) : expSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
                 if (activeFilter !== 'All') matchFilter = e.category === activeFilter;
                 const expModeVal = (document.getElementById('expenses-mode-filter') || {}).value || 'All';
-                if (expModeVal === 'Cash' && String(e.mode || 'Cash').toLowerCase() !== 'cash') matchFilter = false;
-                if (expModeVal === 'Bank' && String(e.mode || 'Cash').toLowerCase() === 'cash') matchFilter = false;
-                
-                // 🚨 Strict Date Boundary Checker (Expenses Tab)
+                const expAccKey = e.accountId !== undefined && e.accountId !== null ? String(e.accountId) : '';
+                const isExpCash = (expAccKey && expCashAccIds.has(expAccKey)) || (!expAccKey && String(e.mode || 'Cash').toLowerCase() === 'cash');
+                if (expModeVal === 'Cash' && !isExpCash) matchFilter = false;
+                if (expModeVal === 'Bank' && isExpCash) matchFilter = false;
                 let matchDate = true;
                 if (eStart && eEnd && e.date) matchDate = (e.date >= eStart && e.date <= eEnd);
                 else if (eStart && e.date) matchDate = (e.date >= eStart);
                 else if (eEnd && e.date) matchDate = (e.date <= eEnd);
                 return matchSearch && matchFilter && matchDate;
             });
-
-            data.forEach(e => sumValue += (parseFloat(e.amount) || 0));
+            data.forEach(e => sumValue += Math.abs(parseFloat(e.amount) || 0));
             if (document.getElementById('sum-expenses')) document.getElementById('sum-expenses').innerText = `\u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
@@ -2934,17 +2891,17 @@ const UI = {
                     if (displayLink) {
                         const links = String(displayLink || '').split(',').map(x => x.trim()).filter(x => x);
                         const displayNames = links.map(linkId => {
-                            const sDoc = UI.state.rawData.sales.find(s => s.id === linkId || s.invoiceNo === linkId || s.orderNo === linkId || s.id.endsWith(linkId));
-                            const pDoc = UI.state.rawData.purchases.find(p => p.id === linkId || p.poNo === linkId || p.invoiceNo === linkId || p.orderNo === linkId || p.id.endsWith(linkId));
+                            const sDoc = (UI.state.rawData.sales || []).find(s => String(s.id) === linkId || s.invoiceNo === linkId || s.orderNo === linkId || String(s.id || '').endsWith(linkId));
+                            const pDoc = (UI.state.rawData.purchases || []).find(p => String(p.id) === linkId || p.poNo === linkId || p.invoiceNo === linkId || p.orderNo === linkId || String(p.id || '').endsWith(linkId));
                             if (sDoc) {
                                 const b = (sDoc.invoiceNo || '').trim();
                                 const o = (sDoc.orderNo || '').trim();
-                                return (b && o && b !== o) ? `${b} | Ord: ${o}` : (b || o || sDoc.id.slice(-4).toUpperCase());
+                                return (b && o && b !== o) ? `${b} | Ord: ${o}` : (b || o || String(sDoc.id || '').slice(-4).toUpperCase());
                             }
                             if (pDoc) {
                                 const b = (pDoc.invoiceNo || pDoc.poNo || '').trim();
                                 const o = (pDoc.orderNo || '').trim();
-                                return (b && o && b !== o) ? `${b} | PO: ${o}` : (b || o || pDoc.id.slice(-4).toUpperCase());
+                                return (b && o && b !== o) ? `${b} | PO: ${o}` : (b || o || String(pDoc.id || '').slice(-4).toUpperCase());
                             }
                             return linkId.startsWith('sollo-') ? linkId.slice(-4).toUpperCase() : linkId;
                         });
@@ -2952,7 +2909,7 @@ const UI = {
                     }
                     
                     return `
-                    <div class="m3-card tap-target" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" onclick="app.openForm('expense', '${e.id}')">
+                    <div class="m3-card tap-target" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" data-sollo-action="open-expense" data-id="${window.escAttr(e.id)}">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
                             <div class="icon-circle" style="width: 40px; height: 40px; background: rgba(186, 26, 26, 0.1); color: var(--md-error); border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                                 <span class="material-symbols-outlined" style="font-size: 20px;">account_balance_wallet</span>
@@ -2965,7 +2922,7 @@ const UI = {
                             <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
                                 <strong style="font-size: 16px; color: var(--md-error); line-height: 1.2; font-variant-numeric: tabular-nums;">-\u20B9${window.fmtINR(e.amount)}</strong>
                                 <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 6px;">
-                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.Utils) window.Utils.generateExpenseVoucherPDF('${e.id}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
+                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" data-sollo-action="gen-expense-pdf" data-id="${window.escAttr(e.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
                                         <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                     </div>
                                 </div>
@@ -2994,14 +2951,11 @@ const UI = {
             if (cbStartEl && !cbStartEl.getAttribute('data-fy-set')) {
                 const todayStr = window.Utils && window.Utils.getLocalDate ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
                 const currentYear = parseInt(todayStr.split('-')[0], 10);
-                const currentMonth = parseInt(todayStr.split('-')[1], 10); // 1 = Jan, 4 = Apr
-                
+                const currentMonth = parseInt(todayStr.split('-')[1], 10);
                 const fyStartYear = currentMonth >= 4 ? currentYear : currentYear - 1;
-                
                 cbStartEl.value = `${fyStartYear}-04-01`;
                 if (cbEndEl) cbEndEl.value = `${fyStartYear + 1}-03-31`;
-                
-                cbStartEl.setAttribute('data-fy-set', 'true'); // Locks it so it only auto-fills once!
+                cbStartEl.setAttribute('data-fy-set', 'true');
             }
 
             const cbStart = cbStartEl ? cbStartEl.value : '';
@@ -3026,16 +2980,22 @@ const UI = {
                 return Math.max(0, rem);
             };
 
-            data = UI.state.rawData.cashbook.filter(c => {
+            const clearCbBtn = document.getElementById('clear-search-cashbook');
+            if (clearCbBtn) clearCbBtn.classList.toggle('hidden', !searchTerm);
+            const activeCbFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+            const cashAccIds = new Set([window.getCashAccountId ? window.getCashAccountId(activeCbFirmId) : 'cash', 'cash']);
+            (UI.state.rawData.accounts || []).forEach(a => {
+                if (String(a.type || '').toLowerCase() === 'cash' && a.id !== undefined && a.id !== null) cashAccIds.add(String(a.id));
+            });
+            data = (UI.state.rawData.cashbook || []).filter(c => {
+                if (activeCbFirmId && c.firmId && String(c.firmId) !== String(activeCbFirmId)) return false;
                 const cDateDisp = (window.Utils && window.Utils.formatDateDisplay && c.date) ? window.Utils.formatDateDisplay(c.date) : (c.date || '');
                 const cbSearchText = `${c.desc || ''} ${c.mode || ''} ${c.ledgerName || ''} ${c.receiptNo || ''} ${cDateDisp} ${c.amount || ''}`;
                 const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, cbSearchText) : cbSearchText.toLowerCase().includes(searchTerm));
                 let matchFilter = true;
-                
                 const safeMode = String(c.mode || '').toLowerCase();
                 const safeLedger = String(c.ledgerName || '').toLowerCase();
                 const isExpense = safeMode.includes('expense') || safeLedger.includes('expense');
-                
                 if (activeFilter === 'In') {
                     matchFilter = c.type === 'in';
                 } else if (activeFilter === 'Out') {
@@ -3045,25 +3005,23 @@ const UI = {
                 } else if (activeFilter === 'Unallocated') {
                     matchFilter = getUnallocatedAmt(c) > 0.01;
                 }
-
-                // 🚨 Strict Date Boundary Checker (Optional)
                 let matchDate = true;
                 if (cbStart && cbEnd && c.date) matchDate = (c.date >= cbStart && c.date <= cbEnd);
                 else if (cbStart && c.date) matchDate = (c.date >= cbStart);
                 else if (cbEnd && c.date) matchDate = (c.date <= cbEnd);
                 const cbModeVal = (document.getElementById('cashbook-mode-filter') || {}).value || 'All';
-                const isCashEntry = (c.accountId === 'cash') || (!c.accountId && safeMode.includes('cash')) || safeMode === 'cash';
+                const accKey = c.accountId !== undefined && c.accountId !== null ? String(c.accountId) : '';
+                const isCashEntry = (accKey && cashAccIds.has(accKey)) || (!accKey && safeMode.includes('cash')) || safeMode === 'cash';
                 if (cbModeVal === 'Cash' && !isCashEntry) return false;
                 if (cbModeVal === 'Bank' && isCashEntry) return false;
-                
                 return matchSearch && matchFilter && matchDate;
             });
-            // 🚨 ENTERPRISE UPGRADE: Smart Net-Flow Calculator for Cashbook
+            const cbCountBadge = document.getElementById('cashbook-count-badge');
+            if (cbCountBadge) cbCountBadge.textContent = `${data.length}`;
             let totalIn = 0;
             let totalOut = 0;
-            
             data.forEach(c => {
-                let amt = parseFloat(c.amount) || 0;
+                const amt = Math.abs(parseFloat(c.amount) || 0);
                 if (c.type === 'in') {
                     totalIn += amt;
                 } else {
@@ -3160,25 +3118,24 @@ const UI = {
                     const safeLedger = String(t.ledgerName || '').toLowerCase();
                     const isExpense = safeMode.includes('expense') || safeLedger.includes('expense');
                     
-                    const thirdLine = isExpense 
-                        ? '' 
-                        : `<small style="display: block; margin-top: 4px; color: var(--md-text-muted); font-size: 12px;">Party: <strong style="color:var(--md-primary)">${t.ledgerName || 'N/A'}</strong> | Mode: ${t.mode || 'Cash'}</small>`;
-
+                    const esc = (v) => window.escHtml ? window.escHtml(String(v || '')) : String(v || '');
+                    const thirdLine = isExpense
+                        ? ''
+                        : `<small style="display: block; margin-top: 4px; color: var(--md-text-muted); font-size: 12px;">Party: <strong style="color:var(--md-primary)">${esc(t.ledgerName || 'N/A')}</strong> | Mode: ${esc(t.mode || 'Cash')}</small>`;
                     const unallocAmt = getUnallocatedAmt(t);
                     const unallocBadge = unallocAmt > 0.01 ? `<span style="display:inline-block; margin-top:4px; padding:2px 7px; border-radius:4px; font-size:10px; font-weight:800; background:rgba(2, 132, 199, 0.12); color:#0284c7;">${refData ? 'Excess Adv' : 'Unlinked Adv'}: ₹${window.fmtINR(unallocAmt)}</span>` : '';
                     const isMoneyIn = t.type === 'in';
                     const icon = isMoneyIn ? 'arrow_downward' : 'arrow_upward';
                     const rowColor = isMoneyIn ? 'var(--md-success)' : 'var(--md-error)';
                     const iconBg = isMoneyIn ? 'rgba(20, 108, 46, 0.1)' : 'rgba(186, 26, 26, 0.1)';
-
                     return `
-                    <div class="m3-card tap-target" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" onclick="app.openReceipt('${t.id}', '${t.type}')">
+                    <div class="m3-card tap-target" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant);" data-sollo-action="open-receipt" data-id="${window.escAttr(t.id)}" data-type="${window.escAttr(t.type)}">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
                             <div class="icon-circle" style="width: 40px; height: 40px; background: ${iconBg}; color: ${rowColor}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                                 <span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span>
                             </div>
                             <div style="flex: 1; min-width: 0; padding-right: 8px;">
-                                <strong style="font-size: 15px; color: var(--md-on-surface); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; font-weight: 700;">${t.receiptNo ? t.receiptNo + ' - ' : ''}${t.desc || 'Transaction'}</strong>
+                                <strong style="font-size: 15px; color: var(--md-on-surface); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; font-weight: 700;">${t.receiptNo ? esc(t.receiptNo) + ' - ' : ''}${esc(t.desc || 'Transaction')}</strong>
                                 <small style="color: var(--md-text-muted); display: block; margin-top: 4px; font-size: 12px; font-weight: 600;">${window.Utils.formatDateDisplay(t.date)} ${displayLink ? `| <span style="color:var(--md-primary);">🔗 ${displayLink}</span>` : ''}</small>
                                 ${thirdLine}
                                 ${unallocBadge}
@@ -3186,7 +3143,7 @@ const UI = {
                             <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;">
                                 <strong style="font-size: 16px; color: ${rowColor}; line-height: 1.2; font-variant-numeric: tabular-nums;">${isMoneyIn ? '+' : '-'}\u20B9${window.fmtINR(t.amount)}</strong>
                                 <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 6px;">
-                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.app) window.app.generateReceiptPDF('${t.id}')" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
+                                    <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" data-sollo-action="gen-receipt-pdf" data-id="${window.escAttr(t.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: flex; align-items: center; justify-content: center;">
                                         <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
                                     </div>
                                 </div>
@@ -3257,8 +3214,20 @@ const UI = {
                 }
             }
 
-            data = UI.state.rawData.timeline.filter(t => {
-                const descStr = t.desc || (t.type === 'IN' ? 'Sale / Receipt' : (t.type === 'OUT' ? 'Purchase / Payment' : ''));
+            const isLedgerStatementMode = (UI.state.ledgerViewMode === 'party' || UI.state.ledgerViewMode === 'account');
+            const timelineSource = (isLedgerStatementMode && window.Utils && typeof window.Utils.filterTimelineByDateRange === 'function' && (startDate || endDate))
+                ? window.Utils.filterTimelineByDateRange(UI.state.rawData.timeline || [], { from: startDate, to: endDate }).timeline
+                : (UI.state.rawData.timeline || []);
+            if (UI.state.ledgerViewMode === 'account') {
+                const balEl = document.getElementById('report-party-balance');
+                if (balEl) {
+                    const accClosing = timelineSource.length > 0 ? (parseFloat(timelineSource[timelineSource.length - 1].runningBalance) || 0) : 0;
+                    balEl.innerText = `Bal: \u20B9${accClosing.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    balEl.style.color = accClosing >= 0 ? 'var(--md-success)' : 'var(--md-error)';
+                }
+            }
+            data = timelineSource.filter(t => {
+                const descStr = t.desc || t.type || '';
                 // STRICT ERP LOGIC: Allow accountants to instantly search the global timeline by exact Transaction Amount or Balance!
                 const tDateDisp = (window.Utils && window.Utils.formatDateDisplay && t.date) ? window.Utils.formatDateDisplay(t.date) : (t.date || '');
                 const tlSearchText = `${descStr} ${t.ref || ''} ${t.partyName || ''} ${tDateDisp} ${t.amount || 0} ${t.runningBalance || 0}`;
@@ -3266,34 +3235,32 @@ const UI = {
                 let matchFilter = true;
                 let matchDate = true;
 
-                // 1. Check Date Range
-                // 🚨 SOLLO FIX: Always show the "Opening Balance" regardless of the date filter so the math doesn't break!
-                if (startDate && endDate && t.date) {
-                    if (t.id === 'open-bal') matchDate = true;
-                    else matchDate = (t.date >= startDate && t.date <= endDate);
-                } else if (startDate && t.date) {
-                    if (t.id === 'open-bal') matchDate = true;
-                    else matchDate = (t.date >= startDate);
-                } else if (endDate && t.date) {
-                    if (t.id === 'open-bal') matchDate = true;
-                    else matchDate = (t.date <= endDate);
+                if (!isLedgerStatementMode) {
+                    if (startDate && endDate && t.date) {
+                        if (t.id === 'open-bal') matchDate = true;
+                        else matchDate = (t.date >= startDate && t.date <= endDate);
+                    } else if (startDate && t.date) {
+                        if (t.id === 'open-bal') matchDate = true;
+                        else matchDate = (t.date >= startDate);
+                    } else if (endDate && t.date) {
+                        if (t.id === 'open-bal') matchDate = true;
+                        else matchDate = (t.date <= endDate);
+                    }
                 }
                 
-                // 2. Universal Type Check (Works for Banks, Parties, AND Expenses)
                 if (activeFilter === 'Money In') {
-                    const rec = UI.state.rawData.cashbook.find(c => c.id === t.id);
-                    if (rec) matchFilter = rec.type === 'in'; // Explicitly a Receipt (Money In)
-                    else if (t.hasOwnProperty('isInvoice')) matchFilter = false; // Hide Bills/Invoices from Income
-                    else matchFilter = String(t.type).toUpperCase() === 'IN'; 
+                    const rec = (UI.state.rawData.cashbook || []).find(c => String(c.id) === String(t.id));
+                    if (rec) matchFilter = rec.type === 'in';
+                    else if (t.hasOwnProperty('isInvoice')) matchFilter = false;
+                    else matchFilter = String(t.type).toUpperCase() === 'IN';
                 } else if (activeFilter === 'Money Out') {
-                    const rec = UI.state.rawData.cashbook.find(c => c.id === t.id);
-                    if (rec) matchFilter = rec.type === 'out'; // Explicitly a Payment (Money Out)
-                    else if (t.hasOwnProperty('isInvoice')) matchFilter = false; // Hide Bills/Invoices from Payments
-                    else matchFilter = String(t.type).toUpperCase() === 'OUT'; 
+                    const rec = (UI.state.rawData.cashbook || []).find(c => String(c.id) === String(t.id));
+                    if (rec) matchFilter = rec.type === 'out';
+                    else if (t.hasOwnProperty('isInvoice')) matchFilter = false;
+                    else matchFilter = String(t.type).toUpperCase() === 'OUT';
                 } else if (activeFilter === 'Expenses') {
                     matchFilter = descStr.toLowerCase().includes('expense');
                 }
-                
                 if (UI.state.ledgerViewMode === 'account') {
                     const accTaxEl = document.getElementById('timeline-tax-filter');
                     const accTaxPool = (accTaxEl && (accTaxEl.value === 'GST' || accTaxEl.value === 'Non-GST')) ? accTaxEl.value : 'All';
@@ -3301,21 +3268,18 @@ const UI = {
                 }
                 return matchSearch && matchFilter && matchDate;
             });
-
-            // STRICT ERP LOGIC: Sort by Date AND Time (Descending) to fix Backdated Receipt chronological desync!
-            // 🚨 PERFORMANCE FIX: Direct string comparison is 100x faster than running 'new Date()' on 30,000 rows!
             const tlSort = (UI.state.activeSorts && UI.state.activeSorts['timeline']) ? UI.state.activeSorts['timeline'] : 'date-desc';
             data.sort((a, b) => {
-                if (tlSort === 'amt-desc') return (parseFloat(b.amount) || 0) - (parseFloat(a.amount) || 0);
-                if (tlSort === 'amt-asc') return (parseFloat(a.amount) || 0) - (parseFloat(b.amount) || 0);
+                if (tlSort === 'amt-desc') return Math.abs(parseFloat(b.amount) || 0) - Math.abs(parseFloat(a.amount) || 0);
+                if (tlSort === 'amt-asc') return Math.abs(parseFloat(a.amount) || 0) - Math.abs(parseFloat(b.amount) || 0);
+                if (a.id === 'open-bal' && b.id !== 'open-bal') return tlSort === 'date-asc' ? -1 : 1;
+                if (b.id === 'open-bal' && a.id !== 'open-bal') return tlSort === 'date-asc' ? 1 : -1;
                 const dateA = a.date || '';
                 const dateB = b.date || '';
                 if (dateA !== dateB) return tlSort === 'date-asc' ? (dateA < dateB ? -1 : 1) : (dateA < dateB ? 1 : -1);
-                
-                // ENTERPRISE FIX: Extract the integer timestamp to prevent Timeline same-day scrambling!
-                const timeA = parseInt(String(a.id || '').split('-').pop()) || 0;
-                const timeB = parseInt(String(b.id || '').split('-').pop()) || 0;
-                return timeB - timeA;
+                const timeA = parseInt(String(a.id || '').split('-').pop(), 10) || 0;
+                const timeB = parseInt(String(b.id || '').split('-').pop(), 10) || 0;
+                return tlSort === 'date-asc' ? (timeA - timeB) : (timeB - timeA);
             });
 
             const container = document.getElementById(containerId);
@@ -3335,17 +3299,17 @@ const UI = {
                     if (refData) {
                         const links = String(refData).split(',').map(x => x.trim()).filter(x => x);
                         const displayNames = links.map(linkId => {
-                            const sDoc = UI.state.rawData.sales.find(s => s.id === linkId || s.invoiceNo === linkId || s.orderNo === linkId || s.id.endsWith(linkId));
-                            const pDoc = UI.state.rawData.purchases.find(p => p.id === linkId || p.poNo === linkId || p.invoiceNo === linkId || p.orderNo === linkId || p.id.endsWith(linkId));
+                            const sDoc = (UI.state.rawData.sales || []).find(s => String(s.id) === linkId || s.invoiceNo === linkId || s.orderNo === linkId || String(s.id || '').endsWith(linkId));
+                            const pDoc = (UI.state.rawData.purchases || []).find(p => String(p.id) === linkId || p.poNo === linkId || p.invoiceNo === linkId || p.orderNo === linkId || String(p.id || '').endsWith(linkId));
                             if (sDoc) {
                                 const b = (sDoc.invoiceNo || '').trim();
                                 const o = (sDoc.orderNo || '').trim();
-                                return (b && o && b !== o) ? `${b} | Ord: ${o}` : (b || o || sDoc.id.slice(-4).toUpperCase());
+                                return (b && o && b !== o) ? `${b} | Ord: ${o}` : (b || o || String(sDoc.id || '').slice(-4).toUpperCase());
                             }
                             if (pDoc) {
                                 const b = (pDoc.invoiceNo || pDoc.poNo || '').trim();
                                 const o = (pDoc.orderNo || '').trim();
-                                return (b && o && b !== o) ? `${b} | PO: ${o}` : (b || o || pDoc.id.slice(-4).toUpperCase());
+                                return (b && o && b !== o) ? `${b} | PO: ${o}` : (b || o || String(pDoc.id || '').slice(-4).toUpperCase());
                             }
                             return linkId.startsWith('sollo-') ? linkId.slice(-4).toUpperCase() : linkId;
                         });
@@ -3414,13 +3378,14 @@ const UI = {
                                 </div>
                             </div>`;
                         } else {
-                            // 👤 PARTY LEDGER RENDER
-                            const sDoc = UI.state.rawData.sales.find(s => s.id === t.id);
-                            const pDoc = !sDoc ? UI.state.rawData.purchases.find(p => p.id === t.id) : null;
+                            const sDoc = (UI.state.rawData.sales || []).find(s => String(s.id) === String(t.id));
+                            const pDoc = !sDoc ? (UI.state.rawData.purchases || []).find(p => String(p.id) === String(t.id)) : null;
                             const isDoc = Boolean(sDoc || pDoc);
                             const isReturnDoc = (sDoc && sDoc.documentType === 'return') || (pDoc && pDoc.documentType === 'return');
                             const isPayment = !isDoc && t.id !== 'open-bal';
-                            const isSupplierView = (window.currentPartyForStatement && String(window.currentPartyForStatement.type).toLowerCase() === 'supplier') || balText.includes('TO PAY');
+                            const isSupplierView = (window._activeLedgerMeta && typeof window._activeLedgerMeta.isCustomer === 'boolean')
+                                ? !window._activeLedgerMeta.isCustomer
+                                : ((window._activeLedgerParty && String(window._activeLedgerParty.type).toLowerCase() === 'supplier') || (window.currentPartyForStatement && String(window.currentPartyForStatement.type).toLowerCase() === 'supplier') || balText.includes('TO PAY'));
                             const increasesBalance = typeof t.impact === 'number' ? (isSupplierView ? t.impact < 0 : t.impact > 0) : Boolean(t.isInvoice);
                             const icon = t.id === 'open-bal' ? 'account_balance' : (isReturnDoc ? 'assignment_return' : (isPayment ? 'payments' : 'receipt_long'));
                             const iconBg = t.id === 'open-bal' ? 'rgba(0, 97, 164, 0.1)' : (increasesBalance ? 'rgba(186, 26, 26, 0.1)' : 'rgba(20, 108, 46, 0.1)');
@@ -3434,14 +3399,13 @@ const UI = {
                             if (t.id !== 'open-bal') {
                                 tapClass = 'tap-target';
                                 if (isPayment) {
-                                    const rec = UI.state.rawData.cashbook.find(c => c.id === t.id);
+                                    const rec = (UI.state.rawData.cashbook || []).find(c => String(c.id) === String(t.id));
                                     if (rec) clickAction = `onclick="app.openReceipt('${t.id}', '${rec.type}')"`;
-                                    
                                     pdfAction = `if(window.app) window.app.generateReceiptPDF('${t.id}')`;
                                 } else {
-                                    let doc = UI.state.rawData.sales.find(s => s.id === t.id);
+                                    let doc = (UI.state.rawData.sales || []).find(s => String(s.id) === String(t.id));
                                     let formType = 'sales';
-                                    if (!doc) { doc = UI.state.rawData.purchases.find(p => p.id === t.id); formType = 'purchase'; }
+                                    if (!doc) { doc = (UI.state.rawData.purchases || []).find(p => String(p.id) === String(t.id)); formType = 'purchase'; }
                                     if (doc) {
                                         // 🚨 UX FIX: Route to the Read-Only Overview Screen!
                                         clickAction = `onclick="window.openInvoiceOverview('${formType}', '${t.id}')"`;
@@ -3499,12 +3463,11 @@ const UI = {
                         let clickAction = '';
                         let pdfAction = `window.Utils.showToast('PDF not available for this record')`;
                         
-                        if (t.hasOwnProperty('isInvoice') || UI.state.rawData.sales.some(s => s.id === t.id) || UI.state.rawData.purchases.some(p => p.id === t.id)) {
-                            let doc = UI.state.rawData.sales.find(s => s.id === t.id);
+                        if (t.hasOwnProperty('isInvoice') || (UI.state.rawData.sales || []).some(s => String(s.id) === String(t.id)) || (UI.state.rawData.purchases || []).some(p => String(p.id) === String(t.id))) {
+                            let doc = (UI.state.rawData.sales || []).find(s => String(s.id) === String(t.id));
                             let formType = 'sales';
-                            if (!doc) { doc = UI.state.rawData.purchases.find(p => p.id === t.id); formType = 'purchase'; }
+                            if (!doc) { doc = (UI.state.rawData.purchases || []).find(p => String(p.id) === String(t.id)); formType = 'purchase'; }
                             if (doc) {
-                                // 🚨 UX FIX: Route to the Read-Only Overview Screen!
                                 clickAction = `onclick="window.openInvoiceOverview('${formType}', '${t.id}')"`;
                                 pdfAction = `if(window.app){ window.app.state.currentEditId = '${t.id}'; window.app.generatePDF('${formType}'); }`;
                             }
@@ -3512,23 +3475,23 @@ const UI = {
                             clickAction = `onclick="app.openForm('expense', '${t.id}')"`;
                             pdfAction = `if(window.Utils) window.Utils.generateExpenseVoucherPDF('${t.id}')`;
                         } else {
-                            const rec = UI.state.rawData.cashbook.find(c => c.id === t.id);
+                            const rec = (UI.state.rawData.cashbook || []).find(c => String(c.id) === String(t.id));
                             if (rec) {
                                 clickAction = `onclick="app.openReceipt('${t.id}', '${rec.type}')"`;
                                 pdfAction = `if(window.app) window.app.generateReceiptPDF('${t.id}')`;
                             }
                         }
-
+                        const safeTitle = window.escHtml ? window.escHtml(String(title || '')) : String(title || '');
+                        const safeSub2 = window.escHtml ? window.escHtml(String(subtitle2 || '')) : String(subtitle2 || '');
                         return `
                         <div class="m3-card tap-target" ${clickAction} style="padding: 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); display: flex; flex-direction: column; gap: 12px; cursor: pointer;">
-                            
                             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
                                 <div class="icon-circle" style="width: 40px; height: 40px; background: ${iconBg}; color: ${iconColor}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                                     <span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span>
                                 </div>
                                 <div style="flex: 1; min-width: 0; padding-right: 8px;">
-                                    <strong style="font-size: 15px; color: var(--md-on-surface); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; font-weight: 700;">${title}</strong>
-                                    <div style="color: var(--md-text-muted); margin-top: 4px; font-size: 12px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; white-space: normal; line-height: 1.4;">${subtitle1} | ${subtitle2}</div>
+                                    <strong style="font-size: 15px; color: var(--md-on-surface); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; font-weight: 700;">${safeTitle}</strong>
+                                    <div style="color: var(--md-text-muted); margin-top: 4px; font-size: 12px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; white-space: normal; line-height: 1.4;">${subtitle1} | ${safeSub2}</div>
                                 </div>
                                 <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-start;">
                                     <strong style="font-size: 16px; color: ${color}; line-height: 1.2;">${rightVal}</strong>
@@ -3607,13 +3570,19 @@ const UI = {
         // 🚨 ELITE UPGRADE: DASHBOARD TAX-AWARE AUTO-FIFO ENGINE
         const paymentMap = {};
         const floatingPools = {}; 
-        const dashDocMap = {};
+        const dashSalesDocMap = {};
+        const dashPartySalesDocMap = {};
         
-        sales.forEach(d => { dashDocMap[d.id] = d; if(d.invoiceNo) dashDocMap[d.invoiceNo] = d; if(d.orderNo) dashDocMap[d.orderNo] = d; });
-        purchases.forEach(d => { dashDocMap[d.id] = d; if(d.poNo) dashDocMap[d.poNo] = d; if(d.invoiceNo) dashDocMap[d.invoiceNo] = d; if(d.orderNo) dashDocMap[d.orderNo] = d; });
+        sales.forEach(d => {
+            const cid = String(d.customerId || '');
+            [d.id, d.invoiceNo, d.orderNo].filter(Boolean).map(String).forEach(ref => {
+                dashSalesDocMap[ref] = d;
+                if (cid) dashPartySalesDocMap[`${cid}_${ref}`] = d;
+            });
+        });
 
         const dashReturnMap = {};
-        sales.forEach(d => { if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) dashReturnMap[d.orderNo] = (dashReturnMap[d.orderNo] || 0) + (parseFloat(d.grandTotal) || 0); });
+        sales.forEach(d => { if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) dashReturnMap[d.orderNo] = (dashReturnMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0); });
         UI.state.rawData.ledgers.forEach(l => {
             let ob = parseFloat(l.openingBalance) || 0;
             const bType = (l.balanceType || '').toLowerCase();
@@ -3630,24 +3599,26 @@ const UI = {
                 let isNon = c.taxPool === 'Non-GST';
                 if (!isNon && legacyRef) {
                     const firstRef = String(legacyRef).split(',')[0].trim();
-                    const linkedDoc = dashDocMap[firstRef];
+                    const linkedDoc = dashPartySalesDocMap[`${c.ledgerId}_${firstRef}`] || dashSalesDocMap[firstRef];
                     if (linkedDoc && linkedDoc.invoiceType === 'Non-GST') isNon = true;
                 }
                 const poolKey = isNon ? `${c.ledgerId}_Non` : `${c.ledgerId}_GST`;
                 floatingPools[poolKey] = (floatingPools[poolKey] || 0) + amt;
 
                 if (legacyRef) {
-                    const refs = String(legacyRef).split(',').map(r => r.trim());
+                    const refs = String(legacyRef).split(',').map(r => r.trim()).filter(Boolean);
                     let remainingAmt = amt;
                     
-                    const matchedDocs = refs.map(ref => dashDocMap[ref] || { id: ref, grandTotal: Infinity, date: '1970-01-01' });
+                    const matchedDocs = refs.map(ref => dashPartySalesDocMap[`${c.ledgerId}_${ref}`] || dashSalesDocMap[ref] || { id: ref, grandTotal: Infinity, date: '1970-01-01' });
                     matchedDocs.sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
                     
                     matchedDocs.forEach((doc, index) => {
                         if (Math.abs(remainingAmt) < 0.01) return; 
                         const key = `${c.ledgerId}_${doc.id}`;
                         const currentPaid = paymentMap[key] || 0;
-                        const docTotal = doc.grandTotal === Infinity ? Infinity : (parseFloat(doc.grandTotal) || 0);
+                        const docRetRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.id].filter(Boolean).map(String))];
+                        const docReturned = docRetRefs.reduce((sum, rKey) => sum + (dashReturnMap[rKey] || 0), 0);
+                        const docTotal = doc.grandTotal === Infinity ? Infinity : Math.max(0, (parseFloat(doc.grandTotal) || 0) - docReturned);
                         
                         let allocation = 0;
                         // 🚨 EXPLICIT MATH: Read the exact allocation from the database!
@@ -3671,61 +3642,47 @@ const UI = {
             }
         });
 
-        // 3. Strict Bill-to-Payment Linking for Dashboard Overdue
-        const allUnpaidSales = [];
-
-        allUnpaidSales.forEach(doc => {
-            const isNon = doc.invoiceType === 'Non-GST';
-            const primaryPool = isNon ? `${doc.customerId}_Non` : `${doc.customerId}_GST`;
-            const secondaryPool = isNon ? `${doc.customerId}_GST` : `${doc.customerId}_Non`;
-
-            // 🚨 STRICT ERP LOGIC: Strict Tax Pool Isolation for Dashboard!
-            const availableMoney = floatingPools[primaryPool] || 0;
-
-            if (availableMoney > 0.01) {
-                const uniqueRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.id].filter(Boolean))];
-                const explicitPaid = uniqueRefs.reduce((sum, ref) => sum + (paymentMap[`${doc.customerId}_${ref}`] || 0), 0);
-                const returned = uniqueRefs.reduce((sum, ref) => sum + (dashReturnMap[ref] || 0), 0);
-                const docTotal = Math.max(0, (parseFloat(doc.grandTotal) || 0) - returned);
-                
-                const remainingDebt = Math.max(0, docTotal - explicitPaid);
-
-                if (remainingDebt > 0.01) {
-                    const allocation = Math.min(remainingDebt, availableMoney);
-                    const mapKey = `${doc.customerId}_${doc.id}`;
-                    paymentMap[mapKey] = (paymentMap[mapKey] || 0) + allocation;
-                    
-                    // Deduct ONLY from the primary matching tax pool
-                    floatingPools[primaryPool] -= allocation;
-                }
-            }
-        });
+        // 3. Strict Bill-to-Payment Linking for Dashboard Overdue (Unified via shared helper)
+        if (window.computeBillAllocations) {
+            const shared = window.computeBillAllocations({ docs: sales, receipts: cashbook, isSales: true });
+            Object.keys(paymentMap).forEach(k => delete paymentMap[k]);
+            Object.assign(paymentMap, shared.paymentMap);
+        }
 
         window._revenueBucketList = [];
+        let gstNetSales = 0, gstCogs = 0, nonGstNetSales = 0, nonGstCogs = 0;
         sales.forEach(s => {
             // 🚨 ENTERPRISE FIX: Block Cancelled Invoices from artificially inflating the Dashboard!
-            if(s.status !== 'Open' && s.status !== 'Cancelled' && isDateInRange(s.date)) {
+            const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+            if(s.status !== 'Open' && s.status !== 'Cancelled' && isDateInRange(pDate)) {
                 window._revenueBucketList.push(s);
                 const isReturn = s.documentType === 'return';
                 const modifier = isReturn ? -1 : 1;
-
+                const isGST = s.invoiceType !== 'Non-GST';
+                const absGrand = Math.abs(parseFloat(s.grandTotal) || 0);
+                const absGst = Math.abs(parseFloat(s.totalGst) || 0);
                 // UX FIX: Show Full Invoice Value (including GST) so it matches your Sales Tab
-                totalSales += (parseFloat(s.grandTotal) || 0) * modifier; 
-                outputGst += (parseFloat(s.totalGst) || 0) * modifier; 
-                
+                totalSales += absGrand * modifier;
+                outputGst += absGst * modifier;
+                const netLineSales = (absGrand - absGst) * modifier;
+                if (isGST) gstNetSales += netLineSales;
+                else nonGstNetSales += netLineSales;
                 (s.items || []).forEach(item => {
                     const historicalCost = Math.abs(parseFloat(item.buyPrice) || 0);
-                    cogs += (Math.abs(parseFloat(item.qty) || 0) * historicalCost) * modifier;
+                    const lineCogs = (Math.abs(parseFloat(item.qty) || 0) * historicalCost) * modifier;
+                    cogs += lineCogs;
+                    if (isGST) gstCogs += lineCogs;
+                    else nonGstCogs += lineCogs;
                 });
             }
-        });        
+        });
         purchases.forEach(p => { 
             if (p.status !== 'Open' && p.status !== 'Cancelled' && isDateInRange(p.date)) { 
                 const isReturn = p.documentType === 'return';
                 const modifier = isReturn ? -1 : 1;
                 // 🚨 SOLLO FIX: Calculate Gross Purchases so the chart visually matches Gross Sales!
-                totalPurchases += (parseFloat(p.grandTotal) || 0) * modifier; 
-                inputGst += (parseFloat(p.totalGst) || 0) * modifier; 
+                totalPurchases += Math.abs(parseFloat(p.grandTotal) || 0) * modifier; 
+                inputGst += Math.abs(parseFloat(p.totalGst) || 0) * modifier; 
             } 
         });
         
@@ -3743,15 +3700,15 @@ const UI = {
         // 🚨 ENTERPRISE UPGRADE: CATCHING INDIRECT INCOME, INDIRECT EXPENSES & STOCK GAINS/LOSSES
         let indirectIncome = 0;
         let indirectExpense = 0;
-        
+        const dashPartyIdSet = new Set();
+        (UI.state.rawData.ledgers || []).forEach(l => { if (l.id !== undefined && l.id !== null) dashPartyIdSet.add(String(l.id)); });
+        (UI.state.rawData.sales || []).forEach(s => { if (s.customerId !== undefined && s.customerId !== null) dashPartyIdSet.add(String(s.customerId)); });
+        (UI.state.rawData.purchases || []).forEach(p => { if (p.supplierId !== undefined && p.supplierId !== null) dashPartyIdSet.add(String(p.supplierId)); });
         cashbook.forEach(c => {
             if (isDateInRange(c.date) && !c.invoiceRef && !c.linkedInvoice) {
                 // STRICT ERP LOGIC: Prevent deleted customers from artificially inflating Net Profit!
-                const isCustomerOrSupplier = UI.state.rawData.ledgers.some(l => l.id === c.ledgerId) || 
-                                             UI.state.rawData.sales.some(s => s.customerId === c.ledgerId) || 
-                                             UI.state.rawData.purchases.some(p => p.supplierId === c.ledgerId);
+                const isCustomerOrSupplier = c.ledgerId !== undefined && c.ledgerId !== null && dashPartyIdSet.has(String(c.ledgerId));
                 const ledgerName = (c.ledgerName || '').toLowerCase();
-                
                 const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
                 if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
                     if (c.type === 'in') {
@@ -3763,18 +3720,16 @@ const UI = {
                 }
             }
         });
-
         // Calculate exact inventory value changes from manual adjustments
         let stockLoss = 0;
         let stockGain = 0;
-        
         if (UI.state.rawData.adjustments) {
             UI.state.rawData.adjustments.forEach(adj => {
                 if ((!activeFirmId || adj.firmId === activeFirmId) && isDateInRange(adj.date)) {
-                    const product = UI.state.rawData.items.find(i => i.id === adj.itemId);
+                    const product = (UI.state.rawData.items || []).find(i => String(i.id) === String(adj.itemId));
+                    if (product && product.skipStockTracking) return;
                     const historicalCost = parseFloat(adj.buyPrice) || (product ? parseFloat(product.buyPrice) || 0 : 0);
-                    const value = (parseFloat(adj.qty) || 0) * historicalCost;
-                    
+                    const value = Math.abs(parseFloat(adj.qty) || 0) * Math.abs(historicalCost);
                     if (adj.type === 'reduce') {
                         stockLoss += value;
                     } else if (adj.type === 'add') {
@@ -3784,17 +3739,16 @@ const UI = {
                 }
             });
         }
-
         // 🚀 TRUE ACCRUAL PROFIT ENGINE (Matches Advanced PnL)
-        const netRevenue = (totalSales - outputGst) + indirectIncome; 
-        
+        const netRevenue = (totalSales - outputGst) + indirectIncome;
         // Gross Margin = Net Revenue minus Cost of Goods Sold (COGS) + Stock Gains
         const grossMargin = netRevenue - cogs + stockGain;
-        
         // True Net Profit = Gross Margin minus Expenses and Stock Losses
         const totalOperatingCosts = totalExpenses + indirectExpense + stockLoss;
         const trueNetProfit = grossMargin - totalOperatingCosts;
-        window._netProfitBreakdown = { totalSales, outputGst, indirectIncome, netRevenue, cogs, stockGain, grossMargin, totalExpenses, indirectExpense, stockLoss, totalOperatingCosts, trueNetProfit };
+        const gstGrossProfit = gstNetSales - gstCogs;
+        const nonGstGrossProfit = nonGstNetSales - nonGstCogs;
+        window._netProfitBreakdown = { totalSales, outputGst, indirectIncome, netRevenue, cogs, stockGain, grossMargin, totalExpenses, indirectExpense, stockLoss, totalOperatingCosts, trueNetProfit, gstNetSales, gstCogs, gstGrossProfit, nonGstNetSales, nonGstCogs, nonGstGrossProfit };
 
         // UPGRADE 1: Enterprise Live Count-Up Animation Engine
         const salesEl = document.getElementById('dash-total-sales');
@@ -3822,7 +3776,7 @@ const UI = {
                 openOrders += val;
                 if (!isReturn) openCount++;
                 window._fulfillmentBuckets.Open.push(s);
-            } else if (isDateInRange(s.date)) {
+            } else if (isDateInRange(window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date)) {
                 if (s.status === 'Shipped') {
                     shippedOrders += val;
                     if (!isReturn) shippedCount++;
@@ -3834,10 +3788,18 @@ const UI = {
                 }
             }
         });
-        if (document.getElementById('sheet-fulfillment-bucket') && window._activeFulfillmentBucket && window.app && typeof window.app.openFulfillmentBucketModal === 'function') {
-            window.app.openFulfillmentBucketModal(window._activeFulfillmentBucket.statusKey, window._activeFulfillmentBucket.title);
+        const totalPipeOrders = openCount + shippedCount + completedCount;
+        const pOpenEl = document.getElementById('dash-prog-open');
+        const pShipEl = document.getElementById('dash-prog-shipped');
+        const pCompEl = document.getElementById('dash-prog-completed');
+        if (pOpenEl && pShipEl && pCompEl) {
+            pOpenEl.style.width = totalPipeOrders > 0 ? ((openCount / totalPipeOrders) * 100).toFixed(1) + '%' : '0%';
+            pShipEl.style.width = totalPipeOrders > 0 ? ((shippedCount / totalPipeOrders) * 100).toFixed(1) + '%' : '0%';
+            pCompEl.style.width = totalPipeOrders > 0 ? ((completedCount / totalPipeOrders) * 100).toFixed(1) + '%' : '0%';
         }
-
+        if (document.getElementById('sheet-fulfillment-bucket') && window._activeFulfillmentBucket && window.app && typeof window.app.openFulfillmentBucketModal === 'function') {
+            window.app.openFulfillmentBucketModal(window._activeFulfillmentBucket.statusKey, window._activeFulfillmentBucket.title, true);
+        }
         if(document.getElementById('dash-orders-open')) document.getElementById('dash-orders-open').innerHTML = `
             <span style="display: inline-flex; align-items: center; gap: 8px;">
                 <span style="font-size: 11px; color: var(--md-error); background: rgba(186, 26, 26, 0.08); padding: 2px 8px; border-radius: 999px; font-weight: 800;">${openCount} Orders</span>
@@ -3875,8 +3837,9 @@ const UI = {
                     const yDate = new Date(parseInt(tParts[0], 10), parseInt(tParts[1], 10) - 1, parseInt(tParts[2], 10) - 1);
                     const yStr = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, '0')}-${String(yDate.getDate()).padStart(2, '0')}`;
                     sales.forEach(s => {
-                        if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date === yStr) {
-                            prevSales += (s.documentType === 'return' ? -1 : 1) * (parseFloat(s.grandTotal) || 0);
+                        const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+                        if (s.status !== 'Open' && s.status !== 'Cancelled' && pDate === yStr) {
+                            prevSales += (s.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
                         }
                     });
                 } else {
@@ -3884,10 +3847,11 @@ const UI = {
                     let prevTargetYear = currentYear;
                     if (prevTargetMonth < 0) { prevTargetMonth = 11; prevTargetYear -= 1; }
                     sales.forEach(s => {
-                        if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date) {
-                            const [sY, sM] = String(s.date).split('-');
+                        const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+                        if (s.status !== 'Open' && s.status !== 'Cancelled' && pDate) {
+                            const [sY, sM] = String(pDate).split('-');
                             if ((parseInt(sM, 10) - 1) === prevTargetMonth && parseInt(sY, 10) === prevTargetYear) {
-                                prevSales += (s.documentType === 'return' ? -1 : 1) * (parseFloat(s.grandTotal) || 0);
+                                prevSales += (s.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
                             }
                         }
                     });
@@ -3916,8 +3880,9 @@ const UI = {
         // ENTERPRISE FIX: O(1) Return Map to prevent Dashboard rendering from lagging on huge databases!
         const dashboardReturnMap = {};
         sales.forEach(d => {
-            if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
-                dashboardReturnMap[d.orderNo] = (dashboardReturnMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
+            if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && d.customerId) {
+                const retKey = `${d.customerId}_${d.orderNo}`;
+                dashboardReturnMap[retKey] = (dashboardReturnMap[retKey] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
             }
         });
 
@@ -3931,7 +3896,7 @@ const UI = {
             const totalReceived = uniqueRefs.reduce((sum, ref) => sum + (paymentMap[`${s.customerId}_${ref}`] || 0), 0);
             
             // ENTERPRISE FIX: O(1) Instant Lookup instead of a nested loop!
-            const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (dashboardReturnMap[ref] || 0), 0);
+            const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (dashboardReturnMap[`${s.customerId}_${ref}`] || 0), 0);
             
             const balance = Math.max(0, (parseFloat(s.grandTotal) || 0) - totalReceived - returnTotal);
             // Consistent overdue threshold across Dashboard, Docs filter, and Universal Reports
@@ -3987,7 +3952,7 @@ const UI = {
                 const overdueItems = overdueSales.map(s => {
                     const uniqueRefs = [...new Set([s.orderNo, s.invoiceNo, s.id].filter(Boolean))];
                     const totalReceived = uniqueRefs.reduce((sum, ref) => sum + (paymentMap[`${s.customerId}_${ref}`] || 0), 0);
-                    const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (dashboardReturnMap[ref] || 0), 0);
+                    const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (dashboardReturnMap[`${s.customerId}_${ref}`] || 0), 0);
                     const balance = Math.max(0, (parseFloat(s.grandTotal) || 0) - totalReceived - returnTotal);
                     const baseDate = s.shippedDate ? s.shippedDate : s.date;
                     const parts = baseDate.split('-');
@@ -3995,8 +3960,9 @@ const UI = {
                     const tParts = todayStr.split('-');
                     const todayDate = new Date(tParts[0], tParts[1] - 1, tParts[2]);
                     const diffDays = Math.floor((todayDate - invoiceDate) / (1000 * 60 * 60 * 24));
-                    const customer = window.UI.state.rawData.ledgers.find(l => l.id === s.customerId);
+                    const customer = (window.UI.state.rawData.ledgers || []).find(l => String(l.id) === String(s.customerId));
                     const phone = customer ? customer.phone : '';
+                    const netBillTotal = Math.max(0, (parseFloat(s.grandTotal) || 0) - returnTotal);
                     const ovBill = (s.invoiceNo || '').trim();
                     const ovOrd = (s.orderNo || '').trim();
                     const ovDocNo = (ovBill && ovOrd && ovBill !== ovOrd) ? `${ovBill} • Ord: ${ovOrd}` : (ovBill || ovOrd || 'Draft');
@@ -4008,7 +3974,7 @@ const UI = {
                         dateDisplay: (window.Utils && window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(s.date) : s.date) || 'Unknown Date',
                         diffDays,
                         balance,
-                        billTotal: parseFloat(s.grandTotal) || 0,
+                        billTotal: netBillTotal,
                         phone
                     };
                 });
@@ -4038,7 +4004,7 @@ const UI = {
             }
         }
         if (document.getElementById('sheet-overdue-bucket') && window.app && typeof window.app.openOverdueBucketModal === 'function') {
-            window.app.openOverdueBucketModal(window._activeOverdueTitle || 'Overdue Collections');
+            window.app.openOverdueBucketModal(window._activeOverdueTitle || 'Overdue Collections', true);
         }
 
         const awaitingBanner = document.getElementById('home-awaiting-delivery-banner');
@@ -4062,8 +4028,9 @@ const UI = {
                     const refs = String(lRef).split(',').map(x => x.trim()).filter(Boolean);
                     let rem = imp;
                     refs.forEach(ref => {
-                        const ld = purchases.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
-                        const retA = [ld?.orderNo, ld?.invoiceNo, ld?.poNo, ld?.id, ref].filter(Boolean).reduce((s, x) => s + (pRetMap[x] || 0), 0);
+                        const ld = purchases.find(d => String(d.supplierId) === String(r.ledgerId) && (String(d.id) === ref || String(d.invoiceNo || '') === ref || String(d.poNo || '') === ref || String(d.orderNo || '') === ref || String(d.id).endsWith(ref))) || purchases.find(d => String(d.id) === ref || String(d.invoiceNo || '') === ref || String(d.poNo || '') === ref || String(d.orderNo || '') === ref || String(d.id).endsWith(ref));
+                        const uniquePRetRefs = [...new Set([ld?.orderNo, ld?.invoiceNo, ld?.poNo, ld?.id, ref].filter(Boolean).map(String))];
+                        const retA = uniquePRetRefs.reduce((s, x) => s + (pRetMap[x] || 0), 0);
                         let ap = 0;
                         if (r.allocationMap && r.allocationMap[ref] !== undefined) {
                             ap = parseFloat(r.allocationMap[ref]) || 0;
@@ -4110,12 +4077,237 @@ const UI = {
     // NEW CODE: DYNAMIC CHART ENGINE
     // ==========================================
     chartInstance: null,
-
-    updateChart: (salesAmt, purchaseAmt, expenseAmt) => {
+    chartMode: localStorage.getItem('sollo_dash_chart_mode') || 'summary',
+    _chartHiddenSeries: {},
+    setChartMode: (mode) => {
+        const nextMode = (mode === 'trend' || mode === 'cashflow') ? mode : 'summary';
+        if (UI.chartMode === nextMode) return;
+        UI.chartMode = nextMode;
+        try { localStorage.setItem('sollo_dash_chart_mode', UI.chartMode); } catch (e) {}
+        UI._chartHiddenSeries = {};
+        const container = document.querySelector('.dash-chart-container');
+        const [s, p, e] = UI._lastChartData || [0, 0, 0];
+        if (container) {
+            container.classList.add('is-switching');
+            clearTimeout(UI._chartSwitchTimer);
+            UI._chartSwitchTimer = setTimeout(() => {
+                UI.updateChart(s, p, e, false);
+                requestAnimationFrame(() => container.classList.remove('is-switching'));
+            }, 85);
+        } else {
+            UI.updateChart(s, p, e, false);
+        }
+    },
+    _animateChartNetValue: (el, targetVal, instant = false) => {
+        if (!el) return;
+        if (UI._netRollRaf) { cancelAnimationFrame(UI._netRollRaf); UI._netRollRaf = null; }
+        const end = parseFloat(targetVal) || 0;
+        const start = typeof UI._lastNetVal === 'number' ? UI._lastNetVal : 0;
+        UI._lastNetVal = end;
+        if (instant || document.hidden || Math.abs(end - start) < 0.01) {
+            el.textContent = UI._formatChartCurrency(end, false);
+            return;
+        }
+        const duration = 280;
+        const t0 = performance.now();
+        const step = (now) => {
+            const p = Math.min(1, (now - t0) / duration);
+            const eased = 1 - Math.pow(1 - p, 3);
+            el.textContent = UI._formatChartCurrency(start + (end - start) * eased, false);
+            if (p < 1) UI._netRollRaf = requestAnimationFrame(step);
+            else { UI._netRollRaf = null; el.textContent = UI._formatChartCurrency(end, false); }
+        };
+        UI._netRollRaf = requestAnimationFrame(step);
+    },
+    _getCrosshairPlugin: (isDark) => ({
+        id: 'solloCrosshair',
+        afterDatasetsDraw(chart) {
+            const active = chart.tooltip && chart.tooltip._active;
+            if (!active || !active.length) return;
+            const x = active[0].element.x;
+            const { top, bottom } = chart.chartArea;
+            const c = chart.ctx;
+            c.save();
+            c.beginPath();
+            c.setLineDash([4, 4]);
+            c.lineWidth = 1.25;
+            c.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.55)' : 'rgba(15, 23, 42, 0.28)';
+            c.moveTo(x, top);
+            c.lineTo(x, bottom);
+            c.stroke();
+            c.restore();
+        }
+    }),
+    toggleChartSeries: (key) => {
+        const mode = UI.chartMode;
+        const keys = mode === 'cashflow' ? ['in', 'out'] : ['sales', 'purchases', 'expenses'];
+        const currentlyHidden = !!UI._chartHiddenSeries[key];
+        const visibleCount = keys.filter(k => !UI._chartHiddenSeries[k]).length;
+        if (!currentlyHidden && visibleCount <= 1) return;
+        UI._chartHiddenSeries[key] = !currentlyHidden;
+        const [s, p, e] = UI._lastChartData || [0, 0, 0];
+        UI.updateChart(s, p, e);
+    },
+    _renderChartLegend: (mode) => {
+        const wrap = document.getElementById('dash-chart-legend-items');
+        if (!wrap) return;
+        const items = mode === 'cashflow'
+            ? [{ key: 'in', label: 'Money In', color: '#146c2e' }, { key: 'out', label: 'Money Out', color: '#ba1a1a' }]
+            : [{ key: 'sales', label: 'Sales', color: '#0061a4' }, { key: 'purchases', label: 'Purch', color: '#f57f17' }, { key: 'expenses', label: 'Exp', color: '#ba1a1a' }];
+        wrap.innerHTML = items.map(it => {
+            const hiddenCls = UI._chartHiddenSeries[it.key] ? ' is-hidden' : '';
+            return `<button type="button" class="dash-legend-chip${hiddenCls}" onclick="if(window.UI) window.UI.toggleChartSeries('${it.key}')"><span style="width: 8px; height: 8px; border-radius: 50%; background: ${it.color}; display: inline-block;"></span>${it.label}</button>`;
+        }).join('');
+    },
+    _formatChartCurrency: (value, compact = true) => {
+        const num = parseFloat(value) || 0;
+        const sign = num < 0 ? '-' : '';
+        const abs = Math.abs(num);
+        if (compact) {
+            if (abs >= 10000000) return sign + '₹' + (abs / 10000000).toFixed(1) + 'Cr';
+            if (abs >= 100000) return sign + '₹' + (abs / 100000).toFixed(1) + 'L';
+            if (abs >= 1000) return sign + '₹' + (abs / 1000).toFixed(1) + 'k';
+            return sign + '₹' + Math.round(abs);
+        }
+        return sign + '₹' + abs.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+    _getChartFilterStats: () => {
+        const firmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+        const matchFirm = (r) => !firmId || !r.firmId || String(r.firmId) === String(firmId);
+        const filterEl = document.getElementById('dashboard-date-filter');
+        const filterVal = filterEl ? filterEl.value : 'month';
+        const customMonthEl = document.getElementById('dashboard-custom-month');
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        const curMonthKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+        const yDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        const yestStr = `${yDate.getFullYear()}-${pad(yDate.getMonth() + 1)}-${pad(yDate.getDate())}`;
+        const pmDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const prevMonthKey = `${pmDate.getFullYear()}-${pad(pmDate.getMonth() + 1)}`;
+        const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+        const fyStart = `${fyStartYear}-04-01`;
+        const fyEnd = `${fyStartYear + 1}-03-31`;
+        const inCurPeriod = (d) => {
+            const ds = String(d || '').slice(0, 10);
+            if (!ds) return false;
+            if (filterVal === 'today') return ds === todayStr;
+            if (filterVal === 'month') return ds.slice(0, 7) === curMonthKey;
+            if (filterVal === 'last_month') return ds.slice(0, 7) === prevMonthKey;
+            if (filterVal === 'custom' && customMonthEl && customMonthEl.value) return ds.slice(0, 7) === customMonthEl.value;
+            if (filterVal === 'year' || filterVal === 'fy') return ds >= fyStart && ds <= fyEnd;
+            return true;
+        };
+        const inPrevPeriod = (d) => {
+            const ds = String(d || '').slice(0, 10);
+            if (!ds) return false;
+            if (filterVal === 'today') return ds === yestStr;
+            if (filterVal === 'month') return ds.slice(0, 7) === prevMonthKey;
+            return false;
+        };
+        const split = { salesGst: 0, salesNonGst: 0, purchGst: 0, purchNonGst: 0 };
+        let prevSales = 0, prevPurch = 0, prevExp = 0;
+        ((UI.state && UI.state.rawData && UI.state.rawData.sales) || []).forEach(s => {
+            const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+            if (!matchFirm(s) || s.status === 'Open' || s.status === 'Cancelled' || !pDate) return;
+            const amt = (s.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
+            if (inCurPeriod(pDate)) {
+                if (s.invoiceType === 'Non-GST') split.salesNonGst += amt;
+                else split.salesGst += amt;
+            }
+            if (inPrevPeriod(pDate)) prevSales += amt;
+        });
+        ((UI.state && UI.state.rawData && UI.state.rawData.purchases) || []).forEach(p => {
+            if (!matchFirm(p) || p.status === 'Open' || p.status === 'Cancelled' || !p.date) return;
+            const amt = (p.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(p.grandTotal) || 0);
+            if (inCurPeriod(p.date)) {
+                if (p.invoiceType === 'Non-GST') split.purchNonGst += amt;
+                else split.purchGst += amt;
+            }
+            if (inPrevPeriod(p.date)) prevPurch += amt;
+        });
+        ((UI.state && UI.state.rawData && UI.state.rawData.expenses) || []).forEach(e => {
+            if (!matchFirm(e) || !e.date) return;
+            if (inPrevPeriod(e.date)) prevExp += Math.abs(parseFloat(e.amount) || 0);
+        });
+        const hasPrev = filterVal === 'today' || filterVal === 'month';
+        const prevLabel = filterVal === 'today' ? 'vs yest' : 'vs last mo';
+        return { split, hasPrev, prevLabel, prevNet: prevSales - prevPurch - prevExp };
+    },
+    _getSixMonthTrendData: () => {
+        const now = new Date();
+        const months = [];
+        const map = {};
+        const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const entry = { key, label: names[d.getMonth()], sales: 0, salesGst: 0, salesNonGst: 0, purchases: 0, purchGst: 0, purchNonGst: 0, expenses: 0, cashIn: 0, cashOut: 0 };
+            months.push(entry);
+            map[key] = entry;
+        }
+        const firmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+        const matchFirm = (r) => !firmId || !r.firmId || String(r.firmId) === String(firmId);
+        ((UI.state && UI.state.rawData && UI.state.rawData.sales) || []).forEach(s => {
+            const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+            if (!matchFirm(s) || s.status === 'Open' || s.status === 'Cancelled' || !pDate) return;
+            const b = map[String(pDate).slice(0, 7)];
+            if (b) {
+                const amt = (s.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
+                b.sales += amt;
+                if (s.invoiceType === 'Non-GST') b.salesNonGst += amt;
+                else b.salesGst += amt;
+            }
+        });
+        ((UI.state && UI.state.rawData && UI.state.rawData.purchases) || []).forEach(p => {
+            if (!matchFirm(p) || p.status === 'Open' || p.status === 'Cancelled' || !p.date) return;
+            const b = map[String(p.date).slice(0, 7)];
+            if (b) {
+                const amt = (p.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(p.grandTotal) || 0);
+                b.purchases += amt;
+                if (p.invoiceType === 'Non-GST') b.purchNonGst += amt;
+                else b.purchGst += amt;
+            }
+        });
+        ((UI.state && UI.state.rawData && UI.state.rawData.expenses) || []).forEach(e => {
+            if (!matchFirm(e) || !e.date) return;
+            const b = map[String(e.date).slice(0, 7)];
+            if (b) {
+                const amt = Math.abs(parseFloat(e.amount) || 0);
+                b.expenses += amt;
+                b.cashOut += amt;
+            }
+        });
+        ((UI.state && UI.state.rawData && UI.state.rawData.cashbook) || []).forEach(r => {
+            if (!matchFirm(r) || !r.date) return;
+            const rid = String(r.id || '');
+            const rMode = String(r.mode || '').toLowerCase();
+            if (rid.startsWith('contra-') || rMode.includes('contra')) return;
+            if (r.isAutoGenerated && !rid.startsWith('split-')) return;
+            const b = map[String(r.date).slice(0, 7)];
+            if (b) {
+                const amt = Math.abs(parseFloat(r.amount) || 0);
+                if (r.type === 'in') b.cashIn += amt;
+                else b.cashOut += amt;
+            }
+        });
+        const rnd = (n) => Math.round(n * 100) / 100;
+        return {
+            labels: months.map(m => m.label),
+            sales: months.map(m => rnd(m.sales)),
+            salesGst: months.map(m => rnd(m.salesGst)),
+            salesNonGst: months.map(m => rnd(m.salesNonGst)),
+            purchases: months.map(m => rnd(m.purchases)),
+            purchGst: months.map(m => rnd(m.purchGst)),
+            purchNonGst: months.map(m => rnd(m.purchNonGst)),
+            expenses: months.map(m => rnd(m.expenses)),
+            cashIn: months.map(m => rnd(m.cashIn)),
+            cashOut: months.map(m => rnd(m.cashOut))
+        };
+    },
+    updateChart: (salesAmt, purchaseAmt, expenseAmt, skipAnim = false) => {
         let canvas = document.getElementById('dashboard-chart');
         if (!canvas) return;
-
-        // 🚨 SOLLO FIX: The "Fast Boot" Shield
         if (typeof Chart === 'undefined') {
             if (!window.chartRetryCount) window.chartRetryCount = 0;
             if (window.chartRetryCount < 10) {
@@ -4128,25 +4320,28 @@ const UI = {
             }
             return;
         }
-
         window.chartRetryCount = 0;
-
         try {
-            // Failsafe: Force Chart.js to register its controllers if it missed them
             if (Chart.register && Chart.registerables) {
                 Chart.register(...Chart.registerables);
             }
-
+            const mode = (UI.chartMode === 'trend' || UI.chartMode === 'cashflow') ? UI.chartMode : 'summary';
+            document.querySelectorAll('.dash-chart-toggle-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-mode') === mode);
+            });
+            UI._renderChartLegend(mode);
+            const tapHint = document.getElementById('dash-chart-tap-hint');
+            if (tapHint) tapHint.textContent = mode === 'summary' ? 'Tap bar to open' : '6M view';
             const container = canvas.parentElement;
             const cWidth = container ? container.clientWidth : 0;
             const cHeight = container ? container.clientHeight : 0;
             UI._lastChartData = [salesAmt, purchaseAmt, expenseAmt];
-            if (cWidth < 100 || cHeight < 100) {
+            if (document.hidden || cWidth < 100 || cHeight < 100) {
                 UI._pendingChartData = [salesAmt, purchaseAmt, expenseAmt];
                 return;
             }
             UI._pendingChartData = null;
-            const isDarkNow = document.body.classList.contains('dark-mode');
+            const isDark = document.body.classList.contains('dark-mode');
             if (UI.chartInstance) {
                 try { UI.chartInstance.destroy(); } catch (e) {}
                 UI.chartInstance = null;
@@ -4155,79 +4350,468 @@ const UI = {
             freshCanvas.id = 'dashboard-chart';
             canvas.replaceWith(freshCanvas);
             const ctx = freshCanvas.getContext('2d');
-            UI._chartDarkMode = isDarkNow;
-
-            // 🚨 ENTERPRISE UPGRADE: Detect active theme for the Chart!
-            const isDark = document.body.classList.contains('dark-mode');
-            const gridColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)';
-            const textColor = isDark ? '#c3c7cf' : '#757575';
-
-            // Generate Premium FinTech Gradients
-            const gradientSales = ctx.createLinearGradient(0, 0, 0, 400);
+            UI._chartDarkMode = isDark;
+            UI._clearChartTooltip = () => {
+                clearTimeout(UI._chartTooltipTimer);
+                if (!UI.chartInstance) return;
+                try {
+                    UI.chartInstance.setActiveElements([]);
+                    if (UI.chartInstance.tooltip && typeof UI.chartInstance.tooltip.setActiveElements === 'function') {
+                        UI.chartInstance.tooltip.setActiveElements([], { x: 0, y: 0 });
+                    }
+                    UI.chartInstance.update('none');
+                } catch (e) {}
+            };
+            freshCanvas.addEventListener('touchstart', (ev) => {
+                clearTimeout(UI._chartTooltipTimer);
+                const t = ev.touches && ev.touches[0];
+                freshCanvas._tx = t ? t.clientX : 0;
+                freshCanvas._ty = t ? t.clientY : 0;
+                freshCanvas._wasDrag = false;
+            }, { passive: true });
+            freshCanvas.addEventListener('touchmove', (ev) => {
+                const t = ev.touches && ev.touches[0];
+                if (!t) return;
+                if (Math.abs(t.clientX - (freshCanvas._tx || 0)) > 10 || Math.abs(t.clientY - (freshCanvas._ty || 0)) > 10) {
+                    freshCanvas._wasDrag = true;
+                    UI._clearChartTooltip();
+                }
+            }, { passive: true });
+            freshCanvas.addEventListener('touchend', () => {
+                clearTimeout(UI._chartTooltipTimer);
+                UI._chartTooltipTimer = setTimeout(() => UI._clearChartTooltip(), 2500);
+            }, { passive: true });
+            if (!UI._chartDismissBound) {
+                UI._chartDismissBound = true;
+                const mc = document.querySelector('.main-content');
+                if (mc) mc.addEventListener('scroll', () => { if (UI._clearChartTooltip) UI._clearChartTooltip(); }, { passive: true });
+                document.addEventListener('touchstart', (ev) => {
+                    if (ev.target && ev.target.id !== 'dashboard-chart' && UI._clearChartTooltip) UI._clearChartTooltip();
+                }, { passive: true });
+            }
+            const gradH = Math.max(140, cHeight || 210);
+            const gridColor = isDark ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.07)';
+            const textColor = isDark ? '#c3c7cf' : '#64748b';
+            const valueColor = isDark ? '#e2e8f0' : '#0f172a';
+            const trendData = (mode === 'trend' || mode === 'cashflow') ? UI._getSixMonthTrendData() : null;
+            const filterStats = mode === 'summary' ? UI._getChartFilterStats() : null;
+            let netVal = 0;
+            let marginPct = 0;
+            let deltaPct = null;
+            let deltaLabel = '';
+            const netLabelEl = document.getElementById('dash-chart-net-label');
+            if (mode === 'cashflow') {
+                const totalIn = trendData.cashIn.reduce((a, b) => a + b, 0);
+                const totalOut = trendData.cashOut.reduce((a, b) => a + b, 0);
+                netVal = totalIn - totalOut;
+                marginPct = totalIn > 0 ? ((netVal / totalIn) * 100) : 0;
+                const curMoNet = (trendData.cashIn[5] || 0) - (trendData.cashOut[5] || 0);
+                const prevMoNet = (trendData.cashIn[4] || 0) - (trendData.cashOut[4] || 0);
+                if (Math.abs(prevMoNet) > 0.01) {
+                    deltaPct = ((curMoNet - prevMoNet) / Math.abs(prevMoNet)) * 100;
+                    deltaLabel = 'this mo vs last mo';
+                }
+                if (netLabelEl) netLabelEl.textContent = '6M Net Cashflow (In − Out)';
+            } else if (mode === 'trend') {
+                const netSales = trendData.sales.reduce((a, b) => a + b, 0);
+                const netPurch = trendData.purchases.reduce((a, b) => a + b, 0);
+                const netExp = trendData.expenses.reduce((a, b) => a + b, 0);
+                netVal = netSales - netPurch - netExp;
+                marginPct = netSales > 0 ? ((netVal / netSales) * 100) : 0;
+                const curMoNet = (trendData.sales[5] || 0) - (trendData.purchases[5] || 0) - (trendData.expenses[5] || 0);
+                const prevMoNet = (trendData.sales[4] || 0) - (trendData.purchases[4] || 0) - (trendData.expenses[4] || 0);
+                if (Math.abs(prevMoNet) > 0.01) {
+                    deltaPct = ((curMoNet - prevMoNet) / Math.abs(prevMoNet)) * 100;
+                    deltaLabel = 'this mo vs last mo';
+                }
+                if (netLabelEl) netLabelEl.textContent = '6M Net Flow';
+            } else {
+                const sVal = parseFloat(salesAmt) || 0;
+                const pVal = parseFloat(purchaseAmt) || 0;
+                const eVal = parseFloat(expenseAmt) || 0;
+                netVal = sVal - pVal - eVal;
+                marginPct = sVal > 0 ? ((netVal / sVal) * 100) : 0;
+                if (filterStats.hasPrev && Math.abs(filterStats.prevNet) > 0.01) {
+                    deltaPct = ((netVal - filterStats.prevNet) / Math.abs(filterStats.prevNet)) * 100;
+                    deltaLabel = filterStats.prevLabel;
+                }
+                if (netLabelEl) netLabelEl.textContent = 'Net Flow (Sales − Purch − Exp)';
+            }
+            const netValEl = document.getElementById('dash-chart-net-val');
+            const marginPillEl = document.getElementById('dash-chart-margin-pill');
+            const deltaPillEl = document.getElementById('dash-chart-delta-pill');
+            if (netValEl) {
+                UI._animateChartNetValue(netValEl, netVal, skipAnim);
+                netValEl.style.color = netVal >= 0 ? 'var(--md-success)' : 'var(--md-error)';
+            }
+            if (marginPillEl) {
+                marginPillEl.textContent = (marginPct >= 0 ? '+' : '') + marginPct.toFixed(1) + '%';
+                marginPillEl.classList.toggle('is-negative', netVal < 0);
+            }
+            if (deltaPillEl) {
+                if (deltaPct !== null && Number.isFinite(deltaPct)) {
+                    const arrow = deltaPct >= 0 ? '↑ +' : '↓ ';
+                    deltaPillEl.textContent = `${arrow}${deltaPct.toFixed(1)}% ${deltaLabel}`;
+                    deltaPillEl.classList.toggle('is-negative', deltaPct < 0);
+                    deltaPillEl.style.display = 'inline-flex';
+                } else {
+                    deltaPillEl.style.display = 'none';
+                }
+            }
+            if (mode === 'cashflow') {
+                const inArea = ctx.createLinearGradient(0, 0, 0, gradH);
+                inArea.addColorStop(0, isDark ? 'rgba(34, 197, 94, 0.28)' : 'rgba(20, 108, 46, 0.22)');
+                inArea.addColorStop(1, 'rgba(20, 108, 46, 0.0)');
+                const outArea = ctx.createLinearGradient(0, 0, 0, gradH);
+                outArea.addColorStop(0, isDark ? 'rgba(239, 68, 68, 0.22)' : 'rgba(186, 26, 26, 0.16)');
+                outArea.addColorStop(1, 'rgba(186, 26, 26, 0.0)');
+                const cfDatasets = [];
+                if (!UI._chartHiddenSeries.in) {
+                    cfDatasets.push({
+                        label: 'Money In',
+                        data: trendData.cashIn,
+                        borderColor: '#146c2e',
+                        backgroundColor: inArea,
+                        fill: true,
+                        tension: 0.36,
+                        borderWidth: 2.5,
+                        pointRadius: 3.5,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: '#146c2e'
+                    });
+                }
+                if (!UI._chartHiddenSeries.out) {
+                    cfDatasets.push({
+                        label: 'Money Out',
+                        data: trendData.cashOut,
+                        borderColor: '#ba1a1a',
+                        backgroundColor: outArea,
+                        fill: true,
+                        tension: 0.36,
+                        borderWidth: 2.2,
+                        pointRadius: 3.5,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: '#ba1a1a'
+                    });
+                }
+                UI.chartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: { labels: trendData.labels, datasets: cfDatasets },
+                    plugins: [UI._getCrosshairPlugin(isDark)],
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: skipAnim ? false : { duration: 520, easing: 'easeOutQuart', delay: (c) => c.type === 'data' ? c.dataIndex * 45 : 0 },
+                        interaction: { mode: 'index', intersect: false },
+                        layout: { padding: { top: 8, right: 6, bottom: 0, left: 0 } },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: '#0f172a',
+                                titleFont: { size: 12, weight: 'bold', family: 'Inter, sans-serif' },
+                                bodyFont: { size: 12.5, weight: '600', family: 'Inter, sans-serif' },
+                                padding: 10,
+                                cornerRadius: 10,
+                                usePointStyle: true,
+                                callbacks: {
+                                    label: (context) => ` ${context.dataset.label}: ${UI._formatChartCurrency(context.raw, false)}`,
+                                    afterBody: (items) => {
+                                        if (!items || !items.length) return '';
+                                        const idx = items[0].dataIndex;
+                                        const netM = (trendData.cashIn[idx] || 0) - (trendData.cashOut[idx] || 0);
+                                        return `Net: ${UI._formatChartCurrency(netM, false)}`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { display: false },
+                                border: { display: false },
+                                ticks: { font: { size: 11.5, weight: '700', family: 'Inter, sans-serif' }, color: textColor }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                suggestedMax: 100,
+                                border: { display: false, dash: [4, 4] },
+                                grid: { color: gridColor },
+                                ticks: {
+                                    maxTicksLimit: 5,
+                                    callback: (value) => UI._formatChartCurrency(value, true),
+                                    font: { size: 11, family: 'Inter, sans-serif' },
+                                    color: textColor
+                                }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+            if (mode === 'trend') {
+                const salesArea = ctx.createLinearGradient(0, 0, 0, gradH);
+                salesArea.addColorStop(0, isDark ? 'rgba(59, 130, 246, 0.30)' : 'rgba(0, 97, 164, 0.22)');
+                salesArea.addColorStop(1, 'rgba(0, 97, 164, 0.0)');
+                const trendDatasets = [];
+                if (!UI._chartHiddenSeries.sales) {
+                    trendDatasets.push({
+                        label: 'Sales',
+                        _key: 'sales',
+                        data: trendData.sales,
+                        borderColor: '#0061a4',
+                        backgroundColor: salesArea,
+                        fill: true,
+                        tension: 0.36,
+                        borderWidth: 2.5,
+                        pointRadius: 3.5,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: '#0061a4'
+                    });
+                }
+                if (!UI._chartHiddenSeries.purchases) {
+                    trendDatasets.push({
+                        label: 'Purchases',
+                        _key: 'purchases',
+                        data: trendData.purchases,
+                        borderColor: '#f57f17',
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.36,
+                        borderWidth: 2.2,
+                        pointRadius: 3,
+                        pointHoverRadius: 5,
+                        pointBackgroundColor: '#f57f17'
+                    });
+                }
+                if (!UI._chartHiddenSeries.expenses) {
+                    trendDatasets.push({
+                        label: 'Expenses',
+                        _key: 'expenses',
+                        data: trendData.expenses,
+                        borderColor: '#ba1a1a',
+                        backgroundColor: 'transparent',
+                        fill: false,
+                        tension: 0.36,
+                        borderWidth: 2,
+                        borderDash: [4, 3],
+                        pointRadius: 3,
+                        pointHoverRadius: 5,
+                        pointBackgroundColor: '#ba1a1a'
+                    });
+                }
+                UI.chartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: { labels: trendData.labels, datasets: trendDatasets },
+                    plugins: [UI._getCrosshairPlugin(isDark)],
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: skipAnim ? false : { duration: 520, easing: 'easeOutQuart', delay: (c) => c.type === 'data' ? c.dataIndex * 45 : 0 },
+                        interaction: { mode: 'index', intersect: false },
+                        layout: { padding: { top: 8, right: 6, bottom: 0, left: 0 } },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: '#0f172a',
+                                titleFont: { size: 12, weight: 'bold', family: 'Inter, sans-serif' },
+                                bodyFont: { size: 12, weight: '600', family: 'Inter, sans-serif' },
+                                padding: 10,
+                                cornerRadius: 10,
+                                usePointStyle: true,
+                                callbacks: {
+                                    label: (context) => {
+                                        const idx = context.dataIndex;
+                                        const k = context.dataset._key;
+                                        const base = ` ${context.dataset.label}: ${UI._formatChartCurrency(context.raw, false)}`;
+                                        if (k === 'sales') {
+                                            return [base, `   GST ${UI._formatChartCurrency(trendData.salesGst[idx], true)} | Non-GST ${UI._formatChartCurrency(trendData.salesNonGst[idx], true)}`];
+                                        }
+                                        if (k === 'purchases') {
+                                            return [base, `   GST ${UI._formatChartCurrency(trendData.purchGst[idx], true)} | Non-GST ${UI._formatChartCurrency(trendData.purchNonGst[idx], true)}`];
+                                        }
+                                        return base;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { display: false },
+                                border: { display: false },
+                                ticks: { font: { size: 11.5, weight: '700', family: 'Inter, sans-serif' }, color: textColor }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                suggestedMax: 100,
+                                border: { display: false, dash: [4, 4] },
+                                grid: { color: gridColor },
+                                ticks: {
+                                    maxTicksLimit: 5,
+                                    callback: (value) => UI._formatChartCurrency(value, true),
+                                    font: { size: 11, family: 'Inter, sans-serif' },
+                                    color: textColor
+                                }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+            const gradientSales = ctx.createLinearGradient(0, 0, 0, gradH);
             gradientSales.addColorStop(0, 'rgba(0, 97, 164, 0.95)');
-            gradientSales.addColorStop(1, 'rgba(0, 97, 164, 0.2)');
-
-            const gradientPurchases = ctx.createLinearGradient(0, 0, 0, 400);
+            gradientSales.addColorStop(1, 'rgba(0, 97, 164, 0.22)');
+            const gradientPurchases = ctx.createLinearGradient(0, 0, 0, gradH);
             gradientPurchases.addColorStop(0, 'rgba(245, 127, 23, 0.95)');
-            gradientPurchases.addColorStop(1, 'rgba(245, 127, 23, 0.2)');
-
-            const gradientExpenses = ctx.createLinearGradient(0, 0, 0, 400);
+            gradientPurchases.addColorStop(1, 'rgba(245, 127, 23, 0.22)');
+            const gradientExpenses = ctx.createLinearGradient(0, 0, 0, gradH);
             gradientExpenses.addColorStop(0, 'rgba(186, 26, 26, 0.95)');
-            gradientExpenses.addColorStop(1, 'rgba(186, 26, 26, 0.2)');
-
+            gradientExpenses.addColorStop(1, 'rgba(186, 26, 26, 0.22)');
+            const barEntries = [
+                { key: 'sales', label: 'Sales', value: salesAmt, bg: gradientSales, border: '#0061a4' },
+                { key: 'purchases', label: 'Purchases', value: purchaseAmt, bg: gradientPurchases, border: '#f57f17' },
+                { key: 'expenses', label: 'Expenses', value: expenseAmt, bg: gradientExpenses, border: '#ba1a1a' }
+            ].filter(b => !UI._chartHiddenSeries[b.key]);
+            const barValueLabelsPlugin = {
+                id: 'solloBarValueLabels',
+                afterDatasetsDraw(chart) {
+                    const { ctx: c } = chart;
+                    const meta = chart.getDatasetMeta(0);
+                    if (!meta || !meta.data) return;
+                    c.save();
+                    c.font = '700 11px Inter, sans-serif';
+                    c.fillStyle = valueColor;
+                    c.textAlign = 'center';
+                    c.textBaseline = 'bottom';
+                    meta.data.forEach((bar, idx) => {
+                        const raw = chart.data.datasets[0].data[idx];
+                        const label = UI._formatChartCurrency(raw, true);
+                        const yPos = Math.max(14, bar.y - 6);
+                        c.fillText(label, bar.x, yPos);
+                    });
+                    c.restore();
+                }
+            };
             UI.chartInstance = new Chart(ctx, {
                 type: 'bar',
                 data: {
-                    labels: ['Sales', 'Purchases', 'Expenses'],
+                    labels: barEntries.map(b => b.label),
                     datasets: [{
                         label: 'Amount (₹)',
-                        data: [salesAmt, purchaseAmt, expenseAmt],
-                        backgroundColor: [gradientSales, gradientPurchases, gradientExpenses],
-                        borderColor: ['#0061a4', '#f57f17', '#ba1a1a'],
+                        data: barEntries.map(b => b.value),
+                        backgroundColor: barEntries.map(b => b.bg),
+                        borderColor: barEntries.map(b => b.border),
                         borderWidth: { top: 2, right: 0, bottom: 0, left: 0 },
-                        borderRadius: 10, 
+                        borderRadius: 10,
                         borderSkipped: false,
-                        barPercentage: 0.44 
+                        barPercentage: 0.48,
+                        minBarLength: 8
                     }]
                 },
+                plugins: [barValueLabelsPlugin],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    animation: skipAnim ? false : { duration: 480, easing: 'easeOutQuart', delay: (c) => c.type === 'data' ? c.dataIndex * 75 : 0 },
+                    interaction: { mode: 'index', intersect: false },
+                    layout: { padding: { top: 22, right: 4, bottom: 0, left: 0 } },
+                    onClick: (event, elements, chart) => {
+                        if (freshCanvas._wasDrag) { freshCanvas._wasDrag = false; return; }
+                        const hits = (chart && typeof chart.getElementsAtEventForMode === 'function')
+                            ? chart.getElementsAtEventForMode(event, 'index', { intersect: false }, true)
+                            : elements;
+                        if (!hits || !hits.length) return;
+                        const entry = barEntries[hits[0].index];
+                        if (!entry) return;
+                        if (entry.key === 'sales' && window.app && typeof window.app.viewFilteredSales === 'function') {
+                            window.app.viewFilteredSales('All', 'sales');
+                        } else if (entry.key === 'purchases' && window.app && typeof window.app.viewFilteredSales === 'function') {
+                            window.app.viewFilteredSales('All', 'purchases');
+                        } else if (entry.key === 'expenses' && window.UI && typeof window.UI.openActivity === 'function') {
+                            const qEl = document.getElementById('search-expenses');
+                            if (qEl) qEl.value = '';
+                            if (typeof window.resetExpensesFilters === 'function') window.resetExpensesFilters();
+                            const filter = document.getElementById('dashboard-date-filter') ? document.getElementById('dashboard-date-filter').value : 'all';
+                            const today = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+                            let s = today, e = today;
+                            const y = parseInt(today.split('-')[0], 10);
+                            const m = parseInt(today.split('-')[1], 10) - 1;
+                            if (filter === 'month') { s = `${y}-${String(m + 1).padStart(2, '0')}-01`; }
+                            else if (filter === 'last_month') { let tm = m - 1, ty = y; if (tm < 0) { tm = 11; ty--; } s = `${ty}-${String(tm + 1).padStart(2, '0')}-01`; const endDt = new Date(ty, tm + 1, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`; }
+                            else if (filter === 'year') { s = `${m < 3 ? y - 1 : y}-04-01`; }
+                            else if (filter === 'all') { s = ''; e = ''; }
+                            else if (filter === 'custom') { const cv = document.getElementById('dashboard-custom-month')?.value; if (cv) { s = `${cv}-01`; const [cy, cm] = cv.split('-'); const endDt = new Date(cy, cm, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`; } }
+                            const expS = document.getElementById('expenses-start-date');
+                            const expE = document.getElementById('expenses-end-date');
+                            if (expS) expS.value = s;
+                            if (expE) expE.value = e;
+                            if (typeof window.UI.applyFilters === 'function') window.UI.applyFilters('expenses');
+                            const expAct = document.getElementById('activity-expense-ledger');
+                            const expContent = expAct ? expAct.querySelector('.activity-content') : null;
+                            const stickyTop = expContent ? expContent.querySelector('.sticky-glass-top') : null;
+                            if (expContent) {
+                                let expBanner = document.getElementById('return-to-dash-expense-banner');
+                                if (!expBanner) {
+                                    expBanner = document.createElement('div');
+                                    expBanner.id = 'return-to-dash-expense-banner';
+                                    expBanner.className = 'm3-card tap-target';
+                                    expBanner.style.cssText = 'background: var(--md-surface); color: var(--md-on-surface); padding: 12px 16px; margin: 0 -16px 8px -16px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant); border-left: none; border-right: none; cursor: pointer; border-radius: 0; box-shadow: none;';
+                                    expBanner.innerHTML = '<div style="display:flex; align-items:center; gap:8px;"><span class="material-symbols-outlined" style="font-size: 20px;">arrow_back</span><strong style="font-size: 15px;">Back to Home</strong></div><span id="return-dash-exp-filter-text" style="font-size: 11px; font-weight: 800; opacity: 0.8; background: rgba(0,0,0,0.1); padding: 4px 8px; border-radius: 6px; text-transform: uppercase;"></span>';
+                                    expBanner.onclick = () => {
+                                        expBanner.style.display = 'none';
+                                        const es = document.getElementById('expenses-start-date');
+                                        const ee = document.getElementById('expenses-end-date');
+                                        if (es) es.value = '';
+                                        if (ee) ee.value = '';
+                                        if (typeof window.UI.applyFilters === 'function') window.UI.applyFilters('expenses');
+                                        window.UI.closeActivity('activity-expense-ledger');
+                                    };
+                                    if (stickyTop && stickyTop.nextSibling) expContent.insertBefore(expBanner, stickyTop.nextSibling);
+                                    else expContent.appendChild(expBanner);
+                                }
+                                const lbl = document.getElementById('return-dash-exp-filter-text');
+                                if (lbl) lbl.innerText = filter === 'all' ? 'Expenses: All' : `Expenses: ${filter.replace('_', ' ')}`;
+                                expBanner.style.display = 'flex';
+                            }
+                            window.UI.openActivity('activity-expense-ledger');
+                        }
+                    },
                     plugins: {
                         legend: { display: false },
                         tooltip: {
                             backgroundColor: '#0f172a',
                             titleFont: { size: 12, family: 'Inter, sans-serif' },
-                            bodyFont: { size: 14, weight: 'bold', family: 'Inter, sans-serif' },
+                            bodyFont: { size: 13, weight: 'bold', family: 'Inter, sans-serif' },
                             padding: 12,
                             cornerRadius: 8,
                             displayColors: false,
                             callbacks: {
-                                label: function(context) {
-                                    const val = parseFloat(context.raw) || 0;
-                                    return '₹' + val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                label: (context) => {
+                                    const entry = barEntries[context.dataIndex];
+                                    const totalLine = UI._formatChartCurrency(context.raw, false);
+                                    if (entry && entry.key === 'sales') {
+                                        return [totalLine, `GST: ${UI._formatChartCurrency(filterStats.split.salesGst, false)}`, `Non-GST: ${UI._formatChartCurrency(filterStats.split.salesNonGst, false)}`];
+                                    }
+                                    if (entry && entry.key === 'purchases') {
+                                        return [totalLine, `GST: ${UI._formatChartCurrency(filterStats.split.purchGst, false)}`, `Non-GST: ${UI._formatChartCurrency(filterStats.split.purchNonGst, false)}`];
+                                    }
+                                    return totalLine;
                                 }
                             }
                         }
                     },
                     scales: {
-                        x: { 
+                        x: {
                             grid: { display: false },
                             border: { display: false },
                             ticks: { font: { size: 12, weight: '700', family: 'Inter, sans-serif' }, color: textColor }
                         },
-                        y: { 
+                        y: {
                             beginAtZero: true,
-                            suggestedMax: 100, 
+                            suggestedMax: 100,
                             border: { display: false, dash: [4, 4] },
-                            grid: { color: gridColor, borderDash: [4, 4] }, 
+                            grid: { color: gridColor },
                             ticks: {
                                 maxTicksLimit: 5,
-                                callback: function(value) { 
-                                    if (value >= 100000) return '₹' + (value/100000).toFixed(1) + 'L';
-                                    if (value >= 1000) return '₹' + (value/1000).toFixed(1) + 'k';
-                                    return '₹' + value; 
-                                },
+                                callback: (value) => UI._formatChartCurrency(value, true),
                                 font: { size: 11, family: 'Inter, sans-serif' },
                                 color: textColor
                             }
@@ -4239,22 +4823,29 @@ const UI = {
             console.error("Chart Rendering Error:", error);
         }
     },
-    safeResizeChart: () => {
+    safeResizeChart: (force = false) => {
+        if (document.hidden) return;
         const canvas = document.getElementById('dashboard-chart');
         const container = canvas ? canvas.parentElement : null;
         if (!canvas || !container) return;
         const w = container.clientWidth;
         const h = container.clientHeight;
-        if (w < 100 || h < 100) return;
+        if (w < 100 || h < 100) {
+            if (UI._lastChartData) UI._pendingChartData = UI._lastChartData;
+            return;
+        }
         if (UI._pendingChartData) {
             const [s, p, e] = UI._pendingChartData;
-            UI.updateChart(s, p, e);
+            UI._pendingChartData = null;
+            UI.updateChart(s, p, e, true);
             return;
         }
         const rect = canvas.getBoundingClientRect();
-        if (UI._lastChartData && (!UI.chartInstance || Math.abs(rect.width - w) > 10 || Math.abs(rect.height - h) > 10)) {
+        const isDarkNow = document.body.classList.contains('dark-mode');
+        const isBlankBitmap = canvas.width === 0 || canvas.height === 0;
+        if (UI._lastChartData && (force || isBlankBitmap || !UI.chartInstance || UI._chartDarkMode !== isDarkNow || Math.abs(rect.width - w) > 10 || Math.abs(rect.height - h) > 10)) {
             const [s, p, e] = UI._lastChartData;
-            UI.updateChart(s, p, e);
+            UI.updateChart(s, p, e, true);
         }
     },
     // ==========================================
@@ -4309,6 +4900,7 @@ const UI = {
                     sheet.style.zIndex = highestZ + 10;
                     sheet.style.display = 'flex';
                     sheet.classList.add('open');
+                    sheet.dispatchEvent(new CustomEvent('sollo-sheet-open'));
                     if (isStackedSheet) {
                         openSheets.forEach(el => {
                             el.classList.add('sheet-behind');
@@ -4369,7 +4961,10 @@ const UI = {
                 sheet.style.display = 'flex';
                 void sheet.offsetWidth;
                 requestAnimationFrame(() => {
-                    requestAnimationFrame(() => { sheet.classList.add('open'); });
+                    requestAnimationFrame(() => {
+                        sheet.classList.add('open');
+                        sheet.dispatchEvent(new CustomEvent('sollo-sheet-open'));
+                    });
                 });
             }
             if (overlay) {
@@ -4455,12 +5050,6 @@ const UI = {
         
         if (typeof UI !== 'undefined' && UI.closeNumpad) {
             UI.closeNumpad();
-        }
-        if (!sheet.classList.contains('open')) {
-            sheet.classList.add('hidden');
-            sheet.style.display = '';
-            sheet.style.zIndex = '';
-            sheet._morphSource = null;
         }
         // 🚨 STABILITY FIX: The Orphaned Keyboard & Ghost Calendar Shield!
         if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
@@ -4774,8 +5363,9 @@ const UI = {
                 const rowIcon = String(l.type).toLowerCase() === 'customer' ? 'person' : 'storefront';
                 const rowColor = String(l.type).toLowerCase() === 'customer' ? '#0061a4' : '#ba1a1a';
                 
+                const selectKey = targetType === 'party' ? prefix : `${prefix}-${targetType}`;
                 return `
-                <div class="m3-card tap-target" onclick="UI.selectSmartParty('${prefix}-${targetType}', '${l.id}', '${safeName}')" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); display: flex; justify-content: flex-start; align-items: center; gap: 12px; cursor: pointer;">
+                <div class="m3-card tap-target" onclick="UI.selectSmartParty('${selectKey}', '${l.id}', '${safeName}')" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); display: flex; justify-content: flex-start; align-items: center; gap: 12px; cursor: pointer;">
                     <div class="icon-circle" style="width: 40px; height: 40px; background: var(--md-surface-variant); color: ${rowColor}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                         <span class="material-symbols-outlined" style="font-size: 20px;">${rowIcon}</span>
                     </div>
@@ -4846,7 +5436,7 @@ const UI = {
                 } else {
                     // 🚀 ENTERPRISE UPGRADE: 1-Tap POS Style Adding! (Kills the Accordion)
                     const stockVal = parseFloat(i.stock) || 0;
-                    const isLowStock = parseFloat(i.minStock) > 0 && stockVal <= parseFloat(i.minStock);
+                    const isLowStock = !i.skipStockTracking && parseFloat(i.minStock) > 0 && stockVal <= parseFloat(i.minStock);
                     const stockStr = `<span style="display: inline-block; padding: 4px 8px; margin-top: 2px; margin-bottom: 2px; line-height: 1.2; border-radius: 6px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; background: ${stockVal <= 0 ? 'rgba(186, 26, 26, 0.1)' : (isLowStock ? 'rgba(245, 127, 23, 0.1)' : 'rgba(20, 108, 46, 0.1)')}; color: ${stockVal <= 0 ? 'var(--md-error)' : (isLowStock ? '#d84315' : 'var(--md-success)')}; border: 1px solid ${stockVal <= 0 ? 'rgba(186, 26, 26, 0.3)' : (isLowStock ? 'rgba(245, 127, 23, 0.3)' : 'rgba(20, 108, 46, 0.3)')};">${stockVal <= 0 ? 'Out of Stock' : (isLowStock ? 'Low Stock: ' + stockVal : 'In Stock: ' + stockVal)}</span>`;
                     
                     return `
@@ -4871,17 +5461,19 @@ const UI = {
             }, emptyHTML);
         } else if (targetType === 'bank_ledger_report') {
             const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : 'firm1';
-            const rawAccounts = (UI.state.rawData.accounts || []).filter(a => a.firmId === activeFirmId);
+            const rawAccounts = (UI.state.rawData.accounts || []).filter(a => !a.firmId || String(a.firmId) === String(activeFirmId));
+            const firmCashId = window.getCashAccountId ? window.getCashAccountId(activeFirmId) : 'cash';
+            const isCashFn = window.isCashAccountId || ((id) => !id || String(id) === 'cash' || String(id).startsWith('cash_'));
             const displayAccounts = [...rawAccounts];
-            if (!displayAccounts.some(a => a.id === 'cash')) {
-                displayAccounts.unshift({ id: 'cash', name: 'Cash Drawer', type: 'Cash' });
+            if (!displayAccounts.some(a => String(a.id) === firmCashId || isCashFn(a.id))) {
+                displayAccounts.unshift({ id: firmCashId, name: 'Cash Drawer', type: 'Cash' });
             }
             const filtered = displayAccounts.filter(a => window.fuzzyMatch(query, a.name || '') || window.fuzzyMatch(query, a.type || 'Bank'));
             let html = '';
             filtered.forEach(a => {
-                const isCash = a.id === 'cash' || String(a.type || '').toLowerCase() === 'cash';
+                const isCash = isCashFn(a.id) || String(a.type || '').toLowerCase() === 'cash';
                 const icon = isCash ? 'payments' : 'account_balance';
-                html += `<div class="tap-target" onclick="UI.closeBottomSheet('sheet-smart-search'); if(window.app) window.app.openAccountLedger('${a.id}');" style="padding: 14px 16px; border-bottom: 1px solid var(--md-surface-variant); display: flex; align-items: center; gap: 14px; cursor: pointer;"><div class="icon-circle" style="width: 40px; height: 40px; background: rgba(0, 97, 164, 0.1); color: var(--md-primary); box-shadow: none; flex-shrink: 0;"><span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span></div><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${UI.highlightText(a.name || 'Account', query)}</strong><small style="color: var(--md-text-muted);">${a.type || 'Bank'}</small></div><span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span></div>`;
+                html += `<div class="tap-target" onclick="UI.closeBottomSheet('sheet-smart-search'); if(window.app) window.app.openAccountLedger('${window.escJsAttr ? window.escJsAttr(a.id) : String(a.id || '')}');" style="padding: 14px 16px; border-bottom: 1px solid var(--md-surface-variant); display: flex; align-items: center; gap: 14px; cursor: pointer;"><div class="icon-circle" style="width: 40px; height: 40px; background: rgba(0, 97, 164, 0.1); color: var(--md-primary); box-shadow: none; flex-shrink: 0;"><span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span></div><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${UI.highlightText(a.name || 'Account', query)}</strong><small style="color: var(--md-text-muted);">${window.escHtml ? window.escHtml(a.type || 'Bank') : String(a.type || 'Bank')}</small></div><span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span></div>`;
             });
             if (filtered.length === 0) {
                 html = `<div style="padding: 32px 16px; text-align: center; color: var(--md-text-muted);">No matching accounts found.</div>`;
@@ -5009,13 +5601,13 @@ const UI = {
             }
         });
         if (lastRate !== null) {
-            const itemName = itemObj ? String(itemObj.name || 'Item History').replace(/'/g, "\\'").replace(/"/g, "&quot;") : 'Item History';
+            const itemName = itemObj ? String(itemObj.name || 'Item History') : 'Item History';
             const dateObj = new Date(lastDate);
             const dateStr = dateObj.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
             const rateLabel = isSales ? 'Last sold' : 'Last bought';
             return {
                 price: lastRate,
-                msg: `<div class="smart-rate-hint" style="margin-top: 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); const card=this.closest('.item-entry-card'); const rEl=card&&card.querySelector('.row-rate'); if(rEl){rEl.value='${lastRate}'; rEl.dispatchEvent(new Event('input',{bubbles:true}));}" style="color: var(--md-primary); font-weight: 700; font-size: 11px; background: rgba(0,97,164,0.1); padding: 3px 8px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 13px;">history</span> ${rateLabel}: ₹${lastRate} (${dateStr})</span><span class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${String(itemId || '').replace(/'/g, "\\'")}', '${String(itemName || '').replace(/'/g, "\\'")}');" style="color: var(--md-text-muted); font-size: 11px; font-weight: 600; cursor: pointer;">History</span></div>`
+                msg: `<div class="smart-rate-hint" style="margin-top: 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); const card=this.closest('.item-entry-card'); const rEl=card&&card.querySelector('.row-rate'); if(rEl){rEl.value='${window.escJsAttr ? window.escJsAttr(lastRate) : lastRate}'; rEl.dispatchEvent(new Event('input',{bubbles:true}));}" style="color: var(--md-primary); font-weight: 700; font-size: 11px; background: rgba(0,97,164,0.1); padding: 3px 8px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 13px;">history</span> ${rateLabel}: ₹${lastRate} (${dateStr})</span><span class="tap-target" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); if(window.triggerItemLedgerFromForm) window.triggerItemLedgerFromForm('${window.escJsAttr ? window.escJsAttr(itemId) : String(itemId || '')}', '${window.escJsAttr ? window.escJsAttr(itemName) : String(itemName || '')}');" style="color: var(--md-text-muted); font-size: 11px; font-weight: 600; cursor: pointer;">History</span></div>`
             };
         }
         return { price: defaultPrice, msg: '' };
@@ -5096,13 +5688,14 @@ const UI = {
                     </div>
                     <div class="item-extra-strip" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--md-outline-variant); display: flex; flex-direction: column; gap: 4px;">
                         ${prefix === 'sales' ? `
-                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                             <div style="display:flex; align-items:center; gap:4px;">
                                 <span style="font-size:11px; color:var(--md-text-muted); font-weight:600;">Buy: ₹</span>
-                                <input type="text" inputmode="decimal" class="row-item-buyprice" value="${item.buyPrice || 0}" step="any" oninput="UI.calcSalesTotals();" style="width:78px; padding:2px 4px; font-size:12px; font-weight:700; border:none; border-bottom:1px solid var(--md-outline-variant); background:transparent; border-radius:0; color:var(--md-on-surface);">
+                                <input type="text" inputmode="decimal" class="row-item-buyprice" value="${item.buyPrice || 0}" step="any" oninput="UI.calcSalesTotals();" style="width:72px; padding:2px 4px; font-size:12px; font-weight:700; border:none; border-bottom:1px solid var(--md-outline-variant); background:transparent; border-radius:0; color:var(--md-on-surface);">
                             </div>
-                            <span class="live-margin" style="font-size:11px; font-weight:700;"></span>
+                            <span class="live-margin" style="font-size:11px; font-weight:700; text-align:right;"></span>
                         </div>
+                        <span class="live-stock-pill" style="display:block; font-size:11px; font-weight:700; margin-top:2px;"></span>
                         ` : `<input type="hidden" class="row-item-buyprice" value="${item.buyPrice || 0}">`}
                         ${item.msgHtml}
                         ${item.conversionHtml}
@@ -5218,7 +5811,7 @@ const UI = {
         // ENTERPRISE FIX: Route the bottom sheet lists through the Virtualizer so they never freeze!
         UI.renderVirtualList(container, ledgers, (l) => {
             return `
-            <li class="virtual-item tap-target" onclick="if(window.UI) window.UI.selectLedger('${l.id}', '${String(l.name || '').replace(/'/g, "\\'").replace(/"/g, "&quot;")}', '${prefix}')">
+            <li class="virtual-item tap-target" onclick="if(window.UI) window.UI.selectLedger('${window.escJsAttr ? window.escJsAttr(l.id) : String(l.id || '')}', '${window.escJsAttr ? window.escJsAttr(l.name || '') : String(l.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}', '${window.escJsAttr ? window.escJsAttr(prefix) : String(prefix || '')}')">
                 <div><div class="large-text">${window.escHtml(l.name || 'Unnamed')}</div><small class="color-primary">${window.escHtml(l.phone || 'No Phone')}</small></div>
             </li>`;
         }, emptyHTML);
@@ -5331,8 +5924,8 @@ const UI = {
             const price = parseFloat(isPurchase ? (item.buyPrice || 0) : (item.sellPrice || 0)) || 0;
             const currentStock = parseFloat(item.stock) || 0;
             const minStock = parseFloat(item.minStock) || 0;
-            // 🚨 FIX: Sync visual badge with Reorder Report math (strictly less than minimum!)
-            const isLowStock = !item.skipStockTracking && minStock > 0 && currentStock < minStock;
+            // Sync visual badge with Inventory & Reorder Report math (<= minStock)
+            const isLowStock = !item.skipStockTracking && minStock > 0 && currentStock <= minStock;
             
             const rawGst = parseFloat(item.stockGst);
             const rawNon = parseFloat(item.stockNonGst);
@@ -5345,11 +5938,11 @@ const UI = {
             const checked = isSelected ? 'checked' : '';
             
             return `
-            <div class="m3-card tap-target" style="background: ${bg}; padding: 12px 16px; margin-bottom: 8px; border-radius: 12px; border: 1px solid ${isSelected ? 'var(--md-primary)' : 'var(--md-outline-variant)'}; display: flex; align-items: center; justify-content: space-between; gap: 12px; transition: all 0.2s;" onclick="if(window.UI) window.UI.toggleProductSelection(this, '${item.id}', '${String(item.name || '').replace(/'/g, "\\'").replace(/"/g, "&quot;")}', ${price}, ${item.gst || 0}, '${String(item.uom || '').replace(/'/g, "\\'")}', '${String(item.hsn || '').replace(/'/g, "\\'")}', ${item.buyPrice || 0})">
+            <div class="m3-card tap-target" style="background: ${bg}; padding: 12px 16px; margin-bottom: 8px; border-radius: 12px; border: 1px solid ${isSelected ? 'var(--md-primary)' : 'var(--md-outline-variant)'}; display: flex; align-items: center; justify-content: space-between; gap: 12px; transition: all 0.2s;" data-sollo-action="toggle-product-select" data-id="${window.escAttr ? window.escAttr(item.id) : ''}" data-name="${window.escAttr ? window.escAttr(item.name || '') : ''}" data-price="${price}" data-gst="${item.gst || 0}" data-uom="${window.escAttr ? window.escAttr(item.uom || '') : ''}" data-hsn="${window.escAttr ? window.escAttr(item.hsn || '') : ''}" data-buyprice="${item.buyPrice || 0}">
                 <div style="flex: 1; min-width: 0;">
                     <strong style="font-size: 15px; color: ${isSelected ? 'var(--md-primary)' : 'var(--md-on-surface)'}; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px;">${window.UI.highlightText(item.name || 'Unnamed Product', searchTerm)}</strong>
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                        <span style="font-size: 11px; font-weight: 800; color: ${isLowStock ? 'var(--md-error)' : 'var(--md-text-muted)'}; background: ${isLowStock ? 'rgba(186, 26, 26, 0.08)' : 'var(--md-surface-variant)'}; padding: 2px 6px; border-radius: 4px;">Tot: ${currentStock} ${item.uom || ''}</span>
+                        <span style="font-size: 11px; font-weight: 800; color: ${isLowStock ? 'var(--md-error)' : 'var(--md-text-muted)'}; background: ${isLowStock ? 'rgba(186, 26, 26, 0.08)' : 'var(--md-surface-variant)'}; padding: 2px 6px; border-radius: 4px;">Tot: ${currentStock} ${window.escHtml ? window.escHtml(item.uom || '') : (item.uom || '')}</span>
                         <strong style="font-size: 13px; color: var(--md-on-surface);">₹${price.toFixed(2)}</strong>
                     </div>
                 </div>
@@ -5441,6 +6034,7 @@ const UI = {
             const bal = balanceCache[ledger.id] || 0;
             if (bal > 0.01) {
                 reportData.push({
+                    id: ledger.id,
                     name: ledger.name || 'Unknown',
                     phone: ledger.phone || 'N/A',
                     balance: bal
@@ -5538,8 +6132,8 @@ const UI = {
         }
 
         dailyActivity.sort((a, b) => {
-            const timeA = parseInt(a.time.split('-').pop()) || 0;
-            const timeB = parseInt(b.time.split('-').pop()) || 0;
+            const timeA = parseInt(String(a.time || '').split('-').pop(), 10) || 0;
+            const timeB = parseInt(String(b.time || '').split('-').pop(), 10) || 0;
             return timeB - timeA;
         });
 
@@ -5587,7 +6181,8 @@ const UI = {
         let stockLoss = 0;
 
         (window.UI.state.rawData.sales || []).forEach(s => {
-            if ((!activeFirmId || s.firmId === activeFirmId) && s.date >= startDate && s.date <= endDate && s.status !== 'Open' && s.status !== 'Cancelled') {
+            const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+            if ((!activeFirmId || s.firmId === activeFirmId) && pDate >= startDate && pDate <= endDate && s.status !== 'Open' && s.status !== 'Cancelled') {
                 const modifier = s.documentType === 'return' ? -1 : 1;
                 const netSales = Math.abs(parseFloat(s.grandTotal) || 0) - Math.abs(parseFloat(s.totalGst) || 0);
                 const isGST = s.invoiceType !== 'Non-GST';
@@ -5631,9 +6226,10 @@ const UI = {
         if (UI.state.rawData.adjustments) {
             UI.state.rawData.adjustments.forEach(adj => {
                 if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= startDate && adj.date <= endDate) {
-                    const product = UI.state.rawData.items.find(i => String(i.id) === String(adj.itemId));
+                    const product = (UI.state.rawData.items || []).find(i => String(i.id) === String(adj.itemId));
                     if (product && product.skipStockTracking) return;
-                    const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
+                    const historicalCost = parseFloat(adj.buyPrice) || (product ? parseFloat(product.buyPrice) || 0 : 0);
+                    const value = Math.abs(parseFloat(adj.qty) || 0) * Math.abs(historicalCost);
                     if (adj.type === 'reduce') stockLoss += value;
                     else if (adj.type === 'add') stockGain += value;
                 }
@@ -5711,7 +6307,7 @@ const UI = {
 
         if (startEl && !startEl.dataset.bsInit) {
             startEl.dataset.bsInit = '1';
-            startEl.value = (asOfDate || today).slice(0, 8) + '01';
+            if (!startEl.value) startEl.value = (asOfDate || today).slice(0, 8) + '01';
         }
         const inRange = (dStr) => Boolean(dStr && dStr <= asOfDate);
         window.UI.state.bsBreakdown = { stock: [], debtors: [], creditors: [], custAdv: [], suppAdv: [], bank: [], cash: [] };
@@ -5784,18 +6380,20 @@ const UI = {
         if (outputTax > inputTax) netTaxLiability = outputTax - inputTax;
         else netTaxReceivable = inputTax - outputTax;
         let cashInHand = 0, bankAccounts = 0;
+        const bsCashId = window.getCashAccountId ? window.getCashAccountId(activeFirmId) : 'cash';
+        const isCashId5 = window.isCashAccountId || ((id) => !id || String(id) === 'cash' || String(id).startsWith('cash_'));
         const allFirmAccs = (UI.state.rawData.accounts || []).filter(a => !activeFirmId || a.firmId === activeFirmId);
-        if (!allFirmAccs.some(a => a.id === 'cash')) allFirmAccs.unshift({ id: 'cash', name: 'Default Cash Drawer', type: 'Cash', openingBalance: 0 });
+        if (!allFirmAccs.some(a => String(a.id) === bsCashId || isCashId5(a.id))) allFirmAccs.unshift({ id: bsCashId, name: 'Default Cash Drawer', type: 'Cash', openingBalance: 0 });
         allFirmAccs.forEach(a => {
             let bal = parseFloat(a.openingBalance) || 0;
             (UI.state.rawData.cashbook || []).forEach(c => {
-                const cAcc = c.accountId || 'cash';
-                if (cAcc === a.id && inRange(c.date) && (!activeFirmId || c.firmId === activeFirmId)) {
+                const cAcc = isCashId5(c.accountId) ? bsCashId : String(c.accountId);
+                if (String(cAcc) === String(a.id) && inRange(c.date) && (!activeFirmId || c.firmId === activeFirmId)) {
                     bal += c.type === 'in' ? (parseFloat(c.amount) || 0) : -(parseFloat(c.amount) || 0);
                 }
             });
             if (Math.abs(bal) > 0.001) {
-                if (a.id === 'cash' || String(a.type).toLowerCase() === 'cash') { cashInHand += bal; window.UI.state.bsBreakdown.cash.push({ id: a.id, name: a.name || 'Cash Drawer', desc: 'Cash Drawer', amount: bal }); }
+                if (isCashId5(a.id) || String(a.type).toLowerCase() === 'cash') { cashInHand += bal; window.UI.state.bsBreakdown.cash.push({ id: a.id, name: a.name || 'Cash Drawer', desc: 'Cash Drawer', amount: bal }); }
                 else { bankAccounts += bal; window.UI.state.bsBreakdown.bank.push({ id: a.id, name: a.name, desc: a.accountNumber || 'Bank/Wallet', amount: bal }); }
             }
         });
@@ -6030,7 +6628,8 @@ const UI = {
             let indirectIncome = 0, indirectExpense = 0, stockLoss = 0, stockGain = 0;
 
             UI.state.rawData.sales.forEach(s => {
-                if ((!activeFirmId || s.firmId === activeFirmId) && s.date >= start && s.date <= end && s.status !== 'Open' && s.status !== 'Cancelled') {
+                const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+                if ((!activeFirmId || s.firmId === activeFirmId) && pDate >= start && pDate <= end && s.status !== 'Open' && s.status !== 'Cancelled') {
                     const modifier = s.documentType === 'return' ? -1 : 1;
                     totalRevenue += (Math.abs(parseFloat(s.grandTotal) || 0) - Math.abs(parseFloat(s.totalGst) || 0)) * modifier;
                     (s.items || []).forEach(item => totalCOGS += (Math.abs(parseFloat(item.qty) || 0) * Math.abs(parseFloat(item.buyPrice) || 0)) * modifier);
@@ -6041,26 +6640,28 @@ const UI = {
                 if ((!activeFirmId || e.firmId === activeFirmId) && e.date >= start && e.date <= end) totalExpenses += parseFloat(e.amount) || 0;
             });
             
-            UI.state.rawData.cashbook.forEach(c => {
+            const pdfPartyIds = new Set();
+            (UI.state.rawData.ledgers || []).forEach(l => { if (l.id !== undefined && l.id !== null) pdfPartyIds.add(String(l.id)); });
+            (UI.state.rawData.sales || []).forEach(s => { if (s.customerId !== undefined && s.customerId !== null) pdfPartyIds.add(String(s.customerId)); });
+            (UI.state.rawData.purchases || []).forEach(p => { if (p.supplierId !== undefined && p.supplierId !== null) pdfPartyIds.add(String(p.supplierId)); });
+            (UI.state.rawData.cashbook || []).forEach(c => {
                 if ((!activeFirmId || c.firmId === activeFirmId) && c.date >= start && c.date <= end && !c.invoiceRef && !c.linkedInvoice) {
-                    const isCustomerOrSupplier = UI.state.rawData.ledgers.some(l => String(l.id) === String(c.ledgerId)) || 
-                                                 UI.state.rawData.sales.some(s => String(s.customerId) === String(c.ledgerId)) || 
-                                                 UI.state.rawData.purchases.some(p => String(p.supplierId) === String(c.ledgerId));
+                    const isCustomerOrSupplier = c.ledgerId !== undefined && c.ledgerId !== null && pdfPartyIds.has(String(c.ledgerId));
                     const ledgerName = (c.ledgerName || '').toLowerCase();
                     const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
-                if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
+                    if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
                         if (c.type === 'in') indirectIncome += parseFloat(c.amount) || 0;
                         else if (c.type === 'out') indirectExpense += parseFloat(c.amount) || 0;
                     }
                 }
             });
-            
             if (UI.state.rawData.adjustments) {
                 UI.state.rawData.adjustments.forEach(adj => {
                     if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= start && adj.date <= end) {
-                        const product = UI.state.rawData.items.find(i => String(i.id) === String(adj.itemId));
+                        const product = (UI.state.rawData.items || []).find(i => String(i.id) === String(adj.itemId));
                         if (product && product.skipStockTracking) return;
-                        const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
+                        const historicalCost = parseFloat(adj.buyPrice) || (product ? parseFloat(product.buyPrice) || 0 : 0);
+                        const value = Math.abs(parseFloat(adj.qty) || 0) * Math.abs(historicalCost);
                         if (adj.type === 'reduce') stockLoss += value;
                         else if (adj.type === 'add') stockGain += value;
                     }
@@ -6170,8 +6771,8 @@ const UI = {
             if (dailyActivity.length === 0) return window.Utils.alertModal("No data to export for this date.");
 
             dailyActivity.sort((a, b) => {
-                const timeA = parseInt(a.time.split('-').pop()) || 0;
-                const timeB = parseInt(b.time.split('-').pop()) || 0;
+                const timeA = parseInt(String(a.time || '').split('-').pop(), 10) || 0;
+                const timeB = parseInt(String(b.time || '').split('-').pop(), 10) || 0;
                 return timeB - timeA;
             });
 
@@ -6189,7 +6790,7 @@ const UI = {
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            setTimeout(() => { URL.revokeObjectURL(url); }, 1000); 
+            setTimeout(() => { URL.revokeObjectURL(url); }, 15000); 
         } catch (e) {
             if (window.Utils) window.Utils.alertModal(e.message, "CSV Error");
         }
@@ -6206,7 +6807,8 @@ const UI = {
             let indirectIncome = 0, indirectExpense = 0, stockLoss = 0, stockGain = 0;
 
             UI.state.rawData.sales.forEach(s => {
-                if ((!activeFirmId || s.firmId === activeFirmId) && s.date >= start && s.date <= end && s.status !== 'Open' && s.status !== 'Cancelled') {
+                const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+                if ((!activeFirmId || s.firmId === activeFirmId) && pDate >= start && pDate <= end && s.status !== 'Open' && s.status !== 'Cancelled') {
                     const modifier = s.documentType === 'return' ? -1 : 1;
                     totalRevenue += (Math.abs(parseFloat(s.grandTotal) || 0) - Math.abs(parseFloat(s.totalGst) || 0)) * modifier;
                     (s.items || []).forEach(item => totalCOGS += (Math.abs(parseFloat(item.qty) || 0) * Math.abs(parseFloat(item.buyPrice) || 0)) * modifier);
@@ -6217,36 +6819,36 @@ const UI = {
                 if ((!activeFirmId || e.firmId === activeFirmId) && e.date >= start && e.date <= end) totalExpenses += parseFloat(e.amount) || 0;
             });
             
-            UI.state.rawData.cashbook.forEach(c => {
+            const csvPartyIds = new Set();
+            (UI.state.rawData.ledgers || []).forEach(l => { if (l.id !== undefined && l.id !== null) csvPartyIds.add(String(l.id)); });
+            (UI.state.rawData.sales || []).forEach(s => { if (s.customerId !== undefined && s.customerId !== null) csvPartyIds.add(String(s.customerId)); });
+            (UI.state.rawData.purchases || []).forEach(p => { if (p.supplierId !== undefined && p.supplierId !== null) csvPartyIds.add(String(p.supplierId)); });
+            (UI.state.rawData.cashbook || []).forEach(c => {
                 if ((!activeFirmId || c.firmId === activeFirmId) && c.date >= start && c.date <= end && !c.invoiceRef && !c.linkedInvoice) {
-                    const isCustomerOrSupplier = UI.state.rawData.ledgers.some(l => String(l.id) === String(c.ledgerId)) || 
-                                                 UI.state.rawData.sales.some(s => String(s.customerId) === String(c.ledgerId)) || 
-                                                 UI.state.rawData.purchases.some(p => String(p.supplierId) === String(c.ledgerId));
+                    const isCustomerOrSupplier = c.ledgerId !== undefined && c.ledgerId !== null && csvPartyIds.has(String(c.ledgerId));
                     const ledgerName = (c.ledgerName || '').toLowerCase();
                     const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
-                if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
+                    if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
                         if (c.type === 'in') indirectIncome += parseFloat(c.amount) || 0;
                         else if (c.type === 'out') indirectExpense += parseFloat(c.amount) || 0;
                     }
                 }
             });
-            
             if (UI.state.rawData.adjustments) {
                 UI.state.rawData.adjustments.forEach(adj => {
                     if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= start && adj.date <= end) {
-                        const product = UI.state.rawData.items.find(i => String(i.id) === String(adj.itemId));
+                        const product = (UI.state.rawData.items || []).find(i => String(i.id) === String(adj.itemId));
                         if (product && product.skipStockTracking) return;
-                        const value = Math.abs(parseFloat(adj.qty) || 0) * (product ? parseFloat(product.buyPrice) || 0 : 0);
+                        const historicalCost = parseFloat(adj.buyPrice) || (product ? parseFloat(product.buyPrice) || 0 : 0);
+                        const value = Math.abs(parseFloat(adj.qty) || 0) * Math.abs(historicalCost);
                         if (adj.type === 'reduce') stockLoss += value;
                         else if (adj.type === 'add') stockGain += value;
                     }
                 });
             }
-
             const grossProfit = (totalRevenue + indirectIncome + stockGain) - totalCOGS;
             const totalOperatingCosts = totalExpenses + indirectExpense + stockLoss;
             const netProfit = grossProfit - totalOperatingCosts;
-
             let csv = `Profit & Loss Statement (${start} to ${end})\n\n`;
             csv += `Account,Amount (INR)\n`;
             csv += `"Total Net Revenue","${totalRevenue.toFixed(2)}"\n`;
@@ -6267,7 +6869,7 @@ const UI = {
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
+            setTimeout(() => { URL.revokeObjectURL(url); }, 15000);
         } catch (e) {
             if (window.Utils) window.Utils.alertModal(e.message, "CSV Error");
         }
@@ -6374,6 +6976,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else if (action === 'activity' && window.UI) {
                     const target = btn.getAttribute('data-target');
                     if (target === 'activity-expense-ledger') {
+                        const expB = document.getElementById('return-to-dash-expense-banner');
+                        if (expB) expB.style.display = 'none';
                         const qEl = document.getElementById('search-expenses');
                         if (qEl) qEl.value = '';
                         if (window.resetExpensesFilters) window.resetExpensesFilters();
@@ -6438,6 +7042,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (window.UI) {
                             const target = btn.getAttribute('data-target');
                             if (target === 'activity-expense-ledger') {
+                                const expB = document.getElementById('return-to-dash-expense-banner');
+                                if (expB) expB.style.display = 'none';
                                 const qEl = document.getElementById('search-expenses');
                                 if (qEl) qEl.value = '';
                                 if (window.resetExpensesFilters) window.resetExpensesFilters();
@@ -6573,6 +7179,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 switch (action) {
                     case 'profile':
+                        if (window.app && window.app.loadFirms) window.app.loadFirms();
                         if (window.UI) window.UI.openActivity('activity-business-profile');
                         break;
                     case 'defaulters':
@@ -7684,13 +8291,14 @@ document.addEventListener('visibilitychange', () => {
     }
     else if (document.visibilityState === 'visible') {
         if (window.UI) {
+            if (window.UI._lastChartData) window.UI._pendingChartData = window.UI._lastChartData;
             const hasOverlayOpen = document.querySelector('.activity-screen.open, .bottom-sheet.open, #sheet-party-due-aging');
             if (!hasOverlayOpen) {
                 window.UI.resetStatusBarColor();
                 const isDashboardActive = document.getElementById('tab-dashboard')?.classList.contains('active-screen');
                 if (isDashboardActive) {
                     setTimeout(() => { window.UI.renderDashboard(); }, 150);
-                    setTimeout(() => { if (window.UI.safeResizeChart) window.UI.safeResizeChart(); }, 450);
+                    setTimeout(() => { if (window.UI.safeResizeChart) window.UI.safeResizeChart(true); }, 450);
                 }
             }
         }
@@ -7887,7 +8495,6 @@ window.quickUpdateStatus = async function(storeName, docId, newStatus) {
     if (!window.getRecordById || !window.saveRecord) return;
     
     if (window.UI) window.UI.triggerHaptic('medium');
-    if (window.Utils) window.Utils.showToast("Updating status... ⏳");
 
     // Fetch the live document directly from the database
     const doc = await window.getRecordById(storeName, docId);
@@ -7900,6 +8507,7 @@ window.quickUpdateStatus = async function(storeName, docId, newStatus) {
         doc.shippedDate = todayStr;
     } else if (newStatus === 'Completed') {
         doc.completedDate = todayStr;
+        if (!doc.shippedDate) doc.shippedDate = todayStr;
     }
 
     // Save using the secure transaction engine so stock updates safely!
@@ -7933,7 +8541,7 @@ window.openInvoiceOverview = function(type, id) {
         const storeKey = type === 'purchase' ? 'purchases' : type;
         const dataList = window.UI?.state?.rawData[storeKey];
         if(!dataList) return window.Utils.showToast("Data not found");
-        const doc = dataList.find(d => d.id === id);
+        const doc = dataList.find(d => String(d.id) === String(id));
         if(!doc) return window.Utils.showToast("Document not found");
 
         const isSales = type === 'sales';
@@ -7961,7 +8569,7 @@ window.openInvoiceOverview = function(type, id) {
         // 2. STATUS & BALANCES
         let totalPaid = 0;
         let lastPaymentDate = null;
-        const uniqueRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.poNo, doc.id].filter(Boolean))];
+        const uniqueRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.poNo, doc.id].filter(Boolean).map(String))];
         (window.UI?.state?.rawData?.cashbook || []).forEach(c => {
             if (partyId && c.ledgerId && String(c.ledgerId) !== String(partyId)) return;
             const legacyRef = c.invoiceRef || c.linkedInvoice;
@@ -7970,13 +8578,11 @@ window.openInvoiceOverview = function(type, id) {
                 if (refs.some(r => uniqueRefs.includes(r))) {
                     let allocAmt = 0;
                     if (c.allocationMap) {
-                        uniqueRefs.forEach(uRef => { if (c.allocationMap[uRef] !== undefined) allocAmt += parseFloat(c.allocationMap[uRef]) || 0; });
+                        uniqueRefs.forEach(uRef => { if (c.allocationMap[uRef] !== undefined) allocAmt += Math.abs(parseFloat(c.allocationMap[uRef]) || 0); });
                     }
-                    if (allocAmt === 0) allocAmt = (parseFloat(c.amount) || 0) / (refs.length || 1);
+                    if (allocAmt === 0) allocAmt = Math.abs(parseFloat(c.amount) || 0) / (refs.length || 1);
                     const sign = isSales ? (c.type === 'in' ? 1 : -1) : (c.type === 'out' ? 1 : -1);
                     totalPaid += (allocAmt * sign);
-                    
-                    // Log the date of the most recent payment
                     if (c.date) {
                         if (!lastPaymentDate || new Date(c.date) > new Date(lastPaymentDate)) {
                             lastPaymentDate = c.date;
@@ -7987,77 +8593,13 @@ window.openInvoiceOverview = function(type, id) {
         });
         let returnTotal = 0;
         (dataList || []).forEach(d => {
-            if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && uniqueRefs.includes(d.orderNo)) {
+            if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && uniqueRefs.includes(String(d.orderNo))) {
                 returnTotal += Math.abs(parseFloat(d.grandTotal) || 0);
             }
         });
         const grandTotal = Math.abs(parseFloat(doc.grandTotal || doc.amount || 0));
         totalPaid += returnTotal;
-        let advanceAppliedToThisInvoice = 0;
-        if (doc.documentType !== 'return' && totalPaid < grandTotal - 0.01 && partyId) {
-            const partyObj = (window.UI?.state?.rawData?.ledgers || []).find(l => String(l.id) === String(partyId));
-            const ob = partyObj ? (parseFloat(partyObj.openingBalance) || 0) : 0;
-            const bType = partyObj ? String(partyObj.balanceType || '').toLowerCase() : '';
-            let trueBalance = 0;
-            if (isNonGST) {
-                trueBalance = isSales
-                    ? ((bType.includes('pay') || bType.includes('credit')) ? -ob : ob)
-                    : ((bType.includes('receive') || bType.includes('debit')) ? -ob : ob);
-            }
-            const partyKey = isSales ? 'customerId' : 'supplierId';
-            const fastReturnMap = {};
-            (dataList || []).forEach(d => {
-                if (String(d[partyKey]) === String(partyId) && d.status !== 'Open' && d.status !== 'Cancelled') {
-                    const dAmt = Math.abs(parseFloat(d.grandTotal) || 0);
-                    if ((d.invoiceType === 'Non-GST') === isNonGST) {
-                        trueBalance += (d.documentType === 'return' ? -dAmt : dAmt);
-                    }
-                    if (d.documentType === 'return' && d.orderNo) {
-                        fastReturnMap[d.orderNo] = (fastReturnMap[d.orderNo] || 0) + dAmt;
-                    }
-                }
-            });
-            const fastPaymentMap = {};
-            (window.UI?.state?.rawData?.cashbook || []).forEach(c => {
-                if (String(c.ledgerId) === String(partyId)) {
-                    let isNonRec = c.taxPool === 'Non-GST';
-                    const lRef = c.invoiceRef || c.linkedInvoice;
-                    if (!c.taxPool || c.taxPool === 'All') {
-                        isNonRec = true;
-                        if (lRef) {
-                            const fRef = String(lRef).split(',')[0].trim();
-                            const lDoc = (dataList || []).find(d => d.id === fRef || d.invoiceNo === fRef || d.poNo === fRef || d.orderNo === fRef || String(d.id).endsWith(fRef));
-                            if (lDoc && lDoc.invoiceType !== 'Non-GST') isNonRec = false;
-                        }
-                    }
-                    if (isNonRec === isNonGST) {
-                        const cAmt = Math.abs(parseFloat(c.amount) || 0);
-                        trueBalance += isSales ? (c.type === 'in' ? -cAmt : cAmt) : (c.type === 'in' ? cAmt : -cAmt);
-                        const imp = isSales ? (c.type === 'in' ? cAmt : -cAmt) : (c.type === 'out' ? cAmt : -cAmt);
-                        if (lRef && imp > 0) {
-                            const refs = String(lRef).split(',').map(r => r.trim()).filter(Boolean);
-                            let remPay = imp;
-                            refs.forEach(ref => {
-                                const lDoc = (dataList || []).find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
-                                let appAmt = 0;
-                                if (c.allocationMap && c.allocationMap[ref] !== undefined) {
-                                    appAmt = parseFloat(c.allocationMap[ref]) || 0;
-                                    if (appAmt > 0) remPay = Math.max(0, remPay - appAmt);
-                                } else {
-                                    const dTot = lDoc ? Math.abs(parseFloat(lDoc.grandTotal) || 0) : (imp / (refs.length || 1));
-                                    appAmt = Math.min(dTot, remPay);
-                                    if (appAmt > 0) remPay -= appAmt;
-                                }
-                                if (appAmt > 0) fastPaymentMap[ref] = (fastPaymentMap[ref] || 0) + appAmt;
-                            });
-                            if (remPay > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) fastPaymentMap[refs[0]] = (fastPaymentMap[refs[0]] || 0) + remPay;
-                        }
-                    }
-                }
-            });
-            const pDocs = (dataList || []).filter(d => String(d[partyKey]) === String(partyId) && d.documentType !== 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && (d.invoiceType === 'Non-GST') === isNonGST);
-            // (Global advance auto-offset disabled; explicit allocations + returns applied above)
-        }
+        const advanceAppliedToThisInvoice = 0;
         const balance = doc.documentType === 'return' ? 0 : Math.max(0, grandTotal - totalPaid);
 
         let statusText = doc.status || 'Saved';
@@ -8085,7 +8627,7 @@ window.openInvoiceOverview = function(type, id) {
             bannerStatusText = `PAID • ${isSales ? 'NOT DISPATCHED' : 'NOT RECEIVED'}`;
         } else if (statusText === 'Paid' && safePaidDate) {
             bannerStatusText = `PAID • ${safePaidDate}`;
-        } else if (safeCompDate && doc.status === 'Completed') {
+        } else if (safeCompDate && doc.status === 'Completed' && balance <= 0.01) {
             bannerStatusText = `COMPLETED • ${safeCompDate}`;
         } else if (statusText === 'Partially Paid' && doc.status === 'Unpaid') {
             bannerStatusText = `PARTIALLY PAID • ${isSales ? 'NOT DISPATCHED' : 'NOT RECEIVED'}`;
@@ -8188,7 +8730,7 @@ window.openInvoiceOverview = function(type, id) {
             const refs = String(c.invoiceRef || c.linkedInvoice || '').split(',').map(r => r.trim());
             return refs.some(r => uniqueRefs.includes(r));
         });
-        const linkedReturns = doc.documentType === 'return' ? [] : (dataList || []).filter(d => d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && uniqueRefs.includes(d.orderNo));
+        const linkedReturns = doc.documentType === 'return' ? [] : (dataList || []).filter(d => d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && uniqueRefs.includes(d.orderNo) && (!partyId || String(isSales ? d.customerId : d.supplierId) === String(partyId)));
         if (linkedReceipts.length > 0 || linkedReturns.length > 0 || advanceAppliedToThisInvoice > 0.01) {
             linksHTML += `<div style="padding: 0; margin-bottom: 12px;">
                 <div style="font-size: 11px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.5px; padding: 12px 16px 8px 16px; border-bottom: 1px solid var(--md-outline-variant);">Linked Payments & Returns</div>`;
@@ -8234,7 +8776,7 @@ window.openInvoiceOverview = function(type, id) {
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                         <strong style="font-size: 15px; color: ${isMoneyIn ? 'var(--md-success)' : 'var(--md-error)'}; font-variant-numeric: tabular-nums;">${isMoneyIn ? '+' : '-'}₹${window.fmtINR(displayAmt)}</strong>
-                        ${!r.isAutoGenerated ? `<span class="material-symbols-outlined tap-target" title="Unlink from this bill" onclick="event.stopPropagation(); window.unlinkReceiptFromDoc('${r.id}', '${doc.id}', '${type}');" style="font-size: 18px; color: var(--md-text-muted); padding: 4px; border-radius: 50%; background: var(--md-surface-variant);">link_off</span>` : ''}
+                        ${!r.isAutoGenerated ? `<span class="material-symbols-outlined tap-target" title="Unlink from this bill" onclick="event.stopPropagation(); window.unlinkReceiptFromDoc('${window.escJsAttr ? window.escJsAttr(r.id) : String(r.id || '')}', '${window.escJsAttr ? window.escJsAttr(doc.id) : String(doc.id || '')}', '${window.escJsAttr ? window.escJsAttr(type) : String(type || '')}');" style="font-size: 18px; color: var(--md-text-muted); padding: 4px; border-radius: 50%; background: var(--md-surface-variant);">link_off</span>` : ''}
                     </div>
                 </div>`;
             });
@@ -8494,16 +9036,20 @@ window.openInvoiceOverview = function(type, id) {
             payText = isSales ? 'Issue Refund (Out)' : 'Receive Refund (In)';
         }
         
-        const safePartyName = String(partyName).replace(/'/g, "\\'").replace(/"/g, "&quot;");
+        const escJs = (v) => window.escJsAttr ? window.escJsAttr(v) : String(v || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const safePartyName = escJs(partyName);
+        const safePartyId = escJs(partyId);
+        const safeDocId = escJs(doc.id);
+        const safeDocType = escJs(type);
         
         // 🚨 BUG FIX: Removed 'UI.closeActivity' from the payAction! 
         // Now the Payment form opens ON TOP of the preview. When you close the payment form, the preview is still there!
-        const payAction = `if(window.app) { window.app.openNewPayment('${payType}'); setTimeout(async () => { if(window.UI) await UI.selectLedger('${partyId}', '${safePartyName}', 'pay-${payType}'); const sel = document.getElementById('pay-${payType}-invoice-ref'); if(sel) { const opt = Array.from(sel.options).find(o => o.value === '${doc.id}'); if(opt) { opt.selected = true; opt.setAttribute('selected', 'selected'); const b = parseFloat(opt.getAttribute('data-bal')) || ${balance.toFixed(2)}; opt.setAttribute('data-allocated', b.toFixed(2)); const amt = document.getElementById('pay-${payType}-amount'); if(amt) amt.value = b.toFixed(2); if(window.updateSettleTotalUI) window.updateSettleTotalUI('${payType}'); } } }, 350); }`;
+        const payAction = `(async () => { if(!window.app) return; await window.app.openNewPayment('${payType}'); if(window.UI) await UI.selectLedger('${safePartyId}', '${safePartyName}', 'pay-${payType}'); const sel = document.getElementById('pay-${payType}-invoice-ref'); if(sel) { const opt = Array.from(sel.options).find(o => o.value === '${safeDocId}'); if(opt) { opt.selected = true; opt.setAttribute('selected', 'selected'); const b = parseFloat(opt.getAttribute('data-bal')) || ${balance.toFixed(2)}; opt.setAttribute('data-allocated', b.toFixed(2)); const amt = document.getElementById('pay-${payType}-amount'); if(amt) amt.value = b.toFixed(2); if(window.updateSettleTotalUI) window.updateSettleTotalUI('${payType}'); } } })();`;
 
         // 🚨 UX UPGRADE: Professional Dock Styling (Even heights, rounded edges, removed ugly borders!)
         document.getElementById('overview-bottom-bar').innerHTML = `
             <!-- 1. WhatsApp (Quick Send) -->
-            <div class="tap-target" style="width: 52px; height: 52px; border-radius: 14px; background: rgba(37, 211, 102, 0.12); color: #25D366; display: flex; justify-content: center; align-items: center; cursor: pointer; flex-shrink: 0;" onclick="if(window.Utils) window.Utils.shareDocumentWhatsApp('${type}', '${doc.id}');">
+            <div class="tap-target" style="width: 52px; height: 52px; border-radius: 14px; background: rgba(37, 211, 102, 0.12); color: #25D366; display: flex; justify-content: center; align-items: center; cursor: pointer; flex-shrink: 0;" onclick="if(window.Utils) window.Utils.shareDocumentWhatsApp('${safeDocType}', '${safeDocId}');">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
             </div>
             
@@ -8580,6 +9126,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let container = null;
     let isDragging = false;
     let scrollTimer = null;
+    let dragStartIndex = -1;
 
     const onDragStart = (e) => {
         // Find if the user touched an invoice item
@@ -8596,6 +9143,7 @@ document.addEventListener('DOMContentLoaded', () => {
         isDragging = true;
         draggedEl = target;
         container = draggedEl.parentElement;
+        dragStartIndex = container ? Array.from(container.children).indexOf(draggedEl) : -1;
 
         startY = e.type.includes('mouse') ? e.clientY : e.touches[0].clientY;
         initialY = rect.top;
@@ -8670,6 +9218,14 @@ document.addEventListener('DOMContentLoaded', () => {
         
         // Clean up physics variables
         placeholder.remove();
+        const newIndex = container ? Array.from(container.children).indexOf(draggedEl) : -1;
+        if (container && dragStartIndex > -1 && newIndex > -1 && dragStartIndex !== newIndex) {
+            const obsKey = container.id === 'sales-items-body' ? 'salesObservableItems' : (container.id === 'purchase-items-body' ? 'purchaseObservableItems' : null);
+            const obsArr = obsKey ? window[obsKey] : null;
+            if (obsArr && typeof obsArr.moveSilent === 'function') {
+                obsArr.moveSilent(dragStartIndex, newIndex);
+            }
+        }
         draggedEl.style.position = '';
         draggedEl.style.width = '';
         draggedEl.style.top = '';
@@ -8678,6 +9234,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
         draggedEl = null;
         placeholder = null;
+        dragStartIndex = -1;
 
         // Satisfying snap when releasing the card
         if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('medium');
@@ -8814,10 +9371,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; background: var(--md-background, #f8fafc);">
                             ${biz.logo 
                                 ? `<img src="${biz.logo}" style="width: 110px; height: 110px; object-fit: contain; border-radius: 24px; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); background: #ffffff; padding: 8px;" />` 
-                                : `<div style="width: 100px; height: 100px; border-radius: 24px; background: var(--md-primary, #0061a4); color: white; display: flex; align-items: center; justify-content: center; font-size: 42px; font-weight: 900; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(0,97,164,0.3);">${biz.name.charAt(0).toUpperCase()}</div>`
+                                : `<div style="width: 100px; height: 100px; border-radius: 24px; background: var(--md-primary, #0061a4); color: white; display: flex; align-items: center; justify-content: center; font-size: 42px; font-weight: 900; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(0,97,164,0.3);">${window.escHtml(biz.name.charAt(0).toUpperCase())}</div>`
                             }
                             <h2 style="color: var(--md-on-background, #0f172a); font-size: 26px; font-weight: 800; margin: 0 0 8px 0; letter-spacing: -0.5px;">${greeting},</h2>
-                            <h3 style="color: var(--md-primary, #0061a4); font-size: 16px; font-weight: 700; margin: 0 0 40px 0; text-transform: uppercase; letter-spacing: 1px;">${biz.name}</h3>
+                            <h3 style="color: var(--md-primary, #0061a4); font-size: 16px; font-weight: 700; margin: 0 0 40px 0; text-transform: uppercase; letter-spacing: 1px;">${window.escHtml(biz.name)}</h3>
                             
                             <div style="display: flex; flex-direction: column; align-items: center; gap: 12px;">
                                 <div class="loader-spinner" style="width: 36px; height: 36px; border: 4px solid var(--md-surface-variant, #e2e8f0); border-top-color: var(--md-primary, #0061a4); border-radius: 50%; animation: sollo-spin 1s linear infinite;"></div>
@@ -9038,13 +9595,37 @@ window.openSolloSelectModal = function(sel, swapFromOverlay) {
         document.body.appendChild(overlay);
     }
 };
+window.tagSolloCustomSelects = function(root = document) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('select').forEach(sel => {
+        if (sel.disabled || sel.multiple || sel.closest('#sheet-bank-ledger, #sheet-smart-search') || sel.dataset.nativeSelect === '1') {
+            sel.removeAttribute('data-sollo-select');
+        } else {
+            sel.setAttribute('data-sollo-select', '1');
+        }
+    });
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => window.tagSolloCustomSelects());
+else window.tagSolloCustomSelects();
+if (typeof MutationObserver !== 'undefined') {
+    const _selObs = new MutationObserver(() => window.tagSolloCustomSelects());
+    if (document.body) _selObs.observe(document.body, { childList: true, subtree: true });
+    else document.addEventListener('DOMContentLoaded', () => { if (document.body) _selObs.observe(document.body, { childList: true, subtree: true }); });
+}
+document.addEventListener('keydown', function(e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.tagName === 'SELECT' && e.target.getAttribute('data-sollo-select') === '1') {
+        e.preventDefault();
+        window.openSolloSelectModal(e.target);
+    }
+});
 document.addEventListener('click', function(e) {
     if (!e.target || !e.target.closest) return;
     if (e.target.closest('#sheet-bank-ledger, #sheet-smart-search')) return;
     const x = e.clientX;
     const y = e.clientY;
     if (!x && !y) return;
-    const selects = document.querySelectorAll('select');
+    window.tagSolloCustomSelects();
+    const selects = document.querySelectorAll('select[data-sollo-select="1"]');
     for (let i = 0; i < selects.length; i++) {
         const sel = selects[i];
         if (sel.disabled || sel.multiple) continue;
@@ -9393,6 +9974,56 @@ document.addEventListener('click', function(e) {
         }
         if (action === 'invoice-overview') {
             if (window.openInvoiceOverview) window.openInvoiceOverview(el.dataset.type || 'sales', el.dataset.id || '', el.dataset.doctype || 'invoice');
+            return;
+        }
+        if (action === 'toggle-product-select') {
+            if (window.UI && window.UI.toggleProductSelection) {
+                window.UI.toggleProductSelection(
+                    el,
+                    el.dataset.id || '',
+                    el.dataset.name || '',
+                    parseFloat(el.dataset.price) || 0,
+                    parseFloat(el.dataset.gst) || 0,
+                    el.dataset.uom || '',
+                    el.dataset.hsn || '',
+                    parseFloat(el.dataset.buyprice) || 0
+                );
+            }
+            return;
+        }
+        if (action === 'share-doc-wa') {
+            e.stopPropagation();
+            if (window.Utils && window.Utils.shareDocumentWhatsApp) window.Utils.shareDocumentWhatsApp(el.dataset.type || 'sales', el.dataset.id || '');
+            return;
+        }
+        if (action === 'gen-doc-pdf') {
+            e.stopPropagation();
+            if (window.app) {
+                window.app.state.currentEditId = el.dataset.id || '';
+                window.app.generatePDF(el.dataset.type || 'sales');
+            }
+            return;
+        }
+        if (action === 'open-expense') {
+            if (window.app && window.app.openForm) window.app.openForm('expense', el.dataset.id || '');
+            return;
+        }
+        if (action === 'gen-expense-pdf') {
+            e.stopPropagation();
+            if (window.Utils && window.Utils.generateExpenseVoucherPDF) window.Utils.generateExpenseVoucherPDF(el.dataset.id || '');
+            return;
+        }
+        if (action === 'open-receipt') {
+            if (window.app && window.app.openReceipt) window.app.openReceipt(el.dataset.id || '', el.dataset.type || '');
+            return;
+        }
+        if (action === 'gen-receipt-pdf') {
+            e.stopPropagation();
+            if (window.app && window.app.generateReceiptPDF) window.app.generateReceiptPDF(el.dataset.id || '');
+            return;
+        }
+        if (action === 'open-rate-history') {
+            if (window.app && window.app.openRateCardHistory) window.app.openRateCardHistory(el.dataset.key || '');
             return;
         }
     });

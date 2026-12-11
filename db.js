@@ -1,10 +1,21 @@
+// Global Multi-Firm Cash Drawer Helpers
+window.getCashAccountId = (firmId) => {
+    const f = firmId || (window.app && window.app.state && window.app.state.firmId) || 'firm1';
+    return f === 'firm1' ? 'cash' : `cash_${f}`;
+};
+window.isCashAccountId = (id) => {
+    const s = String(id || '');
+    return !s || s === 'cash' || s.startsWith('cash_');
+};
+
 // ==========================================
 // SOLLO ERP - DATABASE ENGINE (v6.1 Enterprise)
 // ==========================================
 const DB_NAME = 'SOLLO_ERP_DB';
 // ENTERPRISE FIX: Jumped to Version 20 to break the browser deadlock and forcefully build all missing tables!
-const DB_VERSION = 96; 
+const DB_VERSION = 96;
 let db;
+let initDBPromise = null;
 // --- ENTERPRISE FIX: RESILIENT CROSS-TAB SYNC ENGINE ---
 window.dbChannel = null;
 let crossTabSyncTimer = null;
@@ -67,7 +78,8 @@ const initDB = () => {
                     const est = await navigator.storage.estimate();
                     // 🚨 CRITICAL FIX: Prevent Division by Zero in Incognito/Privacy Mode!
                     const percentage = est.quota > 0 ? (est.usage / est.quota) * 100 : 0;
-                    if (percentage > 95) {
+                    if (percentage > 95 && !sessionStorage.getItem('sollo_storage_warned')) {
+                        sessionStorage.setItem('sollo_storage_warned', '1');
                         if (window.Utils) window.Utils.alertModal("Your device storage is over 95% full! The database may fail to save new invoices. Please free up space immediately.", "⚠️ STORAGE CRITICAL");
                     }
                 }
@@ -170,19 +182,22 @@ const initDB = () => {
                 console.warn("⚠️ Database upgrading in another tab. Closing local connection to prevent deadlock!");
                 db.close();
                 db = null;
+                initDBPromise = null;
             };
-            
-            resolve(); 
+            resolve();
         };
         request.onerror = (event) => { console.error("IndexedDB error:", event.target.errorCode); reject(event.target.error); };
     });
 };
-
-// ==========================================
-// STANDARD CRUD OPERATIONS
-// ==========================================
 const ensureDB = async () => {
-    if (!db) await initDB();
+    if (db) return db;
+    if (!initDBPromise) {
+        initDBPromise = initDB().catch(err => {
+            initDBPromise = null;
+            throw err;
+        });
+    }
+    await initDBPromise;
     return db;
 };
 
@@ -305,21 +320,23 @@ const saveRecord = async (storeName, data) => {
         // STRICT ERP LOGIC: ALWAYS update the timestamp on every save/edit so Cloud Sync doesn't overwrite new data!
         data._lastModified = new Date().toISOString();
         
+        const handleWriteErr = (err) => {
+            console.error("Database write error on store:", storeName, err);
+            if (err && err.name === 'QuotaExceededError') {
+                if (window.Utils) window.Utils.alertModal("Device storage is completely full! Empty your recycle bin or delete photos to save data.", "🚨 STORAGE FULL");
+            } else {
+                if (window.Utils) window.Utils.showToast("⚠️ Save failed. Please try again.");
+            }
+            reject(err || new Error('IndexedDB write failed'));
+        };
         const request = store.put(data);
-        request.onsuccess = () => {
+        request.onerror = (event) => handleWriteErr(event.target.error);
+        transaction.oncomplete = () => {
             if (window.triggerCrossTabSync) window.triggerCrossTabSync();
             resolve(data.id || data.firmId);
         };
-        request.onerror = (event) => {
-            // 🚨 ENTERPRISE FIX: The Quota Data-Loss Shield & Performance Fallback!
-            console.error("Database write error on store:", storeName, event.target.error);
-            if (event.target.error && event.target.error.name === 'QuotaExceededError') {
-                if (window.Utils) window.Utils.alertModal("Device storage is completely full! Empty your recycle bin or delete photos to save data.", "🚨 STORAGE FULL");
-            } else {
-                if (window.Utils) window.Utils.showToast("⚠️ Save warning: Retrying write operation.");
-            }
-            reject(request.error);
-        };
+        transaction.onerror = () => handleWriteErr(transaction.error);
+        transaction.onabort = () => handleWriteErr(transaction.error || new Error('IndexedDB transaction aborted'));
     });
 };
 
@@ -344,7 +361,11 @@ const deleteRecordById = async (storeName, id) => {
         }
     } else if (storeName === 'items') {
         const checkItemUsage = (store) => new Promise((resolve) => {
-            const request = db.transaction(store, 'readonly').objectStore(store).index('firmId').openCursor(IDBKeyRange.only(oldRecord.firmId));
+            const os = db.transaction(store, 'readonly').objectStore(store);
+            const hasFirmKey = oldRecord.firmId !== undefined && oldRecord.firmId !== null && oldRecord.firmId !== '';
+            const request = (hasFirmKey && os.indexNames.contains('firmId'))
+                ? os.index('firmId').openCursor(IDBKeyRange.only(oldRecord.firmId))
+                : os.openCursor();
             request.onsuccess = (e) => {
                 const cursor = e.target.result;
                 if (!cursor) return resolve(false);
@@ -386,11 +407,14 @@ const deleteRecordById = async (storeName, id) => {
                         if (oldRecord.discount > 0 && oldSubtotal > 0) oldDiscountRatio = oldRecord.discountType === '%' ? (oldRecord.discount / 100) : (oldRecord.discount / oldSubtotal);
                         const oldUnitPrice = Math.max(0, parseFloat(row.rate) * (1 - oldDiscountRatio));
                         const currStock = Math.max(0, parseFloat(dbItem.stock) || 0);
-                        const currPrice = parseFloat(dbItem.buyPrice) || 0;
+                        const currPrice = Math.max(0, parseFloat(dbItem.buyPrice) || 0);
                         const remStock = currStock - qty;
-                        if (remStock > 0) {
+                        if (remStock > 0.0001 && currPrice > 0) {
                             const revPrice = ((currStock * currPrice) - (qty * oldUnitPrice)) / remStock;
-                            if (revPrice > 0) dbItem.buyPrice = Math.round(revPrice * 100) / 100;
+                            const maxReasonable = Math.max(currPrice, oldUnitPrice) * 3;
+                            if (Number.isFinite(revPrice) && revPrice > 0 && revPrice <= maxReasonable) {
+                                dbItem.buyPrice = Math.round(revPrice * 100) / 100;
+                            }
                         }
                     }
                     let targetPoolIsNonGST = storeName === 'adjustments' ? oldRecord.pool !== 'gst' : isNonGST;
@@ -418,36 +442,49 @@ const deleteRecordById = async (storeName, id) => {
             receipts.forEach(r => {
                 const rRefs = String(r.invoiceRef || '').split(',').map(x => x.trim());
                 const lRefs = String(r.linkedInvoice || '').split(',').map(x => x.trim());
-                    const hasMatch = rRefs.some(ref => uniqueRefs.includes(ref)) || lRefs.some(ref => uniqueRefs.includes(ref));
-                    if (hasMatch && (!partyId || String(r.ledgerId) === String(partyId)) && r.isAutoGenerated) {
-                        if (rRefs.length > 1 || lRefs.length > 1) {
-                            r.invoiceRef = rRefs.filter(ref => !uniqueRefs.includes(ref)).join(', ');
-                            r.linkedInvoice = lRefs.filter(ref => !uniqueRefs.includes(ref)).join(', ');
+                    const isDirectExpRec = storeName === 'expenses' && String(r.id) === ('exp-rec-' + String(oldRecord.id));
+                    const hasMatch = isDirectExpRec || rRefs.some(ref => uniqueRefs.includes(ref)) || lRefs.some(ref => uniqueRefs.includes(ref));
+                    if (hasMatch && (!partyId || String(r.ledgerId) === String(partyId))) {
+                        if (r.isAutoGenerated) {
+                            if (rRefs.length > 1 || lRefs.length > 1) {
+                                r.invoiceRef = rRefs.filter(ref => ref && !uniqueRefs.includes(ref)).join(', ');
+                                r.linkedInvoice = lRefs.filter(ref => ref && !uniqueRefs.includes(ref)).join(', ');
+                                if (r.allocationMap) {
+                                    uniqueRefs.forEach(ref => {
+                                        if (r.allocationMap[ref] !== undefined) {
+                                            r.amount = Number(Math.max(0, (parseFloat(r.amount) || 0) - (parseFloat(r.allocationMap[ref]) || 0)).toFixed(2));
+                                            delete r.allocationMap[ref];
+                                        }
+                                    });
+                                }
+                                atomicPuts.push({ store: 'receipts', data: r });
+                            } else {
+                                atomicDeletes.push({ store: 'receipts', id: r.id, trashData: storeName === 'expenses' ? null : r });
+                            }
+                        } else if (storeName !== 'expenses') {
+                            r.invoiceRef = rRefs.filter(ref => ref && !uniqueRefs.includes(ref)).join(', ');
+                            r.linkedInvoice = lRefs.filter(ref => ref && !uniqueRefs.includes(ref)).join(', ');
                             if (r.allocationMap) {
                                 uniqueRefs.forEach(ref => {
-                                    if (r.allocationMap[ref]) {
-                                        r.amount = Number(Math.max(0, (parseFloat(r.amount) || 0) - (parseFloat(r.allocationMap[ref]) || 0)).toFixed(2));
-                                        delete r.allocationMap[ref];
-                                    }
+                                    if (r.allocationMap[ref] !== undefined) delete r.allocationMap[ref];
                                 });
                             }
                             atomicPuts.push({ store: 'receipts', data: r });
-                        } else {
-                            atomicDeletes.push({ store: 'receipts', id: r.id, trashData: r });
                         }
                     }
             });
         }
     } else if (storeName === 'accounts') {
+        const defaultCashId = window.getCashAccountId(oldRecord.firmId);
         const receipts = await getAllRecords('receipts', 'firmId', oldRecord.firmId);
-        receipts.forEach(r => { if (String(r.accountId) === String(oldRecord.id)) { r.accountId = 'cash'; atomicPuts.push({ store: 'receipts', data: r }); }});
+        receipts.forEach(r => { if (String(r.accountId) === String(oldRecord.id)) { r.accountId = defaultCashId; atomicPuts.push({ store: 'receipts', data: r }); }});
         const expenses = await getAllRecords('expenses', 'firmId', oldRecord.firmId);
-        expenses.forEach(e => { if (String(e.accountId) === String(oldRecord.id)) { e.accountId = 'cash'; atomicPuts.push({ store: 'expenses', data: e }); }});
+        expenses.forEach(e => { if (String(e.accountId) === String(oldRecord.id)) { e.accountId = defaultCashId; atomicPuts.push({ store: 'expenses', data: e }); }});
     }
 
     atomicDeletes.push({ store: storeName, id: oldRecord.id, trashData: storeName !== 'trash' ? oldRecord : null });
     await executeAtomicBatch(atomicPuts, atomicDeletes);
-    if (window.AppCache) { window.AppCache.items = null; window.AppCache.ledgers = null; window.AppCache.accounts = null; }
+    if (window.AppCache) { window.AppCache.items = null; window.AppCache.ledgers = null; window.AppCache.accounts = null; window.AppCache[storeName] = null; window.AppCache.receipts = null; }
 };
 
 const getAllFirms = () => getAllRecords('firms');
@@ -560,11 +597,14 @@ const saveInvoiceTransaction = async (storeName, data) => {
                     if (existingRecord.discount > 0 && oldSubtotal > 0) oldDiscountRatio = existingRecord.discountType === '%' ? (existingRecord.discount / 100) : (existingRecord.discount / oldSubtotal);
                     const oldUnitPrice = Math.max(0, parseFloat(row.rate) * (1 - oldDiscountRatio));
                     const currStock = Math.max(0, parseFloat(dbItem.stock) || 0);
-                    const currPrice = parseFloat(dbItem.buyPrice) || 0;
+                    const currPrice = Math.max(0, parseFloat(dbItem.buyPrice) || 0);
                     const remStock = currStock - qty;
-                    if (remStock > 0) {
+                    if (remStock > 0.0001 && currPrice > 0) {
                         const revPrice = ((currStock * currPrice) - (qty * oldUnitPrice)) / remStock;
-                        if (revPrice > 0) dbItem.buyPrice = Math.round(revPrice * 100) / 100;
+                        const maxReasonable = Math.max(currPrice, oldUnitPrice) * 3;
+                        if (Number.isFinite(revPrice) && revPrice > 0 && revPrice <= maxReasonable) {
+                            dbItem.buyPrice = Math.round(revPrice * 100) / 100;
+                        }
                     }
                 }
                 const curGst = isNaN(parseFloat(dbItem.stockGst)) ? (parseFloat(dbItem.stock) || 0) : parseFloat(dbItem.stockGst);
@@ -589,27 +629,32 @@ const saveInvoiceTransaction = async (storeName, data) => {
         const newPartyId = storeName === 'sales' ? data.customerId : data.supplierId;
         const newPartyName = storeName === 'sales' ? data.customerName : data.supplierName;
         
-        if (docNo && partyId) {
+        const oldRefs = [...new Set([existingRecord.invoiceNo, existingRecord.poNo, existingRecord.orderNo, existingRecord.id].filter(Boolean).map(String))];
+        if (oldRefs.length > 0 && partyId) {
             const receipts = await getAllRecords('receipts', 'firmId', data.firmId);
             receipts.forEach(r => {
-                const rRefs = String(r.invoiceRef || '').split(',').map(x => x.trim());
-                const lRefs = String(r.linkedInvoice || '').split(',').map(x => x.trim());
-                const hasMatch = rRefs.includes(String(docNo)) || rRefs.includes(String(existingRecord.id)) || lRefs.includes(String(docNo)) || lRefs.includes(String(existingRecord.id));
+                const rRefs = String(r.invoiceRef || '').split(',').map(x => x.trim()).filter(Boolean);
+                const lRefs = String(r.linkedInvoice || '').split(',').map(x => x.trim()).filter(Boolean);
+                const hasMatch = rRefs.some(ref => oldRefs.includes(ref)) || lRefs.some(ref => oldRefs.includes(ref));
 
                 if (hasMatch && String(r.ledgerId) === String(partyId) && r.isAutoGenerated) {
                     if (!String(r.id).startsWith('split-') || data.status === 'Open' || data.status === 'Cancelled') {
-                        atomicDeletes.push({ store: 'receipts', id: r.id, trashData: r });
-                    } else if (String(partyId) !== String(newPartyId) || (data.date && r.date !== data.date) || (newDocNo && r.receiptNo !== 'REC-' + newDocNo)) {
-                        r.ledgerId = newPartyId;
-                        r.ledgerName = newPartyName;
-                        if (data.date) r.date = data.date;
-                        if (newDocNo) {
-                            r.receiptNo = 'REC-' + newDocNo;
-                            r.invoiceRef = String(newDocNo);
-                            r.linkedInvoice = String(newDocNo);
-                            r.desc = String(r.id).startsWith('split-cash-') ? `Cash Split for ${newDocNo}` : `Bank Split for ${newDocNo}`;
+                        atomicDeletes.push({ store: 'receipts', id: r.id, trashData: (data.status === 'Cancelled' ? r : null) });
+                    } else {
+                        const newTaxPool = data.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
+                        if (String(partyId) !== String(newPartyId) || (data.date && r.date !== data.date) || (newDocNo && r.receiptNo !== 'REC-' + newDocNo) || r.taxPool !== newTaxPool) {
+                            r.ledgerId = newPartyId;
+                            r.ledgerName = newPartyName;
+                            r.taxPool = newTaxPool;
+                            if (data.date) r.date = data.date;
+                            if (newDocNo) {
+                                r.receiptNo = 'REC-' + newDocNo;
+                                r.invoiceRef = String(newDocNo);
+                                r.linkedInvoice = String(newDocNo);
+                                r.desc = String(r.id).startsWith('split-cash-') ? `Cash Split for ${newDocNo}` : `Bank Split for ${newDocNo}`;
+                            }
+                            atomicPuts.push({ store: 'receipts', data: r });
                         }
-                        atomicPuts.push({ store: 'receipts', data: r });
                     }
                 } else if (hasMatch && String(r.ledgerId) === String(partyId) && !r.isAutoGenerated && (String(docNo) !== String(newDocNo) || String(partyId) !== String(newPartyId))) {
                     let updated = String(partyId) !== String(newPartyId);
@@ -684,7 +729,7 @@ const saveInvoiceTransaction = async (storeName, data) => {
     itemsSnapshot.forEach(item => atomicPuts.push({ store: 'items', data: item }));
     
     await executeAtomicBatch(atomicPuts, atomicDeletes);
-    if (window.AppCache) { window.AppCache.items = null; window.AppCache[storeName] = null; }
+    if (window.AppCache) { window.AppCache.items = null; window.AppCache[storeName] = null; window.AppCache.receipts = null; }
     if (typeof triggerAutoBackup === 'function') triggerAutoBackup();
 };
 
@@ -957,8 +1002,8 @@ const getGlobalTimeline = async (firmId) => {
     rawExpenses.forEach(e => {
         if (e.firmId === firmId) {
             // STRICT ERP LOGIC: Audit accurate payment modes instead of forcing 'Cash'
-            const mode = e.accountId === 'cash' || !e.accountId ? 'Cash' : 'Bank';
-            timeline.push({ id: e.id, date: e.date, type: 'out', amount: parseFloat(e.amount), mode: mode, desc: `Expense: ${e.category}` });
+            const mode = window.isCashAccountId(e.accountId) ? 'Cash' : 'Bank';
+            timeline.push({ id: e.id, date: e.date, type: 'out', amount: Math.abs(parseFloat(e.amount) || 0), mode: mode, desc: `Expense: ${e.category}` });
         }
     });
     rawExpenses.length = 0;
@@ -1012,11 +1057,44 @@ const triggerAutoBackup = async () => {
             worker.onmessage = function(e) {
                 if (e.data.success) {
                     try {
-                        localStorage.setItem('sollo_auto_backup', e.data.payload);
-                        localStorage.setItem('sollo_auto_backup_date', new Date().toISOString());
-                    } catch (storageError) {
-                        console.warn("Storage quota exceeded. Skipping local backup string to prevent crash.");
+                        const payloadStr = String(e.data.payload || '');
+                        const savedAt = new Date().toISOString();
                         localStorage.removeItem('sollo_auto_backup');
+                        localStorage.setItem('sollo_auto_backup_date', savedAt);
+                        const req = indexedDB.open('SOLLO_BACKUP_DB', 1);
+                        req.onupgradeneeded = function(ev) {
+                            const bdb = ev.target.result;
+                            if (!bdb.objectStoreNames.contains('snapshots')) {
+                                bdb.createObjectStore('snapshots', { keyPath: 'id' });
+                            }
+                        };
+                        req.onsuccess = function(ev) {
+                            const bdb = ev.target.result;
+                            try {
+                                const tx = bdb.transaction('snapshots', 'readwrite');
+                                const store = tx.objectStore('snapshots');
+                                const key = 'snap_' + Date.now();
+                                store.put({ id: key, savedAt: savedAt, size: payloadStr.length, payload: payloadStr });
+                                const allKeysReq = store.getAllKeys();
+                                allKeysReq.onsuccess = function() {
+                                    const keys = (allKeysReq.result || []).sort();
+                                    while (keys.length > 3) {
+                                        store.delete(keys.shift());
+                                    }
+                                };
+                                tx.oncomplete = function() { bdb.close(); };
+                                tx.onerror = function() { bdb.close(); };
+                                tx.onabort = function() { bdb.close(); };
+                            } catch (txErr) {
+                                bdb.close();
+                                console.warn("IndexedDB backup transaction skipped:", txErr);
+                            }
+                        };
+                        req.onerror = function() {
+                            console.warn("IndexedDB backup DB could not open.");
+                        };
+                    } catch (storageError) {
+                        console.warn("Local auto-backup skipped:", storageError);
                     }
                 }
                 worker.terminate(); 
@@ -1052,6 +1130,8 @@ const exportDatabase = async () => {
         // 🚨 ENTERPRISE UPGRADE: O(1) Memory Streaming Cursor
         // Streams data chunk-by-chunk directly from the hard drive, bypassing mobile RAM limits!
         const transaction = db.transaction(stores, 'readonly');
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error || new Error('Export transaction aborted'));
         let storesCompleted = 0;
 
         stores.forEach(storeName => {
@@ -1120,8 +1200,9 @@ const importDatabase = async (parsedData) => {
         const transaction = db.transaction(validStores, 'readwrite');
         
         transaction.oncomplete = () => {
-            if (backupFirmId && window.app && window.app.state) {
-                window.app.state.firmId = backupFirmId;
+            if (backupFirmId) {
+                try { localStorage.setItem('sollo_active_firm', backupFirmId); } catch (e) {}
+                if (window.app && window.app.state) window.app.state.firmId = backupFirmId;
             }
             if (window.AppCache) {
                 window.AppCache.items = null;
@@ -1133,6 +1214,7 @@ const importDatabase = async (parsedData) => {
                 window.AppCache.expenses = null;
                 window.AppCache.adjustments = null;
             }
+            if (window.triggerCrossTabSync) window.triggerCrossTabSync();
             if (window.app && typeof window.app.refreshAll === 'function') {
                 setTimeout(() => window.app.refreshAll(), 50);
             }
@@ -1299,29 +1381,33 @@ async function generateGSTReport(periodSpec, firmId) {
         const customer = ledgers.find(l => String(l.id) === String(s.customerId));
         let snapshotGst = s.customerGst || s.gstin || (customer && customer.gst ? customer.gst : '');
         const cleanCustGst = String(snapshotGst || '').trim().toUpperCase();
-        const isReg = cleanCustGst.length === 15;
+        const isValidCustGst = cleanCustGst.length === 15 && gstinRegex.test(cleanCustGst);
+        const isReg = isValidCustGst;
         if (cleanCustGst && !gstinRegex.test(cleanCustGst)) {
             warnings.gstr1BadGst.count += 1;
             warnings.gstr1BadGst.ids.push(String(s.id));
         }
         const posState = String(s.placeOfSupply || s.customerState || (customer && customer.state) || bizState).trim() || bizState;
         const supplyType = split.isIgst ? 'Inter-State' : 'Intra-State';
-        if (isReg) {
-            gstr1.b2bTaxable += taxable * mult;
-            gstr1.b2bTax += tax * mult;
-            if (isReturn) addB(portal1.cdnr, taxable, split.igst, split.cgst, split.sgst, 1, 1);
-            else {
-                addB(portal1.b2b, taxable, split.igst, split.cgst, split.sgst, 1, 1);
-                const custName = s.customerName || (customer && customer.name) || 'Customer';
-                if (!b2bPartyMap[cleanCustGst]) b2bPartyMap[cleanCustGst] = { name: custName, gstin: cleanCustGst, count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0, ids: [] };
-                addB(b2bPartyMap[cleanCustGst], taxable, split.igst, split.cgst, split.sgst, 1, 1);
-                b2bPartyMap[cleanCustGst].ids.push(String(s.id));
+        const isCdnur = !isReg && isReturn && split.isIgst && taxable > 100000;
+        if (tax > 0.001) {
+            if (isReg) {
+                gstr1.b2bTaxable += taxable * mult;
+                gstr1.b2bTax += tax * mult;
+                if (isReturn) addB(portal1.cdnr, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                else {
+                    addB(portal1.b2b, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                    const custName = s.customerName || (customer && customer.name) || 'Customer';
+                    if (!b2bPartyMap[cleanCustGst]) b2bPartyMap[cleanCustGst] = { name: custName, gstin: cleanCustGst, count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0, ids: [] };
+                    addB(b2bPartyMap[cleanCustGst], taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                    b2bPartyMap[cleanCustGst].ids.push(String(s.id));
+                }
+            } else {
+                gstr1.b2cTaxable += taxable * mult;
+                gstr1.b2cTax += tax * mult;
+                if (isCdnur) addB(portal1.cdnur, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                else addB(portal1.b2cs, taxable, split.igst, split.cgst, split.sgst, mult, isReturn ? 0 : 1);
             }
-        } else {
-            gstr1.b2cTaxable += taxable * mult;
-            gstr1.b2cTax += tax * mult;
-            if (isReturn) addB(portal1.cdnur, taxable, split.igst, split.cgst, split.sgst, 1, 1);
-            else addB(portal1.b2cs, taxable, split.igst, split.cgst, split.sgst, 1, 1);
         }
         const discRatio = isPostTax ? 1 : (rawSub > 0 ? ((rawSub - discAmt) / rawSub) : 1);
         const seenB2csKeys = new Set();
@@ -1330,7 +1416,7 @@ async function generateGSTReport(periodSpec, firmId) {
             const hsnCode = String(row.hsn || master.hsn || 'N/A').trim() || 'N/A';
             const uqc = String(row.uom || row.unit || master.uom || 'NOS').trim().toUpperCase() || 'NOS';
             const gstRate = parseFloat(row.gstPercent !== undefined && row.gstPercent !== '' ? row.gstPercent : (row.gst !== undefined && row.gst !== '' ? row.gst : (row.gstRate !== undefined ? row.gstRate : (row.taxRate !== undefined ? row.taxRate : (master.gst || 0))))) || 0;
-            const qty = (parseFloat(row.qty) || 0) * mult;
+            const qty = Math.abs(parseFloat(row.qty) || 0) * mult;
             const rate = parseFloat(row.rate) || 0;
             const lineTaxable = (Math.abs(qty) * rate * discRatio) * mult;
             const lineTax = lineTaxable * (gstRate / 100);
@@ -1341,7 +1427,7 @@ async function generateGSTReport(periodSpec, firmId) {
             if (split.isIgst) { hsnMap[key].igst += lineTax; }
             else { hsnMap[key].cgst += (lineTax / 2); hsnMap[key].sgst += (lineTax / 2); }
             hsnMap[key].totalTax += lineTax;
-            if (!isReg && !isReturn && gstRate > 0) {
+            if (!isReg && !isCdnur && gstRate > 0) {
                 const bKey = `${posState}|${supplyType}|${gstRate}`;
                 if (!b2csMap[bKey]) b2csMap[bKey] = { pos: posState, supplyType, rate: gstRate, count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0, ids: [] };
                 if (!seenB2csKeys.has(bKey)) {
@@ -1407,10 +1493,15 @@ async function generateGSTReport(periodSpec, firmId) {
     portal2b.suppliers = Object.values(supMap).sort((a, b) => b.totalTax - a.totalTax);
     portal1.b2bParties = Object.values(b2bPartyMap).sort((a, b) => b.taxable - a.taxable);
     portal1.b2csRateWise = Object.values(b2csMap).sort((a, b) => a.pos.localeCompare(b.pos) || (a.rate - b.rate));
-    let remOutI = Math.max(0, portal3b.t31a.igst), remOutC = Math.max(0, portal3b.t31a.cgst), remOutS = Math.max(0, portal3b.t31a.sgst);
-    let remItcI = Math.max(0, portal3b.t4c.igst + openingItc.igst);
-    let remItcC = Math.max(0, portal3b.t4c.cgst + openingItc.cgst);
-    let remItcS = Math.max(0, portal3b.t4c.sgst + openingItc.sgst);
+    const netItcI = portal3b.t4c.igst + openingItc.igst;
+    const netItcC = portal3b.t4c.cgst + openingItc.cgst;
+    const netItcS = portal3b.t4c.sgst + openingItc.sgst;
+    let remOutI = Math.max(0, portal3b.t31a.igst) + (netItcI < 0 ? Math.abs(netItcI) : 0);
+    let remOutC = Math.max(0, portal3b.t31a.cgst) + (netItcC < 0 ? Math.abs(netItcC) : 0);
+    let remOutS = Math.max(0, portal3b.t31a.sgst) + (netItcS < 0 ? Math.abs(netItcS) : 0);
+    let remItcI = Math.max(0, netItcI);
+    let remItcC = Math.max(0, netItcC);
+    let remItcS = Math.max(0, netItcS);
     const paidByItc = { igst: 0, cgst: 0, sgst: 0 };
     let u = Math.min(remItcI, remOutI); remItcI -= u; remOutI -= u; paidByItc.igst += u;
     u = Math.min(remItcI, remOutC); remItcI -= u; remOutC -= u; paidByItc.cgst += u;
@@ -1455,7 +1546,6 @@ const executeColdStorageArchive = async () => {
             
             // 🚀 ENTERPRISE UPGRADE: IndexedDB Cursor Engine
             // Streams records one-by-one instead of dumping 50,000 invoices into RAM at once!
-            let activeRequests = 2; // Track both sales and purchases stores
             
             ['sales', 'purchases'].forEach(storeName => {
                 const store = tx.objectStore(storeName);
@@ -1483,21 +1573,20 @@ const executeColdStorageArchive = async () => {
                                 }));
                                 
                                 doc.notes = (doc.notes || '') + '\n[SYSTEM: Items archived to Cold Storage to save space.]';
+                                doc._lastModified = new Date().toISOString();
                                 cursor.update(doc); // Update exactly where the cursor is pointing
                                 archivedCount++;
                             }
                         }
                         cursor.continue(); // Move to the next record
-                    } else {
-                        activeRequests--;
-                        // If both cursors have finished scanning all records, resolve the promise manually
-                        if (activeRequests === 0) {
-                            console.log(`📦 Cold Storage Archive Complete: ${archivedCount} old invoices compressed.`);
-                            resolve(archivedCount);
-                        }
                     }
                 };
             });
+            tx.oncomplete = () => {
+                console.log(`📦 Cold Storage Archive Complete: ${archivedCount} old invoices compressed.`);
+                if (window.triggerCrossTabSync) window.triggerCrossTabSync();
+                resolve(archivedCount);
+            };
             tx.onerror = () => reject(tx.error);
             tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
         } catch (e) {
@@ -1535,19 +1624,18 @@ window.generateGSTReport = generateGSTReport;
 window.executeAtomicBatch = async (puts, deletes, preserveTimestamps = false) => {
     await ensureDB();
     return new Promise((resolve, reject) => {
-        const storeNames = [...new Set([...puts.map(p => p.store), ...deletes.map(d => d.store), 'trash'])];
-        if (storeNames.length <= 1 && !puts.length && !deletes.length) return resolve();
-        
+        const validPuts = (puts || []).filter(p => p && p.store && db.objectStoreNames.contains(p.store));
+        const validDeletes = (deletes || []).filter(d => d && d.store && db.objectStoreNames.contains(d.store));
+        const storeNames = [...new Set([...validPuts.map(p => p.store), ...validDeletes.map(d => d.store), 'trash'])].filter(s => db.objectStoreNames.contains(s));
+        if (!validPuts.length && !validDeletes.length) return resolve();
         const transaction = db.transaction(storeNames, 'readwrite');
-        
-        puts.forEach(p => {
+        validPuts.forEach(p => {
             const store = transaction.objectStore(p.store);
             sanitizeRecordForStore(p.store, p.data);
             if (!preserveTimestamps || !p.data._lastModified) p.data._lastModified = new Date().toISOString();
             store.put(p.data);
         });
-        
-        deletes.forEach(d => {
+        validDeletes.forEach(d => {
             const store = transaction.objectStore(d.store);
             if (d.trashData) {
                 const trashStore = transaction.objectStore('trash');

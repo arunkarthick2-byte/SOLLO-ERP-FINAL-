@@ -4,6 +4,7 @@
     <meta name="google" content="notranslate">
     <meta name="color-scheme" content="light dark">
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: https://www.googleapis.com https://content.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://api.mastersindia.co https://api.postalpincode.in https://api.zippopotam.us https://nominatim.openstreetmap.org; frame-src 'self' https://accounts.google.com https://apis.google.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self';">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0, viewport-fit=cover, interactive-widget=resizes-content">
         <!-- 🚀 NATIVE UX: Colors the phone's top hardware status bar to match the app -->
 
@@ -33,13 +34,73 @@
     <link rel="dns-prefetch" href="https://accounts.google.com">
     
     <script>
-        // 🚨 ENTERPRISE UX: GRACEFUL CRASH RECOVERY
-        // Instead of freezing the app silently, this catches fatal bugs and presents a professional recovery option!
+        // 🚨 ENTERPRISE UX: DIAGNOSTICS RING BUFFER + GRACEFUL CRASH RECOVERY
+        window.SolloDiag = (function() {
+            const KEY = 'sollo_diag_logs';
+            const MAX = 50;
+            const REQUIRED_CDNS = [
+                'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js',
+                'https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css',
+                'https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js',
+                'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js',
+                'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js',
+                'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js',
+                'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js',
+                'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+            ];
+            const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
+            const log = (type, msg, src, line) => {
+                try {
+                    const list = read();
+                    list.push({ ts: new Date().toISOString(), type: String(type || 'error'), msg: String(msg || '').slice(0, 240), src: String(src || '').split('/').pop().slice(0, 60), line: line || 0 });
+                    while (list.length > MAX) list.shift();
+                    localStorage.setItem(KEY, JSON.stringify(list));
+                } catch (e) {}
+            };
+            const checkOfflineReady = async () => {
+                const missing = [];
+                if (typeof caches === 'undefined') return { ready: 0, total: REQUIRED_CDNS.length, missing: REQUIRED_CDNS.slice() };
+                for (let i = 0; i < REQUIRED_CDNS.length; i++) {
+                    const hit = await caches.match(REQUIRED_CDNS[i], { ignoreSearch: true }).catch(() => null);
+                    if (!hit) missing.push(REQUIRED_CDNS[i].split('/').pop());
+                }
+                return { ready: REQUIRED_CDNS.length - missing.length, total: REQUIRED_CDNS.length, missing };
+            };
+            const openPanel = async () => {
+                const logs = read();
+                const off = await checkOfflineReady();
+                const report = [
+                    `SOLLO ERP Diagnostics (${new Date().toLocaleString('en-IN')})`,
+                    `Online: ${navigator.onLine ? 'Yes' : 'No'} | Offline Libs: ${off.ready}/${off.total}${off.missing.length ? ' (Missing: ' + off.missing.join(', ') + ')' : ' (All Ready)'}`,
+                    `Logged Errors: ${logs.length}`,
+                    ...(logs.slice(-10).map(l => `[${l.ts.slice(11, 19)}] ${l.type}: ${l.msg}${l.src ? ' (' + l.src + ':' + l.line + ')' : ''}`))
+                ].join('\n');
+                if (window.Utils && typeof window.Utils.confirmModal === 'function') {
+                    const copyIt = await window.Utils.confirmModal(report + '\n\nTap Copy Report to copy diagnostics to clipboard (no business/financial data is included).', 'Copy Report', false);
+                    if (copyIt) {
+                        try {
+                            await navigator.clipboard.writeText(report);
+                            window.Utils.showToast('Diagnostics copied to clipboard.');
+                        } catch (e) {
+                            window.Utils.showToast('Could not copy automatically.');
+                        }
+                    }
+                    if (off.missing.length && navigator.onLine) {
+                        if (typeof window.ensurePdfLibs === 'function') window.ensurePdfLibs();
+                        if (typeof window.ensurePdfJsLib === 'function') window.ensurePdfJsLib();
+                        if (typeof window.ensureXlsxLib === 'function') window.ensureXlsxLib();
+                    }
+                }
+            };
+            const clear = () => { try { localStorage.removeItem(KEY); } catch (e) {} };
+            return { log, getLogs: read, checkOfflineReady, openPanel, clear };
+        })();
         window.onerror = function(message, source, lineno, colno, error) {
             console.error("System Error Caught:", message);
+            if (window.SolloDiag) window.SolloDiag.log('onerror', message, source, lineno);
             
             // Only trigger the recovery screen for severe background or script crashes
-            if (message && (message.toLowerCase().includes('script') || message.toLowerCase().includes('database') || message.toLowerCase().includes('memory'))) {
+            if (message && (message.toLowerCase().includes('script') || message.toLowerCase().includes('syntaxerror') || message.toLowerCase().includes('database') || message.toLowerCase().includes('memory'))) {
                 if (!document.getElementById('crash-recovery-screen')) {
                     const crashUI = document.createElement('div');
                     crashUI.id = 'crash-recovery-screen';
@@ -50,15 +111,19 @@
                         <p style="color: var(--md-text-muted, #475569); margin-bottom: 24px; font-family: 'Inter', sans-serif;">A background process encountered an unexpected issue. Your data is safe.</p>
                         <button onclick="window.location.reload()" style="background: var(--md-primary, #0061a4); color:#fff; border:none; padding:14px 32px; border-radius:24px; font-size:16px; font-weight:bold; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.15);">Safe Restart</button>
                     `;
-                    document.body.appendChild(crashUI);
+                    if (document.body) document.body.appendChild(crashUI);
                 }
             }
             return true; // Prevents the raw ugly red error from bubbling up to the user's browser
         };
+        window.addEventListener('unhandledrejection', function(ev) {
+            const reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : 'Unhandled Promise Rejection';
+            if (window.SolloDiag) window.SolloDiag.log('promise', reason, '', 0);
+        });
     </script> <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css" media="print" onload="this.media='all'">
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css" integrity="sha512-MQXduO8IQnJVq1qmySpN87QQkiR1bZHtorbJBD0tzy7/0U9+YIC93QWHeGTEoojMVHWWNkoCp8V6OzVSYrX0oQ==" crossorigin="anonymous" referrerpolicy="no-referrer" media="print" onload="this.media='all'">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js" integrity="sha512-K/oyQtMXpxI4+K0W7H25UopjM8pzq0yrVdFdG21Fh5dBe91I40pDd9A4lzNlHPHBIP2cwZuoxaUSX0GJSObvGA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="stylesheet" href="style.css">
 
 </head>
@@ -102,7 +167,7 @@
             </div>
         </div>
         
-        <button id="lock-unlock-action-btn" onclick="window.handleLockScreenBtn()" class="lock-unlock-btn">Unlock App</button>
+        <button id="lock-unlock-action-btn" onclick="window.handleLockScreenBtn()" class="lock-unlock-btn" style="width: calc(100% - 64px); max-width: 300px; min-height: 54px; padding: 15px 28px; border-radius: 28px; font-size: 16.5px; font-weight: 700; line-height: 1.2;">Unlock App</button>
     </div>
     <script>
         if (localStorage.getItem('sollo_app_pin')) {
@@ -118,25 +183,11 @@
     </script>
 
     <div id="splash-screen" class="splash-screen custom-splash">
-        <!-- Pulsing App Icon -->
-        <div class="splash-icon-wrapper">
-            <div class="splash-pulse-ring"></div>
-            <div class="splash-logo-box">
-                <svg xmlns="http://www.w3.org/2000/svg" height="42" viewBox="0 -960 960 960" width="42" fill="currentColor">
-                    <path d="M160-120v-720h320v160h320v560H160Zm80-80h160v-80H240v80Zm0-160h160v-80H240v80Zm0-160h160v-80H240v80Zm240 320h240v-400H480v400Zm80-240h80v-80h-80v80Zm0 160h80v-80h-80v80Z"/>
-                </svg>
-            </div>
+        <div class="splash-zoom-card">
+            <img src="./icon-512.png" alt="SOLLO ERP" class="splash-logo-img">
         </div>
-                
         <h1 class="splash-title">SOLLO ERP</h1>
-        
-        <!-- Native Style Loader -->
-        <div class="splash-loader-pill">
-            <div class="splash-spinner"></div>
-            <p class="splash-loader-text">Loading Workspace</p>
-        </div>
-        
-        <!-- Inline Keyframes for Instant Load -->
+        <p class="splash-tagline">GST • INVENTORY • KHATA</p>
     </div>
     <div id="app-shell">
         <div id="offline-banner" class="offline-banner">
@@ -302,18 +353,32 @@
 
                 <!-- 3. FINANCIAL OVERVIEW CHART CARD -->
                 <div class="dash-chart-card dash-bento-card" style="margin-bottom: 16px; border-radius: 18px; padding: 16px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+                    <div class="dash-chart-header">
                         <strong class="dash-section-title" style="margin: 0;">
                             <span class="material-symbols-outlined dash-section-icon">bar_chart</span> Financial Overview
                         </strong>
-                        <div style="display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700; color: var(--md-text-muted);">
-                            <span style="display: inline-flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #0061a4; display: inline-block;"></span>Sales</span>
-                            <span style="display: inline-flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #f57f17; display: inline-block;"></span>Purch</span>
-                            <span style="display: inline-flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #ba1a1a; display: inline-block;"></span>Exp</span>
+                        <div class="dash-chart-toggle" role="tablist" aria-label="Chart View Mode">
+                            <button type="button" class="dash-chart-toggle-btn active" data-mode="summary" onclick="if(window.UI) window.UI.setChartMode('summary')">Overview</button>
+                            <button type="button" class="dash-chart-toggle-btn" data-mode="trend" onclick="if(window.UI) window.UI.setChartMode('trend')">6M Trend</button>
+                            <button type="button" class="dash-chart-toggle-btn" data-mode="cashflow" onclick="if(window.UI) window.UI.setChartMode('cashflow')">Cashflow</button>
                         </div>
                     </div>
-                    <div class="dash-chart-container" style="height: 190px;">
+                    <div id="dash-chart-legend" class="dash-chart-legend">
+                        <span id="dash-chart-legend-items" style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;"></span>
+                        <span id="dash-chart-tap-hint" style="margin-left: auto; font-size: 10.5px; font-weight: 600; opacity: 0.75;">Tap bar to open</span>
+                    </div>
+                    <div class="dash-chart-container" style="height: 210px;">
                         <canvas id="dashboard-chart"></canvas>
+                    </div>
+                    <div id="dash-chart-net-strip" class="dash-chart-net-strip">
+                        <div style="display: flex; flex-direction: column; gap: 3px; min-width: 0;">
+                            <span id="dash-chart-net-label" style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">Net Flow (Sales − Purch − Exp)</span>
+                            <span id="dash-chart-delta-pill" class="dash-chart-delta-pill" style="display: none;"></span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                            <strong id="dash-chart-net-val" style="font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--md-on-surface);">₹0.00</strong>
+                            <span id="dash-chart-margin-pill" class="dash-chart-margin-pill">0%</span>
+                        </div>
                     </div>
                 </div>
 
@@ -321,11 +386,16 @@
 
                 <!-- 4. ORDER FULFILLMENT PIPELINE CARD -->
                 <div class="dash-bento-card" style="padding: 0; overflow: hidden; margin-bottom: 20px; border-radius: 18px;">
-                    <div class="tap-target dash-action-fulfillment dash-fulfillment-header" data-status="All" style="padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; background: transparent; cursor: pointer;">
+                    <div class="tap-target dash-action-fulfillment dash-fulfillment-header" data-status="All" style="padding: 14px 16px 10px 16px; display: flex; justify-content: space-between; align-items: center; background: transparent; cursor: pointer; border-bottom: none !important;">
                         <strong class="dash-section-title" style="margin: 0;">
                             <span class="material-symbols-outlined dash-section-icon">local_shipping</span> Order Fulfillment
                         </strong>
                         <span style="font-size: 11px; font-weight: 700; color: var(--md-primary); text-transform: uppercase; letter-spacing: 0.5px;">View All ▸</span>
+                    </div>
+                    <div id="dash-fulfillment-progress" class="dash-fulfillment-progress">
+                        <span id="dash-prog-open" class="dash-fp-seg dash-fp-open" style="width: 0%;"></span>
+                        <span id="dash-prog-shipped" class="dash-fp-seg dash-fp-shipped" style="width: 0%;"></span>
+                        <span id="dash-prog-completed" class="dash-fp-seg dash-fp-completed" style="width: 0%;"></span>
                     </div>
                     
                     <div class="tap-target dash-action-fulfillment dash-fulfillment-row" data-status="Open" style="padding: 12px 16px;">
@@ -737,6 +807,7 @@
                             <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                             <input type="text" id="search-cashbook" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
                             <span id="clear-search-cashbook" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-cashbook'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('cashbook');">close</span>
+                            <span id="cashbook-count-badge" style="font-size: 11px; font-weight: 700; color: var(--md-text-muted); white-space: nowrap; padding: 0 4px;">0</span>
                             <div style="width: 1px; height: 20px; background: var(--md-outline-variant); margin: 0 4px;"></div>
                             <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-cashbook-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-cashbook" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
                         </div>
@@ -948,7 +1019,7 @@ Cash Recovery & Aging</strong>
                                 <span style="display: inline-flex; align-items: center; gap: 2px; font-weight: 700; color: var(--md-text-muted);"><span id="aging-90-amt">₹0.00</span><span class="material-symbols-outlined" style="font-size: 14px; opacity: 0.6;">chevron_right</span></span>
                             </div>
                             <div style="height: 6px; background: var(--md-outline-variant); border-radius: 3px; overflow: hidden;">
-                                <div id="aging-90-bar" style="height: 100%; width: 0%; background: #fca5a5; border-radius: 3px; transition: width 0.8s ease;"></div>
+                                <div id="aging-90-bar" style="height: 100%; width: 0%; background: #dc2626; border-radius: 3px; transition: width 0.8s ease;"></div>
                             </div>
                         </div>
                     </div>
@@ -1113,7 +1184,7 @@ Data & Security</strong>
                         <div class="m3-card tap-target setting-btn" data-action="import" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; margin: 0; background: var(--md-surface-variant); border: none;">
                             <span class="material-symbols-outlined" style="font-size: 20px;">restore_page</span> <span style="font-size: 13px; font-weight: bold;">Local Restore</span>
                         </div>
-                        <input type="file" id="import-file-tab" style="display:none;" accept=".json" onchange="window.Utils.importData(event)">
+                        <input type="file" id="import-file-tab" style="display:none;" accept=".json" onchange="if(window.Utils) window.Utils.importData(event); this.value='';">
                     </div>
 
                     <div class="m3-card tap-target setting-btn" data-action="trash" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border: 1px solid var(--md-outline-variant); border-radius: 0; border-bottom: none;">
@@ -1128,7 +1199,7 @@ Data & Security</strong>
                         <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                     </div>
 
-                    <div class="m3-card tap-target setting-btn" data-action="autofix" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border: 1px solid var(--md-outline-variant); border-radius: 0 0 8px 8px;">
+                    <div class="m3-card tap-target setting-btn" data-action="autofix" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border: 1px solid var(--md-outline-variant); border-radius: 0; border-bottom: none;">
                         <div class="icon-circle" style="background: rgba(245, 127, 23, 0.1); color: #f57f17; width: 44px; height: 44px; flex-shrink: 0; box-shadow: none;">
                             <span class="material-symbols-outlined" style="font-size: 22px;">healing</span>
                         </div>
@@ -1137,20 +1208,32 @@ Data & Security</strong>
                             <small style="display:block; color: var(--md-text-muted); margin-top: 2px;">Recalculate warehouse from scratch</small>
                         </div>
                     </div>
+                    <div id="settings-storage-row" class="m3-card" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border: 1px solid var(--md-outline-variant); border-radius: 0 0 8px 8px;">
+                        <div class="icon-circle" style="background: rgba(0, 97, 164, 0.1); color: var(--md-primary); width: 44px; height: 44px; flex-shrink: 0; box-shadow: none;">
+                            <span class="material-symbols-outlined" style="font-size: 22px;">database</span>
+                        </div>
+                        <div style="flex: 1; min-width: 0;">
+                            <strong style="font-size: 15px; color: var(--md-on-surface); display: block;">Offline Storage</strong>
+                            <small id="settings-storage-text" style="display: block; color: var(--md-text-muted); margin-top: 2px; font-variant-numeric: tabular-nums;">Checking...</small>
+                            <div style="height: 4px; width: 100%; background: var(--md-surface-variant); border-radius: 999px; overflow: hidden; margin-top: 7px;">
+                                <div id="settings-storage-bar" style="height: 100%; width: 0%; background: var(--md-primary); border-radius: 999px; transition: width 0.4s ease;"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 
 <!-- 🚨 ENTERPRISE: PIN LOCK SETTINGS TOGGLE -->
-<div class="m3-card" style="padding: 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--md-outline-variant);">
-    <div style="display: flex; align-items: center; gap: 16px;">
+<div class="m3-card" style="padding: 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--md-outline-variant);">
+    <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0;">
         <div class="icon-circle" style="background: rgba(0, 97, 164, 0.1); color: var(--md-primary); width: 44px; height: 44px; flex-shrink: 0; box-shadow: none;">
             <span class="material-symbols-outlined" style="font-size: 22px;">lock</span>
         </div>
-        <div>
+        <div style="flex: 1; min-width: 0;">
             <strong style="font-size: 15px; color: var(--md-on-surface); display: block;">App Security PIN</strong>
-                        <small id="pin-status-subtext" style="display: block; color: var(--md-text-muted); margin-top: 2px;">Privacy shield active (30s) • Tap Enable for PIN</small>
+            <small id="pin-status-subtext" style="display: block; color: var(--md-text-muted); margin-top: 3px; line-height: 1.35;">30s privacy shield • Tap to set PIN</small>
         </div>
     </div>
-    <button type="button" id="toggle-pin-btn" class="tap-target" onclick="window.openPinSetupModal()" style="background: var(--md-primary); color: #ffffff; border: none; padding: 8px 18px; border-radius: 20px; font-weight: 700; font-size: 13px; cursor: pointer; transition: 0.2s;">Enable</button>
+    <button type="button" id="toggle-pin-btn" class="tap-target" onclick="window.openPinSetupModal()" style="background: var(--md-primary); color: #ffffff; border: none; padding: 8px 18px; border-radius: 6px; font-weight: 700; font-size: 13.5px; cursor: pointer; transition: 0.2s; flex-shrink: 0;">Enable</button>
 </div>
 
 <!-- 🚀 STANDALONE PIN SETUP MODAL (INBUILT NUMPAD — NO BLUR LOCK) -->
@@ -1304,7 +1387,7 @@ Data & Security</strong>
                     btn.innerText = 'Enable';
                     btn.style.background = 'var(--md-primary)';
                     btn.style.color = '#ffffff';
-                    sub.innerText = 'Privacy shield active (30s) • Tap Enable for PIN';
+                    sub.innerText = '30s privacy shield • Tap to set PIN';
                 }
             }
 
@@ -2202,7 +2285,8 @@ Data & Security</strong>
                 <div id="sales-sticky-footer" class="form-sticky-footer hidden" style="position: fixed; bottom: 0; left: 0; right: 0; max-width: 600px; margin: 0 auto; background: var(--md-surface, #ffffff); border-top: 1px solid var(--md-outline-variant); padding: 12px 16px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; align-items: center; z-index: 100; box-shadow: 0 -4px 16px rgba(0,0,0,0.05);">
                     <div style="display: flex; flex-direction: column;">
                         <span style="font-size: 11px; color: var(--md-text-muted); text-transform: uppercase; font-weight: 800; letter-spacing: 0.5px;">Grand Total</span>
-                        <strong id="sales-sticky-total" style="font-size: 24px; color: var(--md-primary); line-height: 1.1;">₹0.00</strong>
+                        <strong id="sales-sticky-total" style="font-size: 22px; color: var(--md-primary); line-height: 1.1;">₹0.00</strong>
+                        <span id="sales-sticky-meta" style="font-size: 11px; color: var(--md-text-muted); font-weight: 700; margin-top: 2px;"></span>
                     </div>
                     <div style="display: flex; gap: 8px;">
                         <button type="submit" id="btn-save-sales" class="btn-primary" style="min-height: 48px; border-radius: 24px; padding: 0 24px; font-size: 15px; margin: 0; box-shadow: 0 4px 12px rgba(0,97,164,0.2);">Save <span class="material-symbols-outlined" style="font-size: 18px; margin-left: 6px;">done_all</span></button>
@@ -2419,7 +2503,8 @@ Data & Security</strong>
                 <div id="purchase-sticky-footer" class="form-sticky-footer hidden" style="position: fixed; bottom: 0; left: 0; right: 0; max-width: 600px; margin: 0 auto; background: var(--md-surface, #ffffff); border-top: 1px solid var(--md-outline-variant); padding: 12px 16px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; align-items: center; z-index: 100; box-shadow: 0 -4px 16px rgba(0,0,0,0.05);">
                     <div style="display: flex; flex-direction: column;">
                         <span style="font-size: 11px; color: var(--md-text-muted); text-transform: uppercase; font-weight: 800; letter-spacing: 0.5px;">Grand Total</span>
-                        <strong id="purchase-sticky-total" style="font-size: 24px; color: var(--md-primary); line-height: 1.1;">₹0.00</strong>
+                        <strong id="purchase-sticky-total" style="font-size: 22px; color: var(--md-primary); line-height: 1.1;">₹0.00</strong>
+                        <span id="purchase-sticky-meta" style="font-size: 11px; color: var(--md-text-muted); font-weight: 700; margin-top: 2px;"></span>
                     </div>
                     <div style="display: flex; gap: 8px;">
                         <button type="submit" id="btn-save-purchase" class="btn-primary" style="min-height: 48px; border-radius: 24px; padding: 0 24px; font-size: 15px; margin: 0; box-shadow: 0 4px 12px rgba(0,97,164,0.2);">Save <span class="material-symbols-outlined" style="font-size: 18px; margin-left: 6px;">done_all</span></button>
@@ -2487,7 +2572,7 @@ Data & Security</strong>
                         <div class="premium-input-container">
                             <div class="premium-select-wrapper">
                                 <select id="expense-account-id" name="accountId" required class="premium-input premium-select">
-                                    <option value="cash">Cash Drawer</option>
+                                    <option value="cash" data-cash-drawer="1">Cash Drawer</option>
                                 </select>
                             </div>
                         </div>
@@ -2539,11 +2624,11 @@ Data & Security</strong>
 
                 <div id="product-valuation-card" class="hidden" style="margin: 0 16px 16px 16px; background: var(--md-surface); border: 1px solid var(--md-outline-variant); border-radius: 8px; padding: 12px; display: flex; justify-content: space-between; align-items: center;">
                     <div>
-                        <div style="color: #0061a4; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; font-size: 11px;">Current Valuation</div>
+                        <div style="color: var(--md-primary); font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; font-size: 11px;">Current Valuation</div>
                         <div id="product-total-stock-display" style="font-size: 13px; color: var(--md-on-surface); margin-top: 4px;">0.00 Units in Stock</div>
                     </div>
                     <div style="text-align: right;">
-                        <strong id="product-total-value-display" style="font-size: 18px; color: #0061a4;">₹0.00</strong>
+                        <strong id="product-total-value-display" style="font-size: 18px; color: var(--md-primary);">₹0.00</strong>
                     </div>
                 </div>
 
@@ -2607,7 +2692,7 @@ Data & Security</strong>
                         <div class="premium-label" style="font-size: 11px;">Conversion<br><small style="font-weight: normal; color: var(--md-text-muted);">(1 Alt = ? Base)</small></div>
                         <div class="premium-input-container" style="gap: 8px;">
                             <span style="font-size: 12px; font-weight: bold; color: var(--md-text-muted);">1 Alt Unit =</span>
-                            <input type="number" inputmode="decimal" name="conversionFactor" id="product-conversion" class="premium-input" placeholder="e.g. 10" style="flex: 1; text-align: right; padding-right: 4px;">
+                            <input type="text" inputmode="decimal" name="conversionFactor" id="product-conversion" class="premium-input" placeholder="e.g. 10" style="flex: 1; text-align: right; padding-right: 4px;">
                         </div>
                     </div>
                     <div class="premium-row">
@@ -2955,7 +3040,7 @@ Data & Security</strong>
 
                 <div class="input-group-col">
                     <label style="font-size: 12px; font-weight: bold; color: var(--md-text-muted);">State (For GST Splitting)</label>
-                    <input type="text" id="profile-state" class="premium-input-box">
+                    <input type="text" id="profile-state" data-bind="profileState" class="premium-input-box">
                 </div>
                 <div class="input-group-col">
                     <label style="font-size: 12px; font-weight: bold; color: var(--md-text-muted);">Street Address</label>
@@ -3171,28 +3256,31 @@ Data & Security</strong>
                                                 else paidGST += creditImp;
                                             }
                                         });
-                                        const runFifo = (docsList, creditPool) => {
-                                            let avail = creditPool;
+                                        const partyReceipts = (raw.cashbook || []).filter(r => (!firmId || !r.firmId || r.firmId === firmId) && String(r.ledgerId) === String(partyId));
+                                        const allocRes = window.computeBillAllocations ? window.computeBillAllocations({ docs: allDocs, receipts: partyReceipts, isSales: isCust }) : null;
+                                        const evaluateStrictBills = (docsList, fallbackPool) => {
                                             let settled = 0;
                                             const unpaid = [];
                                             docsList.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id || '').localeCompare(String(b.id || ''))).forEach(d => {
                                                 const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                                                 if (amt <= 0.01) return;
-                                                if (avail >= amt - 0.5) {
-                                                    avail -= amt;
-                                                    settled++;
-                                                } else if (avail > 0.5) {
-                                                    unpaid.push({ doc: d, pending: amt - avail, partial: true });
-                                                    avail = 0;
+                                                let pending = amt;
+                                                if (allocRes && allocRes.getDocBalance) {
+                                                    pending = allocRes.getDocBalance(d).balance;
                                                 } else {
-                                                    unpaid.push({ doc: d, pending: amt, partial: false });
+                                                    pending = Math.max(0, amt - Math.max(0, fallbackPool));
+                                                }
+                                                if (pending <= 0.5) {
+                                                    settled++;
+                                                } else {
+                                                    unpaid.push({ doc: d, pending, partial: pending < amt - 0.5 });
                                                 }
                                             });
-                                            return { unpaid, settled, poolDue: unpaid.reduce((s, x) => s + x.pending, 0) + (avail < -0.5 ? Math.abs(avail) : 0) };
+                                            return { unpaid, settled, poolDue: unpaid.reduce((s, x) => s + x.pending, 0) };
                                         };
                                         const regularBills = allDocs.filter(d => d.documentType !== 'return');
-                                        const gstRes = runFifo(regularBills.filter(d => d.invoiceType !== 'Non-GST'), paidGST);
-                                        const nonGstRes = runFifo(regularBills.filter(d => d.invoiceType === 'Non-GST'), paidNonGST);
+                                        const gstRes = evaluateStrictBills(regularBills.filter(d => d.invoiceType !== 'Non-GST'), paidGST);
+                                        const nonGstRes = evaluateStrictBills(regularBills.filter(d => d.invoiceType === 'Non-GST'), paidNonGST);
                                         const pendingList = [...gstRes.unpaid, ...nonGstRes.unpaid].sort((a, b) => String(a.doc.date || '').localeCompare(String(b.doc.date || '')));
                                         const settledCount = gstRes.settled + nonGstRes.settled;
                                         const isDue = isCust ? (finalBal > 0.5) : (finalBal < -0.5);
@@ -3660,7 +3748,7 @@ Data & Security</strong>
                 } 
             };
 
-            document.getElementById('sheet-expenses-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-expenses-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; 
                 if (this.classList.contains('open')) { 
                     const popupSort = document.getElementById('popup-expenses-sort');
@@ -3675,8 +3763,9 @@ Data & Security</strong>
                         const cats = Array.from(new Set((window.UI.state.rawData.expenses || []).map(e => e.category).filter(Boolean))).sort();
                         let html = `<div class="sub-radio-row ${activeCat === 'All' ? 'selected' : ''}" data-val="All" onclick="window.pickSubOption('expenses-cat', 'All', 'All Categories', 'popup-expenses-cat', this)"><span class="sub-radio-text">All Categories</span><div class="sub-radio-circle"></div></div>`;
                         cats.forEach(c => {
-                            const safeC = String(c).replace(/'/g, "\\'");
-                            html += `<div class="sub-radio-row ${activeCat === c ? 'selected' : ''}" data-val="${safeC}" onclick="window.pickSubOption('expenses-cat', '${safeC}', '${safeC}', 'popup-expenses-cat', this)"><span class="sub-radio-text">${c}</span><div class="sub-radio-circle"></div></div>`;
+                            const escHtmlC = window.Utils && window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(String(c)) : String(c).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+                            const escJsC = window.escJsAttr ? window.escJsAttr(String(c)) : String(c).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                            html += `<div class="sub-radio-row ${activeCat === c ? 'selected' : ''}" data-val="${escHtmlC}" onclick="window.pickSubOption('expenses-cat', '${escJsC}', '${escJsC}', 'popup-expenses-cat', this)"><span class="sub-radio-text">${escHtmlC}</span><div class="sub-radio-circle"></div></div>`;
                         });
                         catListEl.innerHTML = html;
                         const tCat = document.getElementById('temp-expenses-cat');
@@ -3915,7 +4004,7 @@ Data & Security</strong>
         </div>
                 
         <script>
-            document.getElementById('sheet-dynamic-master-sort').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-dynamic-master-sort').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return;
                 if (this.classList.contains('open')) { 
                     document.getElementById('popup-masters-filter').style.display = 'none';
@@ -4109,7 +4198,7 @@ Data & Security</strong>
                 } 
             };
 
-            document.getElementById('sheet-cashbook-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-cashbook-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; // Prevent bubbling crashes
                 if (this.classList.contains('open')) { 
                     document.getElementById('popup-cashbook-status').style.display = 'none';
@@ -4186,6 +4275,14 @@ Data & Security</strong>
                     <div class="erp-segment-btn active" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'All', this)">All</div>
                     <div class="erp-segment-btn" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'GST', this)">GST</div>
                     <div class="erp-segment-btn" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'Non-GST', this)">Non-GST</div>
+                </div>
+            </div>
+            <div style="margin-bottom: 24px;">
+                <label class="erp-section-label">Date Basis</label>
+                <input type="hidden" id="sales-date-basis" value="profit">
+                <div class="erp-segmented-track">
+                    <div class="erp-segment-btn active" data-group="sales-date-basis-type" onclick="window.setWsSegFilter('sales-date-basis', 'sales-date-basis-type', 'profit', this)">Profit / Shipped</div>
+                    <div class="erp-segment-btn" data-group="sales-date-basis-type" onclick="window.setWsSegFilter('sales-date-basis', 'sales-date-basis-type', 'invoice', this)">Invoice Date</div>
                 </div>
             </div>
             <div style="margin-bottom: 24px;">
@@ -4330,6 +4427,8 @@ Data & Security</strong>
                 if (sFy) sFy.click();
                 const sAllTax = document.querySelector('[data-group="sales-tax-type"]');
                 if (sAllTax) sAllTax.click();
+                const sProfDate = document.querySelector('[data-group="sales-date-basis-type"]');
+                if (sProfDate) sProfDate.click();
             };
 
             window.applySalesFilters = function() { 
@@ -4341,7 +4440,7 @@ Data & Security</strong>
                 } 
             };
 
-            document.getElementById('sheet-sales-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-sales-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; // Prevent bubbling crashes
                 if (this.classList.contains('open')) { 
                     // Hide any stuck popups
@@ -4560,7 +4659,7 @@ Data & Security</strong>
                 } 
             };
 
-            document.getElementById('sheet-purchases-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-purchases-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; // Prevent bubbling crashes
                 if (this.classList.contains('open')) { 
                     document.getElementById('popup-purchases-status').style.display = 'none';
@@ -5192,12 +5291,18 @@ Data & Security</strong>
                     <strong id="wc-kpi-net" style="font-size: 20px; font-weight: 900; color: var(--md-success); font-variant-numeric: tabular-nums;">&#8377;0.00</strong>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--md-outline-variant);">
-                    <div style="padding: 10px 16px; border-right: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 10.5px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Current Ratio</span>
+                    <div style="padding: 10px 16px; border-right: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                        <div style="display: flex; flex-direction: column;">
+                            <span style="font-size: 10.5px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Current Ratio</span>
+                            <span style="font-size: 9.5px; font-weight: 600; color: var(--md-outline); margin-top: 1px;">Healthy &ge; 1.5x</span>
+                        </div>
                         <strong id="wc-kpi-ratio" style="font-size: 14px; font-weight: 800; color: var(--md-primary); font-variant-numeric: tabular-nums;">--</strong>
                     </div>
-                    <div style="padding: 10px 16px; display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 10.5px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Quick Ratio</span>
+                    <div style="padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                        <div style="display: flex; flex-direction: column;">
+                            <span style="font-size: 10.5px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.4px;">Quick Ratio</span>
+                            <span style="font-size: 9.5px; font-weight: 600; color: var(--md-outline); margin-top: 1px;">Healthy &ge; 1.0x</span>
+                        </div>
                         <strong id="wc-kpi-quick" style="font-size: 14px; font-weight: 800; color: var(--md-primary); font-variant-numeric: tabular-nums;">--</strong>
                     </div>
                 </div>
@@ -5296,6 +5401,7 @@ Data & Security</strong>
                     <span class="material-symbols-outlined tap-target" style="flex-shrink: 0; padding: 4px;">arrow_back</span>
                     <span id="gst-activity-title" style="flex: 1; min-width: 0; font-size: 16px; font-weight: 600; letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;">GSTR-3B (Return Summary)</span>
                     <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                        <span id="btn-export-gst-json" class="material-symbols-outlined tap-target" title="Export GSTR-1 Portal JSON" style="display: none; color: #7c3aed; padding: 4px;">data_object</span>
                         <span id="btn-export-gst-excel" class="material-symbols-outlined tap-target" title="Export Excel (GST Only)" style="color: var(--md-success); padding: 4px;">table_view</span>
                         <span id="btn-export-gst" class="material-symbols-outlined tap-target" title="Export PDF (GST Only)" style="color: var(--md-primary); padding: 4px;">picture_as_pdf</span>
                     </div>
@@ -5554,7 +5660,7 @@ Data & Security</strong>
                 }
             };
 
-            document.getElementById('sheet-timeline-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-timeline-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; 
                 if (this.classList.contains('open')) { 
                     const taxWrap = document.getElementById('timeline-tax-filter-wrap');
@@ -5810,14 +5916,18 @@ Data & Security</strong>
         }, 6000);
         (function() {
             var loadedMap = {};
-            var loadScriptOnce = function(url) {
+            var loadScriptOnce = function(url, integrity) {
                 if (loadedMap[url]) return loadedMap[url];
                 loadedMap[url] = new Promise(function(resolve) {
                     var s = document.createElement('script');
                     s.src = url;
                     s.async = false;
+                    s.crossOrigin = 'anonymous';
+                    s.referrerPolicy = 'no-referrer';
+                    if (integrity) s.integrity = integrity;
                     s.onload = function() { resolve(true); };
                     s.onerror = function() {
+                        if (window.SolloDiag) window.SolloDiag.log('cdn_fail', 'Failed to load ' + url.split('/').pop(), url, 0);
                         delete loadedMap[url];
                         if (s.parentNode) s.parentNode.removeChild(s);
                         resolve(false);
@@ -5827,15 +5937,15 @@ Data & Security</strong>
                 return loadedMap[url];
             };
             window.ensurePdfLibs = function() {
-                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js')
-                    .then(function(ok) { return ok ? loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js') : false; })
+                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js', 'sha384-VFQrHzqBh5qiJIU0uGU5CIW3+OWpdGGJM9LBnGbuIH2mkICcFZ7lPd/AAtI7SNf7')
+                    .then(function(ok) { return ok ? loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js', 'sha384-/RlQG9uf0M2vcTw3CX7fbqgbj/h8wKxw7C3zu9/GxcBPRKOEcESxaxufwRXqzq6n') : false; })
                     .then(function(ok) { return ok ? loadScriptOnce('https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js') : false; });
             };
             window.ensurePdfJsLib = function() {
                 return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js');
             };
             window.ensureXlsxLib = function() {
-                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==');
             };
             var warmHeavyLibs = function() {
                 window.ensurePdfLibs().then(function() {
@@ -5854,24 +5964,24 @@ Data & Security</strong>
     
     <script>
         // UPGRADE 4: PWA Custom Install Prompt Engine
-        let deferredPrompt;
+        window.deferredInstallPrompt = null;
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault(); 
-            deferredPrompt = e;
+            window.deferredInstallPrompt = e;
             setTimeout(() => {
                 // 🚨 STABILITY FIX: Only ask to install if they are safely on the Home screen!
                 const isDashboard = document.getElementById('tab-dashboard')?.classList.contains('active-screen');
-                if (window.UI && isDashboard) {
+                if (window.UI && isDashboard && window.deferredInstallPrompt) {
                     window.UI.openBottomSheet('sheet-install-app');
                 }
             }, 4000);
         });
 
         window.triggerAppInstall = async () => {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                await deferredPrompt.userChoice;
-                deferredPrompt = null;
+            if (window.deferredInstallPrompt) {
+                window.deferredInstallPrompt.prompt();
+                await window.deferredInstallPrompt.userChoice;
+                window.deferredInstallPrompt = null;
                 if (window.UI) window.UI.closeBottomSheet('sheet-install-app');
             }
         };
@@ -5933,8 +6043,15 @@ Data & Security</strong>
             localStorage.removeItem('sollo_last_tab');
             localStorage.setItem('sollo_just_updated', '1');
 
-            // 🚨 CRITICAL FIX: If sw.js already activated in the background, reload immediately!
-            if (newWorker && newWorker.state === 'installed') {
+            // 🚨 CRITICAL FIX: Always check reg.waiting and give the new SW time to activate before reloading
+            let targetWorker = (newWorker && newWorker.state === 'installed') ? newWorker : null;
+            if (!targetWorker && 'serviceWorker' in navigator) {
+                try {
+                    const reg = await navigator.serviceWorker.getRegistration();
+                    if (reg && reg.waiting) targetWorker = reg.waiting;
+                } catch (e) {}
+            }
+            if (targetWorker) {
                 let isRefreshing = false;
                 const doReload = () => {
                     if (!isRefreshing) {
@@ -5943,8 +6060,8 @@ Data & Security</strong>
                     }
                 };
                 navigator.serviceWorker.addEventListener('controllerchange', doReload);
-                newWorker.postMessage({ type: 'SKIP_WAITING' });
-                setTimeout(doReload, 400);
+                targetWorker.postMessage({ type: 'SKIP_WAITING' });
+                setTimeout(doReload, 2500);
             } else {
                 window.location.reload();
             }
@@ -6194,7 +6311,7 @@ Data & Security</strong>
                             const rawOpen = fp.open.bind(fp);
                             const rawClose = fp.close.bind(fp);
                             fp.open = function(e, positionElement) {
-                                if (fp.isOpen) return rawOpen(e, positionElement);
+                                if (fp.isOpen || fp._isOpening) return;
                                 const baseSrc = (fp.altInput && fp.altInput.offsetParent !== null) ? fp.altInput : fp.input;
                                 const tapSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && UI.state.lastTappedTrigger.isConnected && UI.state.lastTappedTrigger.offsetParent !== null) ? UI.state.lastTappedTrigger : null;
                                 const src = (baseSrc && baseSrc.isConnected && baseSrc.offsetParent !== null) ? baseSrc : tapSrc;
@@ -6203,6 +6320,8 @@ Data & Security</strong>
                                 const bd = getFpBackdrop();
                                 bd.onclick = function() { fp.close(); };
                                 if (document.startViewTransition && cal && src && src.isConnected && src.offsetParent !== null) {
+                                    fp._isOpening = true;
+                                    document.documentElement.classList.remove('fp-closing');
                                     src.style.viewTransitionName = 'fp-morph';
                                     cal.style.viewTransitionName = '';
                                     const vt = document.startViewTransition(function() {
@@ -6212,8 +6331,10 @@ Data & Security</strong>
                                         cal.style.viewTransitionName = 'fp-morph';
                                     });
                                     vt.finished.then(function() {
+                                        fp._isOpening = false;
                                         cal.style.viewTransitionName = '';
                                     }).catch(function() {
+                                        fp._isOpening = false;
                                         src.style.viewTransitionName = '';
                                         cal.style.viewTransitionName = '';
                                         bd.style.display = 'block';
@@ -6225,13 +6346,19 @@ Data & Security</strong>
                                 }
                             };
                             fp.close = function() {
-                                if (!fp.isOpen) return rawClose();
+                                if (!fp.isOpen || fp._isClosing) return;
                                 const baseSrc = (fp.altInput && fp.altInput.offsetParent !== null) ? fp.altInput : fp.input;
                                 const src = (baseSrc && baseSrc.isConnected && baseSrc.offsetParent !== null) ? baseSrc : fp._morphFallbackSrc;
                                 fp._morphFallbackSrc = null;
                                 const cal = fp.calendarContainer;
                                 const bd = document.getElementById('sollo-fp-backdrop');
+                                const runAfter = function() {
+                                    const cb = fp._afterCloseCb;
+                                    fp._afterCloseCb = null;
+                                    if (typeof cb === 'function') cb();
+                                };
                                 if (document.startViewTransition && cal && src && src.isConnected && src.offsetParent !== null) {
+                                    fp._isClosing = true;
                                     document.documentElement.classList.add('fp-closing');
                                     cal.style.viewTransitionName = 'fp-morph';
                                     src.style.viewTransitionName = '';
@@ -6241,17 +6368,14 @@ Data & Security</strong>
                                         rawClose();
                                         if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'fp-morph';
                                     });
-                                    const runAfter = function() {
-                                        const cb = fp._afterCloseCb;
-                                        fp._afterCloseCb = null;
-                                        if (typeof cb === 'function') cb();
-                                    };
                                     vt.finished.then(function() {
+                                        fp._isClosing = false;
                                         document.documentElement.classList.remove('fp-closing');
                                         if (src.isConnected) src.style.viewTransitionName = '';
                                         cal.style.viewTransitionName = '';
                                         runAfter();
                                     }).catch(function() {
+                                        fp._isClosing = false;
                                         document.documentElement.classList.remove('fp-closing');
                                         if (src.isConnected) src.style.viewTransitionName = '';
                                         cal.style.viewTransitionName = '';
@@ -6262,9 +6386,7 @@ Data & Security</strong>
                                 } else {
                                     if (bd) bd.style.display = 'none';
                                     rawClose();
-                                    const cb = fp._afterCloseCb;
-                                    fp._afterCloseCb = null;
-                                    if (typeof cb === 'function') cb();
+                                    runAfter();
                                 }
                             };
                         }
@@ -6529,15 +6651,9 @@ Data & Security</strong>
                 if (window.Utils && window.Utils.showToast) {
                     window.Utils.showToast('🌐 Back Online');
                 }
-                setTimeout(async () => {
-                    let synced = false;
-                    if (window.Cloud && typeof window.Cloud.autoBackup === 'function') {
-                        try { synced = (await window.Cloud.autoBackup()) === true; } catch (e) {}
-                    }
-                    if (synced && window.Utils && window.Utils.showToast) {
-                        window.Utils.showToast('☁️ Cloud Sync Complete');
-                    }
-                }, 1500);
+                if (window.Cloud && typeof window.Cloud.safeAutoSync === 'function') {
+                    window.Cloud.safeAutoSync();
+                }
             });
 
             // ==========================================
@@ -6646,12 +6762,19 @@ Data & Security</strong>
             <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-settle-bills')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
         </div>
         
-        <!-- Filter Tabs -->
+        <!-- Filter Tabs + Search & Select All -->
         <div style="padding: 0 16px 12px 16px; background: var(--md-surface); flex-shrink: 0; z-index: 10; border-bottom: 1px solid var(--md-outline-variant);">
             <div style="display: flex; background: var(--md-surface-variant); padding: 4px; border-radius: 8px;">
                 <div id="filter-btn-all" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; font-weight: bold; background: var(--md-surface); color: var(--md-primary); box-shadow: var(--elevation-1); font-size: 13px;" onclick="changeBillFilter('All')">All Bills</div>
                 <div id="filter-btn-gst" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; font-weight: bold; color: var(--md-text-muted); font-size: 13px;" onclick="changeBillFilter('GST')">GST Only</div>
                 <div id="filter-btn-nongst" class="tap-target" style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; font-weight: bold; color: var(--md-text-muted); font-size: 13px;" onclick="changeBillFilter('Non-GST')">Non-GST</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
+                <div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--md-surface-variant); border-radius: 8px; padding: 0 10px; height: 38px;">
+                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-outline); flex-shrink: 0;">search</span>
+                    <input type="search" id="settle-bills-search" placeholder="Search bill no..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="window.renderSettleSheet()" style="flex: 1; min-width: 0; border: none; background: transparent; color: var(--md-on-surface); font-size: 13px; font-weight: 600; outline: none; padding: 0; box-shadow: none;">
+                </div>
+                <button type="button" id="btn-settle-select-all" class="tap-target" onclick="window.toggleSelectAllSettleBills()" style="width: auto !important; height: 38px; min-height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--md-outline-variant); background: var(--md-surface); color: var(--md-primary); font-size: 12px; font-weight: 800; white-space: nowrap; flex-shrink: 0; margin: 0;">Select All</button>
             </div>
         </div>
         
@@ -6676,6 +6799,8 @@ Data & Security</strong>
 
     window.openSettleSheet = async (type) => {
         currentSettleType = type;
+        const searchBox = document.getElementById('settle-bills-search');
+        if (searchBox) searchBox.value = '';
         const refEl = document.getElementById(`pay-${type}-invoice-ref`);
         if (!refEl || !Array.from(refEl.options).some(o => o.selected && o.value)) window.isUsingAdvancePool = false;
         const partyId = document.getElementById(`pay-${type}-${type === 'in' ? 'customer' : 'supplier'}-id`).value;
@@ -6759,6 +6884,15 @@ Data & Security</strong>
         }
     };
 
+    const resolveSettleStore = (payType) => {
+        const partyIdEl = document.getElementById(`pay-${payType}-party-id`);
+        const partyId = partyIdEl ? partyIdEl.value : '';
+        if (partyId && window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.ledgers) {
+            const party = window.UI.state.rawData.ledgers.find(l => String(l.id) === String(partyId));
+            if (party && party.type) return String(party.type).toLowerCase() === 'customer' ? 'sales' : 'purchases';
+        }
+        return payType === 'in' ? 'sales' : 'purchases';
+    };
     window.renderSettleSheet = () => {
         const listContainer = document.getElementById('settle-bills-list');
         const hiddenSelect = document.getElementById(`pay-${currentSettleType}-invoice-ref`);
@@ -6807,56 +6941,57 @@ Data & Security</strong>
             fragment.appendChild(bannerWrap);
         }
         
+        const searchQuery = (document.getElementById('settle-bills-search')?.value || '').trim().toLowerCase();
+        const escHtml = (s) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(s) : String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const getOptAlloc = (o) => {
+            const rawAlloc = parseFloat(o.getAttribute('data-allocated'));
+            if (Number.isFinite(rawAlloc)) return rawAlloc;
+            const rawBal = parseFloat(o.getAttribute('data-bal'));
+            return Number.isFinite(rawBal) ? rawBal : 0;
+        };
+        let visibleSelectedCount = 0;
+        const store = resolveSettleStore(currentSettleType);
         options.forEach(opt => {
-            if (!opt.value) return; 
-            
-            // 🚨 TAB VISIBILITY SHIELD: Prevent Ghosting Across Tabs
-            const store = currentSettleType === 'in' ? 'sales' : 'purchases';
+            if (!opt.value) return;
             const doc = window.UI?.state?.rawData[store]?.find(d => d.id === opt.value || d.invoiceNo === opt.value || d.poNo === opt.value || d.orderNo === opt.value);
             const isNonGST = doc ? doc.invoiceType === 'Non-GST' : false;
-            
             if (currentFilter === 'GST' && isNonGST) return;
             if (currentFilter === 'Non-GST' && !isNonGST) return;
-
+            const mainText = opt.text.split('(Due:')[0].split('(Settled:')[0].trim();
+            if (searchQuery) {
+                const hay = [mainText, opt.value, doc?.invoiceNo, doc?.orderNo, doc?.poNo, doc?.date].filter(Boolean).join(' ').toLowerCase();
+                if (!hay.includes(searchQuery)) return;
+            }
             visibleCount++;
-
-            // 🚀 EXPLICIT MATH ENGINE
+            if (opt.selected) visibleSelectedCount++;
             let maxPending = parseFloat(opt.getAttribute('data-bal'));
             let currentAllocated = parseFloat(opt.getAttribute('data-allocated'));
-            
-            // Fallback: Parse the text string just in case data-bal is missing
             let textAmt = 0;
             const match = opt.text.match(/(?:₹|Rs\.?)\s*([\d,.]+)/i);
             if (match) textAmt = parseFloat(match[1].replace(/,/g, ''));
-            
-            if (isNaN(maxPending)) maxPending = textAmt; 
-
-            // 🚨 EDIT MODE REVERSE-ENGINEERING: Find the exact amount previously paid!
+            if (isNaN(maxPending)) maxPending = textAmt;
             if (isNaN(currentAllocated)) {
                 if (opt.selected && window.app && window.app.state.currentReceiptId) {
                     const rec = window.UI?.state?.rawData?.cashbook?.find(c => c.id === window.app.state.currentReceiptId);
-                    
                     let isExactMatch = false;
                     let numRefs = 1;
-                    
+                    const docAliases = [...new Set([opt.value, doc?.id, doc?.invoiceNo, doc?.poNo, doc?.orderNo].filter(Boolean).map(String))];
                     if (rec && rec.invoiceRef) {
                         const refs = String(rec.invoiceRef).split(',').map(r => r.trim());
                         numRefs = refs.length;
-                        
-                        if (refs.includes(opt.value)) isExactMatch = true;
-                        
-                        if (!isExactMatch) {
-                            if (doc && (refs.includes(doc.id) || refs.includes(doc.invoiceNo) || refs.includes(doc.orderNo))) {
-                                isExactMatch = true;
+                        if (docAliases.some(a => refs.includes(a))) isExactMatch = true;
+                    }
+                    if (isExactMatch) {
+                        let mappedVal;
+                        if (rec.allocationMap) {
+                            for (const alias of docAliases) {
+                                if (rec.allocationMap[alias] !== undefined) {
+                                    mappedVal = parseFloat(rec.allocationMap[alias]);
+                                    break;
+                                }
                             }
                         }
-                    }
-
-                    if (isExactMatch) {
-                        // 🚨 EDIT MODE FIX: Read the exact numbers from the map!
-                        currentAllocated = (rec.allocationMap && rec.allocationMap[opt.value] !== undefined) 
-                            ? parseFloat(rec.allocationMap[opt.value]) 
-                            : (parseFloat(rec.amount) || 0) / numRefs;
+                        currentAllocated = Number.isFinite(mappedVal) ? mappedVal : ((parseFloat(rec.amount) || 0) / numRefs);
                         if (currentAllocated > maxPending) currentAllocated = maxPending;
                     } else {
                         currentAllocated = maxPending;
@@ -6865,71 +7000,45 @@ Data & Security</strong>
                     currentAllocated = maxPending;
                 }
             }
-            
-            const mainText = opt.text.split('(Due:')[0].split('(Settled:')[0].trim(); 
             const isSelected = opt.selected;
-
             const card = document.createElement('div');
             card.style.cssText = `border-bottom: 1px solid var(--md-surface-variant); background: ${isSelected ? themeBg : 'transparent'}; transition: background 0.2s ease;`;
-            
             const iconSymbol = isSelected ? 'check_circle' : 'receipt_long';
-            const iconStyle = isSelected 
-                ? `background: ${themeColor}; color: #ffffff; box-shadow: 0 4px 12px ${themeColor}40; border: none;` 
+            const iconStyle = isSelected
+                ? `background: ${themeColor}; color: #ffffff; box-shadow: 0 4px 12px ${themeColor}40; border: none;`
                 : `background: var(--md-surface-variant); color: ${themeColor}; box-shadow: none; border: none;`;
-
-            const tagText = opt.text.includes('(Settled') 
-                ? '<span style="color:var(--md-success); font-weight:700;">Fully Settled</span>' 
+            const tagText = opt.text.includes('(Settled')
+                ? '<span style="color:var(--md-success); font-weight:700;">Fully Settled</span>'
                 : (isSelected ? `<span style="color:${themeColor}; font-weight:700;">Paying</span>` : 'Tap to select bill');
-
-            let htmlContent = `
-                <div class="tap-target" style="padding: 16px; display: flex; align-items: center; gap: 16px; cursor: pointer;">
-                    <div class="icon-circle" style="width: 40px; height: 40px; flex-shrink: 0; ${iconStyle}">
-                        <span class="material-symbols-outlined" style="font-size: 20px;">${iconSymbol}</span>
-                    </div>
-                    <div style="flex: 1; min-width: 0;">
-                        <strong style="display: block; font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${mainText}</strong>
-                        <small style="color: var(--md-text-muted);">${doc && doc.date && window.Utils ? window.Utils.formatDateDisplay(doc.date) + ' • ' : ''}<span style="font-weight:700; color:${isNonGST ? '#ea580c' : 'var(--md-primary)'};">${isNonGST ? 'Non-GST' : 'GST'}</span> • ${tagText}</small>
-                    </div>
-                    <div style="text-align: right; flex-shrink: 0;">
-                        <strong style="font-size: 16px; color: ${isSelected ? themeColor : 'var(--md-text-muted)'};">Due: ₹${maxPending.toFixed(2)}</strong>
-                    </div>
-                </div>
-            `;
-
-            // 🚀 PROGRESSIVE DISCLOSURE: Slide down the allocation box if selected!
+            let htmlContent = `<div class="tap-target" style="padding: 16px; display: flex; align-items: center; gap: 16px; cursor: pointer;"><div class="icon-circle" style="width: 40px; height: 40px; flex-shrink: 0; ${iconStyle}"><span class="material-symbols-outlined" style="font-size: 20px;">${iconSymbol}</span></div><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escHtml(mainText)}</strong><small style="color: var(--md-text-muted);">${doc && doc.date && window.Utils ? window.Utils.formatDateDisplay(doc.date) + ' • ' : ''}<span style="font-weight:700; color:${isNonGST ? '#ea580c' : 'var(--md-primary)'};">${isNonGST ? 'Non-GST' : 'GST'}</span> • ${tagText}</small></div><div style="text-align: right; flex-shrink: 0;"><strong style="font-size: 16px; color: ${isSelected ? themeColor : 'var(--md-text-muted)'};">Due: ₹${maxPending.toFixed(2)}</strong></div></div>`;
             if (isSelected) {
-                htmlContent += `
-                <div style="padding: 0 16px 16px 16px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; animation: fadeSlideDown 0.2s ease forwards;">
-                    <span style="font-size: 12px; font-weight: 800; color: ${themeColor}; text-transform: uppercase;">Amount to Pay:</span>
-                    <input type="number" step="0.01" inputmode="decimal" class="allocation-input" value="${currentAllocated.toFixed(2)}" max="${maxPending}" style="width: 130px; padding: 6px 4px; border: none; border-bottom: 2px solid ${themeColor}; border-radius: 0; font-size: 16px; font-weight: 900; color: ${themeColor}; text-align: right; background: transparent; outline: none; box-shadow: none;">
-                </div>
-                `;
+                htmlContent += `<div style="padding: 0 16px 16px 16px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; animation: fadeSlideDown 0.2s ease forwards;"><span style="font-size: 12px; font-weight: 800; color: ${themeColor}; text-transform: uppercase;">Amount to Pay:</span><input type="text" inputmode="decimal" class="allocation-input" value="${currentAllocated.toFixed(2)}" style="width: 130px; padding: 6px 4px; border: none; border-bottom: 2px solid ${themeColor}; border-radius: 0; font-size: 16px; font-weight: 900; color: ${themeColor}; text-align: right; background: transparent; outline: none; box-shadow: none;"></div>`;
             }
-
             card.innerHTML = htmlContent;
-
-            // Row click toggles selection
+            const getRemainingPoolForOpt = () => {
+                const poolMax = isNonGST ? advNonGstVal : advGstVal;
+                let usedInPool = 0;
+                Array.from(hiddenSelect.options).forEach(o => {
+                    if (o !== opt && o.selected && o.value) {
+                        const oDoc = window.UI?.state?.rawData[store]?.find(d => d.id === o.value || d.invoiceNo === o.value || d.poNo === o.value || d.orderNo === o.value);
+                        const oIsNon = oDoc ? oDoc.invoiceType === 'Non-GST' : false;
+                        if (oIsNon === isNonGST) usedInPool += getOptAlloc(o);
+                    }
+                });
+                return Math.max(0, poolMax - usedInPool);
+            };
             const rowTarget = card.querySelector('.tap-target');
             rowTarget.onclick = () => {
                 opt.selected = !opt.selected;
                 if (opt.selected) {
                     opt.setAttribute('selected', 'selected');
-                    opt.setAttribute('data-allocated', maxPending); 
+                    opt.setAttribute('data-allocated', maxPending);
                 } else {
                     opt.removeAttribute('selected');
                     opt.removeAttribute('data-allocated');
                 }
                 if (opt.selected && window.isUsingAdvancePool) {
-                    const poolMax = isNonGST ? advNonGstVal : advGstVal;
-                    let usedInPool = 0;
-                    Array.from(hiddenSelect.options).forEach(o => {
-                        if (o !== opt && o.selected && o.value) {
-                            const oDoc = window.UI?.state?.rawData[store]?.find(d => d.id === o.value || d.invoiceNo === o.value || d.poNo === o.value || d.orderNo === o.value);
-                            const oIsNon = oDoc ? oDoc.invoiceType === 'Non-GST' : false;
-                            if (oIsNon === isNonGST) usedInPool += (parseFloat(o.getAttribute('data-allocated')) || parseFloat(o.getAttribute('data-bal')) || 0);
-                        }
-                    });
-                    const remPool = Math.max(0, poolMax - usedInPool);
+                    const remPool = getRemainingPoolForOpt();
                     if (remPool <= 0.01) {
                         opt.selected = false;
                         opt.removeAttribute('selected');
@@ -6941,52 +7050,130 @@ Data & Security</strong>
                 } else if (opt.selected && window.app && window.app.state && window.app.state.currentReceiptId) {
                     const recAmt = parseFloat(document.getElementById(`pay-${currentSettleType}-amount`)?.value) || 0;
                     let otherAlloc = 0;
-                    Array.from(hiddenSelect.options).forEach(o => { if (o !== opt && o.selected && o.value) otherAlloc += (parseFloat(o.getAttribute('data-allocated')) || parseFloat(o.getAttribute('data-bal')) || 0); });
+                    Array.from(hiddenSelect.options).forEach(o => { if (o !== opt && o.selected && o.value) otherAlloc += getOptAlloc(o); });
                     const remAdvInRec = Math.max(0, recAmt - otherAlloc);
                     if (remAdvInRec > 0.01 && remAdvInRec < maxPending) opt.setAttribute('data-allocated', remAdvInRec.toFixed(2));
                 }
                 hiddenSelect.dispatchEvent(new Event('change', { bubbles: true }));
-                renderSettleSheet(); 
+                renderSettleSheet();
             };
-
-            // Input typing updates the allocation math instantly
             if (isSelected) {
                 const inputEl = card.querySelector('.allocation-input');
-                inputEl.onclick = (e) => e.stopPropagation(); // Don't trigger the row click
-                
-                inputEl.oninput = (e) => {
-                    let val = parseFloat(e.target.value);
-                    if (isNaN(val) || val < 0) val = 0;
-                    
-                    if (val > maxPending) {
-                        val = maxPending;
-                        e.target.value = val.toFixed(2);
-                        if (window.Utils) window.Utils.showToast(`Maximum allowed is ₹${maxPending.toFixed(2)}`);
+                inputEl.onclick = (e) => e.stopPropagation();
+                const clampAllocation = (rawStr, showToastOnCap) => {
+                    let val = parseFloat(String(rawStr || '').replace(/,/g, '').trim());
+                    if (!Number.isFinite(val) || val < 0) val = 0;
+                    let cap = maxPending;
+                    let capReason = `Maximum allowed is ₹${maxPending.toFixed(2)}`;
+                    if (window.isUsingAdvancePool) {
+                        const remPool = getRemainingPoolForOpt();
+                        if (remPool < cap) {
+                            cap = remPool;
+                            capReason = `Capped to remaining ${isNonGST ? 'Non-GST' : 'GST'} Advance (₹${remPool.toFixed(2)})`;
+                        }
                     }
-                    
+                    if (val > cap) {
+                        val = cap;
+                        if (showToastOnCap && window.Utils) window.Utils.showToast(capReason);
+                        return { val, capped: true };
+                    }
+                    return { val, capped: false };
+                };
+                inputEl.oninput = (e) => {
+                    const { val, capped } = clampAllocation(e.target.value, true);
+                    if (capped) e.target.value = val.toFixed(2);
                     opt.setAttribute('data-allocated', val);
-                    updateSettleTotalUI(currentSettleType); // Live update the grand total
+                    updateSettleTotalUI(currentSettleType);
                 };
                 inputEl.onblur = (e) => {
-                    let val = parseFloat(e.target.value);
-                    if (isNaN(val) || val < 0) val = 0;
-                    if (val > maxPending) val = maxPending;
+                    const { val } = clampAllocation(e.target.value, false);
                     e.target.value = val.toFixed(2);
                     opt.setAttribute('data-allocated', val.toFixed(2));
                     updateSettleTotalUI(currentSettleType);
                 };
             }
-
-            fragment.appendChild(card); // Attach to invisible container
+            fragment.appendChild(card);
         });
-        
-        listContainer.appendChild(fragment); // 🚨 PERFORMANCE FIX: Inject all bills instantly!
-        
+        listContainer.appendChild(fragment);
         if (visibleCount === 0 && options.length > 1) {
-            listContainer.innerHTML = bannerHTML + '<div style="padding: 40px 20px; text-align: center; color: var(--md-text-muted); font-size: 14px; font-weight: 500;">No pending bills match this filter.<br><br>Switch tabs to view selected items.</div>';
+            listContainer.innerHTML = bannerHTML + '<div style="padding: 40px 20px; text-align: center; color: var(--md-text-muted); font-size: 14px; font-weight: 500;">No pending bills match this filter.<br><br>Switch tabs or clear search to view bills.</div>';
         }
-
+        const selectAllBtn = document.getElementById('btn-settle-select-all');
+        if (selectAllBtn) {
+            const allVisibleSelected = visibleCount > 0 && visibleSelectedCount === visibleCount;
+            selectAllBtn.textContent = allVisibleSelected ? 'Clear All' : 'Select All';
+            selectAllBtn.style.color = allVisibleSelected ? 'var(--md-error)' : themeColor;
+        }
         updateSettleTotalUI(currentSettleType);
+    };
+    window.toggleSelectAllSettleBills = () => {
+        const hiddenSelect = document.getElementById(`pay-${currentSettleType}-invoice-ref`);
+        if (!hiddenSelect) return;
+        const currentFilter = document.getElementById(`pay-${currentSettleType}-bill-filter`)?.value || 'All';
+        const searchQuery = (document.getElementById('settle-bills-search')?.value || '').trim().toLowerCase();
+        const store = resolveSettleStore(currentSettleType);
+        const visibleOpts = Array.from(hiddenSelect.options).filter(opt => {
+            if (!opt.value) return false;
+            const doc = window.UI?.state?.rawData[store]?.find(d => d.id === opt.value || d.invoiceNo === opt.value || d.poNo === opt.value || d.orderNo === opt.value);
+            const isNonGST = doc ? doc.invoiceType === 'Non-GST' : false;
+            if (currentFilter === 'GST' && isNonGST) return false;
+            if (currentFilter === 'Non-GST' && !isNonGST) return false;
+            if (searchQuery) {
+                const mainText = opt.text.split('(Due:')[0].split('(Settled:')[0].trim();
+                const hay = [mainText, opt.value, doc?.invoiceNo, doc?.orderNo, doc?.poNo, doc?.date].filter(Boolean).join(' ').toLowerCase();
+                if (!hay.includes(searchQuery)) return false;
+            }
+            return true;
+        });
+        if (visibleOpts.length === 0) return;
+        const shouldClear = visibleOpts.every(o => o.selected);
+        if (shouldClear) {
+            visibleOpts.forEach(o => {
+                o.selected = false;
+                o.removeAttribute('selected');
+                o.removeAttribute('data-allocated');
+            });
+        } else {
+            let remGst = parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0;
+            let remNon = parseFloat(hiddenSelect.getAttribute('data-adv-nongst')) || 0;
+            if (window.isUsingAdvancePool) {
+                Array.from(hiddenSelect.options).forEach(o => {
+                    if (o.selected && o.value && !visibleOpts.includes(o)) {
+                        const rawA = parseFloat(o.getAttribute('data-allocated'));
+                        const a = Number.isFinite(rawA) ? rawA : (parseFloat(o.getAttribute('data-bal')) || 0);
+                        const d = window.UI?.state?.rawData[store]?.find(x => x.id === o.value || x.invoiceNo === o.value || x.poNo === o.value || x.orderNo === o.value);
+                        if (d && d.invoiceType === 'Non-GST') remNon = Math.max(0, remNon - a);
+                        else remGst = Math.max(0, remGst - a);
+                    }
+                });
+            }
+            visibleOpts.forEach(o => {
+                const bal = parseFloat(o.getAttribute('data-bal')) || 0;
+                if (window.isUsingAdvancePool) {
+                    const d = window.UI?.state?.rawData[store]?.find(x => x.id === o.value || x.invoiceNo === o.value || x.poNo === o.value || x.orderNo === o.value);
+                    const isNon = d && d.invoiceType === 'Non-GST';
+                    const avail = isNon ? remNon : remGst;
+                    if (avail <= 0.01) {
+                        o.selected = false;
+                        o.removeAttribute('selected');
+                        o.removeAttribute('data-allocated');
+                        return;
+                    }
+                    const alloc = Math.min(bal, avail);
+                    o.selected = true;
+                    o.setAttribute('selected', 'selected');
+                    o.setAttribute('data-allocated', alloc.toFixed(2));
+                    if (isNon) remNon = Math.max(0, remNon - alloc);
+                    else remGst = Math.max(0, remGst - alloc);
+                } else {
+                    o.selected = true;
+                    o.setAttribute('selected', 'selected');
+                    o.setAttribute('data-allocated', bal.toFixed(2));
+                }
+            });
+        }
+        hiddenSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        window.renderSettleSheet();
     };
 
     window.updateSettleTotalUI = (type) => {
@@ -7033,12 +7220,13 @@ Data & Security</strong>
             const advG = parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0;
             const advN = parseFloat(hiddenSelect.getAttribute('data-adv-nongst')) || 0;
             if (count === 0 && window.isUsingAdvancePool) window.isUsingAdvancePool = false;
-            const store = type === 'in' ? 'sales' : 'purchases';
+            const store = resolveSettleStore(type);
             let usedG = 0, usedN = 0;
             if (window.isUsingAdvancePool) {
                 Array.from(hiddenSelect.options).forEach(o => {
                     if (o.selected && o.value) {
-                        const a = parseFloat(o.getAttribute('data-allocated')) || parseFloat(o.getAttribute('data-bal')) || 0;
+                        const rawA = parseFloat(o.getAttribute('data-allocated'));
+                        const a = Number.isFinite(rawA) ? rawA : (parseFloat(o.getAttribute('data-bal')) || 0);
                         const d = window.UI?.state?.rawData[store]?.find(x => x.id === o.value || x.invoiceNo === o.value || x.poNo === o.value || x.orderNo === o.value);
                         if (d && d.invoiceType === 'Non-GST') usedN += a;
                         else usedG += a;
@@ -7056,14 +7244,13 @@ Data & Security</strong>
                 titleEl.innerText = (window.isUsingAdvancePool && totUsed > 0.01) ? `Advance Pool • Deducted ₹${totUsed.toFixed(2)}` : (window.isUsingAdvancePool ? 'Advance Pool • Active' : 'Advance Pool');
             }
         }
-        
         const mainDisplay = document.getElementById(`pay-${type}-bills-display`);
         if (mainDisplay) {
             if (count > 0) {
                 const labelTxt = window.isUsingAdvancePool ? `${count} Bill(s) via Advance (₹${totalAllocated.toFixed(2)})` : `${count} Bill(s) Selected (₹${totalAllocated.toFixed(2)})`;
                 const labelCol = window.isUsingAdvancePool ? '#16a34a' : themeColor;
                 mainDisplay.innerHTML = `<span style="color:${labelCol}; font-weight:700;">${labelTxt}</span>`;
-            } else if (!mainDisplay.innerHTML.includes('Advance')) {
+            } else {
                 mainDisplay.innerText = 'Advance / On Account';
                 mainDisplay.style.color = 'var(--md-text-muted)';
             }
@@ -7174,7 +7361,8 @@ Data & Security</strong>
                 rawRefs.forEach(ref => {
                     const lDoc = allDocs.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
                     const key = lDoc ? String(lDoc.id) : ref;
-                    const retAmt = [lDoc?.orderNo, lDoc?.invoiceNo, lDoc?.poNo, lDoc?.id, ref].filter(Boolean).reduce((sum, r) => sum + (returnMap[r] || 0), 0);
+                    const uniqueRetKeys = [...new Set([lDoc?.orderNo, lDoc?.invoiceNo, lDoc?.poNo, lDoc?.id, ref].filter(Boolean).map(String))];
+                    const retAmt = uniqueRetKeys.reduce((sum, r) => sum + (returnMap[r] || 0), 0);
                     let appAmt = (oldMap[ref] !== undefined) ? (parseFloat(oldMap[ref]) || 0) : ((lDoc && oldMap[lDoc.id] !== undefined) ? (parseFloat(oldMap[lDoc.id]) || 0) : Math.min(lDoc ? Math.max(0, (parseFloat(lDoc.grandTotal) || 0) - retAmt) : (impact / rawRefs.length), rem));
                     if (!cleanRefs.includes(key)) cleanRefs.push(key);
                     newAllocMap[key] = (newAllocMap[key] || 0) + appAmt;
@@ -7295,49 +7483,9 @@ Data & Security</strong>
 
             const originalExecute = window.UI.executeSmartSearch;
             window.UI.executeSmartSearch = function() {
-                if (window.UI.state.smartSearchTarget === 'party') {
+                if (window.UI.state.smartSearchTarget === 'item_ledger_report') {
                     const query = (document.getElementById('smart-search-input').value || '').toLowerCase();
                     const resultsContainer = document.getElementById('smart-search-results');
-                    const prefix = window.UI.state.smartSearchPrefix;
-                    
-                    // 🚨 INJECTED FILTER: Read the active tab state!
-                    const activeTab = window.UI.state.smartSearchPartyFilter || 'customer';
-                    
-                    const normPhone = (p) => {
-                        const d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
-                        return (d.length > 10 && d.startsWith('91')) ? d.slice(2) : d;
-                    };
-                    const qPhone = normPhone(query);
-                    let results = window.UI.state.rawData.ledgers.filter(l => {
-                        if (String(l.type).toLowerCase() !== activeTab) return false;
-                        if (window.fuzzyMatch(query, l.name)) return true;
-                        if (!l.phone) return false;
-                        if (String(l.phone).includes(query)) return true;
-                        const lPhone = normPhone(l.phone);
-                        return Boolean(qPhone && lPhone && lPhone.includes(qPhone));
-                    });
-                    
-                    let html = '';
-                    results.slice(0, 30).forEach(l => {
-                        const safeName = (l.name || '').replace(/'/g, "\\'").replace(/"/g, "&quot;");
-                        const icon = String(l.type).toLowerCase() === 'customer' ? 'person' : 'local_shipping';
-                        const iconColor = String(l.type).toLowerCase() === 'customer' ? 'var(--md-primary)' : '#ba1a1a';
-                        const iconBg = String(l.type).toLowerCase() === 'customer' ? 'var(--md-surface-variant)' : 'rgba(186, 26, 26, 0.1)';
-                        
-                        html += `
-                        <div class="tap-target" onclick="UI.selectSmartParty('${prefix}', '${l.id}', '${safeName}')" style="padding: 16px; border-bottom: 1px solid var(--md-surface-variant); display: flex; align-items: center; gap: 16px; cursor: pointer;">
-                            <div class="icon-circle" style="width: 40px; height: 40px; background: ${iconBg}; color: ${iconColor};"><span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span></div>
-                            <div><strong style="display: block; font-size: 16px;">${window.UI.highlightText(l.name, query)}</strong><small style="color: var(--md-text-muted);">${l.phone || 'No Phone'}</small></div>
-                        </div>`;
-                    });
-                    if (results.length === 0) html = `<div style="padding: 24px; text-align: center; color: var(--md-text-muted);">No matches found.</div>`;
-                    resultsContainer.innerHTML = html;
-                } 
-                // 🚨 THE FIX: A dedicated, clean Item Search engine exclusively for the Reports tab!
-                else if (window.UI.state.smartSearchTarget === 'item_ledger_report') {
-                    const query = (document.getElementById('smart-search-input').value || '').toLowerCase();
-                    const resultsContainer = document.getElementById('smart-search-results');
-                    
                     let results = window.UI.state.rawData.items.filter(i => window.fuzzyMatch(query, i.name));
                     let html = '';
                     results.slice(0, 30).forEach(i => {
@@ -7345,17 +7493,17 @@ Data & Security</strong>
                         const rawGst = parseFloat(i.stockGst);
                         const rawNon = parseFloat(i.stockNonGst);
                         const totalStock = (isNaN(rawGst) && isNaN(rawNon)) ? (parseFloat(i.stock) || 0) : ((isNaN(rawGst) ? 0 : rawGst) + (isNaN(rawNon) ? 0 : rawNon));
+                        const safeUom = window.escHtml ? window.escHtml(i.uom || '') : (i.uom || '');
                         html += `
                         <div class="tap-target" onclick="window.UI.closeBottomSheet('sheet-smart-search'); window.triggerItemLedgerFromForm('${i.id}', '${safeName}');" style="padding: 16px; border-bottom: 1px solid var(--md-surface-variant); display: flex; align-items: center; gap: 16px; cursor: pointer;">
                             <div class="icon-circle" style="width: 40px; height: 40px; background: rgba(106, 27, 154, 0.1); color: #6a1b9a;"><span class="material-symbols-outlined" style="font-size: 20px;">inventory_2</span></div>
-                            <div style="flex:1; min-width:0;"><strong style="display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.UI.highlightText(i.name, query)}</strong><small style="color: var(--md-text-muted);">Stock: ${totalStock} ${i.uom || ''}</small></div>
+                            <div style="flex:1; min-width:0;"><strong style="display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.UI.highlightText(i.name, query)}</strong><small style="color: var(--md-text-muted);">Stock: ${totalStock} ${safeUom}</small></div>
                             <span class="material-symbols-outlined" style="color: var(--md-outline-variant);">chevron_right</span>
                         </div>`;
                     });
                     if (results.length === 0) html = `<div style="padding: 24px; text-align: center; color: var(--md-text-muted);">No products found.</div>`;
                     resultsContainer.innerHTML = html;
-                } 
-                else {
+                } else {
                     originalExecute.apply(this, arguments);
                 }
             };
@@ -7374,11 +7522,11 @@ Data & Security</strong>
                 // 🚨 NEW FIX: Route the Khata Report through the Smart Search UI!
                 else if (typeId === 'khata-view') {
                     window.UI.closeBottomSheet('sheet-smart-search');
-                    const party = window.UI.state.rawData.ledgers.find(l => l.id === id);
+                    const party = window.UI.state.rawData.ledgers.find(l => String(l.id) === String(id));
                     if (party && window.app) {
-                        window.app.openPartyLedger(id, party.type, name);
+                        window.app.openPartyLedger(party.id, party.type, name);
                     }
-                } 
+                }
                 else if (typeId === 'rate-card-party') {
                     window.UI.closeBottomSheet('sheet-smart-search');
                     const idEl = document.getElementById('rc-party-id');
@@ -7447,29 +7595,28 @@ Data & Security</strong>
         
         window.UI.openActivity('activity-item-ledger');
         
+        const reqSeq = (window._itemLedgerSeq = (window._itemLedgerSeq || 0) + 1);
         setTimeout(async () => {
+            if (reqSeq !== window._itemLedgerSeq) return;
             const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : 'firm1';
-            const product = await window.getRecordById('items', id);
-            
-            // If filtering by party, they don't own the global opening stock!
+            const targetIdStr = String(id);
+            const product = (await window.getRecordById('items', id)) || (/^\d+$/.test(targetIdStr) ? await window.getRecordById('items', Number(id)) : null);
+            if (reqSeq !== window._itemLedgerSeq) return;
+            window.UI.state.currentItemUom = (product && product.uom) ? product.uom : 'Units';
             const openingStock = (product && !filterPartyId) ? (parseFloat(product.openingStock) || 0) : 0;
-            
             const ledgers = window.UI.state.rawData.ledgers || [];
             const getPartyName = (partyId, fallbackName) => {
-                const party = ledgers.find(l => l.id === partyId);
+                const party = ledgers.find(l => String(l.id) === String(partyId));
                 return party ? party.name : (fallbackName || 'Unknown Party');
             };
-            
             let timeline = [];
-            
             const purchases = window.UI.state.rawData.purchases || [];
             purchases.forEach(p => {
-                if(p.status === 'Open' || p.status === 'Cancelled' || (activeFirmId && p.firmId && p.firmId !== activeFirmId)) return;
+                if(p.status === 'Open' || p.status === 'Cancelled' || (activeFirmId && p.firmId && String(p.firmId) !== String(activeFirmId))) return;
                 if(p.documentType !== 'return' && p.status !== 'Shipped' && p.status !== 'Completed') return;
-                if(filterPartyId && p.supplierId !== filterPartyId) return; // 🛡️ STRICT PARTY FILTER SHIELD
-                
+                if(filterPartyId && String(p.supplierId) !== String(filterPartyId)) return;
                 (p.items || []).forEach(i => {
-                    if(i.itemId === id) {
+                    if(String(i.itemId) === targetIdStr) {
                         const isReturn = p.documentType === 'return';
                         const poolTag = p.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
                         const qty = Math.abs(parseFloat(i.qty) || 0);
@@ -7478,15 +7625,12 @@ Data & Security</strong>
                     }
                 });
             });
-            
             const sales = window.UI.state.rawData.sales || [];
             sales.forEach(s => {
-                if(s.status === 'Open' || s.status === 'Cancelled' || (activeFirmId && s.firmId && s.firmId !== activeFirmId)) return;
-                if(filterPartyId && s.customerId !== filterPartyId) return; // 🛡️ STRICT PARTY FILTER SHIELD
-
-                
+                if(s.status === 'Open' || s.status === 'Cancelled' || (activeFirmId && s.firmId && String(s.firmId) !== String(activeFirmId))) return;
+                if(filterPartyId && String(s.customerId) !== String(filterPartyId)) return;
                 (s.items || []).forEach(i => {
-                    if(i.itemId === id) {
+                    if(String(i.itemId) === targetIdStr) {
                         const isReturn = s.documentType === 'return';
                         const poolTag = s.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
                         const qty = Math.abs(parseFloat(i.qty) || 0);
@@ -7495,22 +7639,19 @@ Data & Security</strong>
                     }
                 });
             });
-            
-            // Adjustments & Expenses NEVER apply to a specific party's isolated ledger!
             if (!filterPartyId) {
                 const adjustments = window.UI.state.rawData.adjustments || [];
                 adjustments.forEach(a => {
-                    if (a.itemId === id && (!a.firmId || a.firmId === activeFirmId)) {
+                    if (String(a.itemId) === targetIdStr && (!a.firmId || String(a.firmId) === String(activeFirmId))) {
                         const qty = Math.abs(parseFloat(a.qty) || 0);
                         timeline.push({ date: a.date, type: 'Adjustment', desc: `Stock Adj (${a.pool === 'gst' ? 'GST' : 'Non-GST'})`, partyName: 'Manual Correction', ref: a.notes || 'Audit', impact: a.type === 'add' ? qty : -qty, rate: 0 });
                     }
                 });
-                
                 const expenses = window.UI.state.rawData.expenses || [];
                 expenses.forEach(e => {
-                    if (e.firmId && e.firmId !== activeFirmId) return;
+                    if (e.firmId && String(e.firmId) !== String(activeFirmId)) return;
                     (e.items || []).forEach(row => {
-                        if(row.itemId === id) {
+                        if(String(row.itemId) === targetIdStr) {
                             timeline.push({ date: e.date, type: 'Expense', desc: 'Internal Expense', partyName: e.category || 'Consumed', ref: e.expenseNo || 'EXP', impact: -Math.abs(parseFloat(row.qty) || 0), rate: 0 });
                         }
                     });
@@ -7708,78 +7849,69 @@ Data & Security</strong>
             };
         }
 
-        // 🚨 CRITICAL FIX: Calculate the TRUE Running Balance on the ENTIRE timeline BEFORE filtering!
-        // Otherwise, the math starts from 0 on the filtered view and destroys the audit trail!
-        let runBal = openingStock;
+        let runBal = Math.round((openingStock || 0) * 100) / 100;
         fullTimeline.forEach(t => {
-            runBal += t.impact;
-            t.runningBalance = runBal; 
+            runBal = Math.round((runBal + (parseFloat(t.impact) || 0)) * 100) / 100;
+            if (Object.is(runBal, -0)) runBal = 0;
+            t.runningBalance = runBal;
         });
-
         let totalIn = 0;
         let totalOut = 0;
-
         let filtered = fullTimeline.filter(t => {
-            // 1. Check Search (Ref & Desc)
             const advSearchStr = `${t.ref || ''} ${t.desc || ''}`;
             if (searchText && !(window.fuzzyMatch ? window.fuzzyMatch(searchText, advSearchStr) : advSearchStr.toLowerCase().includes(searchText))) return false;
-            
-            // 2. Check Type
             if (typeFilter === 'IN' && t.impact <= 0) return false;
             if (typeFilter === 'OUT' && t.impact >= 0) return false;
             if (typeFilter === 'Expense' && t.type !== 'Expense') return false;
-
-            // 3. Check Date Range
             const tDate = String(t.date || '').slice(0, 10);
             if (fromDate && tDate && tDate < fromDate) return false;
             if (toDate && tDate && tDate > toDate) return false;
-
             return true;
         });
-
-        // Only tally the IN/OUT totals for the specifically visible rows
         filtered.forEach(t => {
-            if (t.impact > 0) totalIn += t.impact;
-            if (t.impact < 0) totalOut += Math.abs(t.impact);
+            if (t.impact > 0) totalIn = Math.round((totalIn + t.impact) * 100) / 100;
+            if (t.impact < 0) totalOut = Math.round((totalOut + Math.abs(t.impact)) * 100) / 100;
         });
-
-        // Update the UI Cards
         document.getElementById('item-ledger-total-in').innerText = totalIn.toFixed(2);
         document.getElementById('item-ledger-total-out').innerText = totalOut.toFixed(2);
-
-        // Update Print Button to pass filters to PDF
         const printBtn = document.getElementById('action-pdf-item-ledger');
         if (printBtn) {
             printBtn.onclick = () => {
                 const id = document.getElementById('item-ledger-hidden-id').value;
                 const name = document.getElementById('item-ledger-hidden-name').value;
-                window.executeItemLedgerReport(id, name, window.UI.state.currentPartyId, window.UI.state.currentPartyName, searchText, typeFilter, dateFilter);
+                window.executeItemLedgerReport(id, name, window.UI.state.currentPartyId, window.UI.state.currentPartyName || 'All Parties', searchText, typeFilter, dateFilter, 'preview');
             };
         }
-
         const timelineContainer = document.getElementById('item-ledger-list');
         const emptyHTML = '<p class="empty-state">No transactions match these filters.</p>';
-        
-        window.UI.renderVirtualList(timelineContainer, filtered, (t) => {
+        const esc = (s) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(String(s || '')) : String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const itemUom = esc(window.UI.state.currentItemUom || 'Units');
+        const displayList = filtered.slice().reverse();
+        window.UI.renderVirtualList(timelineContainer, displayList, (t) => {
             const isPositive = t.impact > 0;
             const icon = isPositive ? 'add_shopping_cart' : 'remove_shopping_cart';
             const iconColor = isPositive ? 'var(--md-success)' : 'var(--md-error)';
             const iconBg = isPositive ? 'rgba(20, 108, 46, 0.1)' : 'rgba(186, 26, 26, 0.1)';
             const sign = isPositive ? '+' : '';
-            
-            const rowClick = `if(window.app) window.app.openItemMovementRecord('${t.type || ''}', '${(t.ref || '').replace(/'/g, "\\'")}', '${t.date || ''}')`;
+            const safeType = esc(t.type || '');
+            const safeRef = esc(t.ref || '');
+            const safeDate = esc(t.date || '');
+            const safeDesc = esc(t.desc || '');
+            const safeParty = esc(t.partyName || 'System');
+            const dispDate = esc(window.Utils ? window.Utils.formatDateDisplay(t.date) : (t.date || ''));
+            const safeBal = Object.is(t.runningBalance, -0) ? 0 : (t.runningBalance || 0);
             return `
-            <div class="m3-card tap-target" onclick="${rowClick}" style="display:flex; align-items:center; gap: 12px; padding: 12px; margin-bottom: 8px; cursor: pointer;">
+            <div class="m3-card tap-target" data-mov-type="${safeType}" data-mov-ref="${safeRef}" data-mov-date="${safeDate}" onclick="if(window.app) window.app.openItemMovementRecord(this.dataset.movType, this.dataset.movRef, this.dataset.movDate)" style="display:flex; align-items:center; gap: 12px; padding: 12px; margin-bottom: 8px; cursor: pointer;">
                 <div class="icon-circle" style="background: ${iconBg}; color: ${iconColor}; width: 40px; height: 40px; flex-shrink: 0;">
                     <span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span>
                 </div>
-                <div style="flex: 1;">
-                    <strong class="large-text">${t.desc}</strong><br>
-                    <small style="color: var(--md-text-muted);">${window.Utils ? window.Utils.formatDateDisplay(t.date) : t.date} | ${t.partyName || 'System'} ${t.ref ? '| Ref: ' + t.ref : ''}</small>
+                <div style="flex: 1; min-width: 0;">
+                    <strong class="large-text">${safeDesc}</strong><br>
+                    <small style="color: var(--md-text-muted);">${dispDate} | ${safeParty}${safeRef ? ' | Ref: ' + safeRef : ''}</small>
                 </div>
-                <div style="text-align:right;">
-                    <strong style="font-size: 15px; color: ${iconColor};">${sign}${parseFloat(t.impact || 0).toFixed(2)} Units</strong><br>
-                    <small style="color: var(--md-text-muted);">Bal: ${t.runningBalance.toFixed(2)}</small>
+                <div style="text-align:right; flex-shrink: 0;">
+                    <strong style="font-size: 15px; color: ${iconColor};">${sign}${parseFloat(t.impact || 0).toFixed(2)} ${itemUom}</strong><br>
+                    <small style="color: var(--md-text-muted);">Bal: ${safeBal.toFixed(2)}</small>
                 </div>
             </div>`;
         }, emptyHTML);
@@ -7835,26 +7967,6 @@ Data & Security</strong>
                     if (creditEl) creditEl.innerText = prefix + totalCredit.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + suffix;
                 }
 
-                // 2. THE CASHBOOK ENGINE
-                if (container && container.id === 'cashbook-container') {
-                    let totalIn = 0;
-                    let totalOut = 0;
-                    
-                    if (Array.isArray(data)) {
-                        data.forEach(t => {
-                            const amt = parseFloat(t.amount) || 0;
-                            if (t.type === 'in') totalIn += amt;
-                            else if (t.type === 'out') totalOut += amt;
-                        });
-                    }
-                    
-                    const inEl = document.getElementById('cashbook-total-in');
-                    const outEl = document.getElementById('cashbook-total-out');
-                    
-                    if (inEl) inEl.innerText = '₹' + (window.Utils ? window.Utils.formatCurrency(totalIn) : totalIn.toFixed(2));
-                    if (outEl) outEl.innerText = '₹' + (window.Utils ? window.Utils.formatCurrency(totalOut) : totalOut.toFixed(2));
-                }
-                
                 // Allow the original UI rendering to continue safely
                 return originalRender.apply(this, arguments);
             };
@@ -8002,6 +8114,7 @@ Data & Security</strong>
 
         // 2. THE SHIELD: Intercepts bad typing (commas, minus signs) BEFORE math runs
         document.addEventListener('input', function(e) {
+            if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteWordBackward') return;
             if (e.target && e.target.tagName === 'INPUT') {
                 if (e.target.getAttribute('inputmode') === 'decimal' || 
                     e.target.classList.contains('row-qty') || 
@@ -8018,13 +8131,15 @@ Data & Security</strong>
     });
 
     (function() {
-        // 3. CORE MATH OVERRIDE: Destroys commas so parseFloat() doesn't fail
-        const originalParseFloat = window.parseFloat;
-        window.parseFloat = function(val) {
-            if (typeof val === 'string' && /^\s*[+-]?\d+(,\d+)+(\.\d+)?\s*$/.test(val)) {
-                val = val.replace(/,/g, '');
+        // 3. SAFE NUMBER PARSER: Strips commas without overriding global window.parseFloat
+        window.parseSolloNumber = function(val) {
+            if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+            if (typeof val === 'string') {
+                const parsed = Number.parseFloat(val.trim().replace(/,/g, ''));
+                return Number.isFinite(parsed) ? parsed : 0;
             }
-            return originalParseFloat(val);
+            const parsed = Number.parseFloat(val);
+            return Number.isFinite(parsed) ? parsed : 0;
         };
 
         // 4. DATABASE SANITIZER: Wipes commas perfectly just before clicking Save
