@@ -7058,14 +7058,12 @@ html body:has(.bottom-sheet.open) #app-shell {
     border-radius: 0 !important;
     pointer-events: none !important;
 }
-/* GPU COMPOSITOR LAYER OPTIMIZATION — Releases idle VRAM layers on closed screens & sheets */
-html body .activity-screen:not(.open),
-html body .bottom-sheet:not(.open) {
-    will-change: auto !important;
-}
+/* GPU COMPOSITOR LAYER OPTIMIZATION — Releases VRAM layers on all screens & sheets */
+html body .activity-screen,
 html body .activity-screen.open,
+html body .bottom-sheet,
 html body .bottom-sheet.open {
-    will-change: transform, opacity !important;
+    will-change: auto !important;
 }
 /* ✨ ENTERPRISE UPGRADE: PRECISION FINANCIAL TYPOGRAPHY, — DARK MODE CONTRAST & 120HZ MICRO-INTERACTIONS */
 .large-text,
@@ -14925,36 +14923,42 @@ html body #splash-screen.custom-splash.hidden {
         transform: translate3d(0, 0, 0);
     }
 }
-/* === MOBILE MEMORY & CRASH SHIELD (FIXES AW SNAP) === */
-*, *::before, *::after {
+/* === HIGH-PRIORITY GPU & RAM CRASH SHIELD (KEEPS MORPH, FIXES AW SNAP) === */
+html body *:not(#_):not(#__):not(#___):not(#____),
+html body *::before:not(#_):not(#__):not(#___):not(#____),
+html body *::after:not(#_):not(#__):not(#___):not(#____) {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
 }
-/* === GPU MEMORY DIET (KEEPS MORPH, STOPS AW SNAP) === */
-.virtual-item,
-.list-card,
-.m3-card,
-.list-view li,
-.main-content,
-.activity-content,
-.list-view,
-.bottom-sheet,
-.activity-screen,
-.modal,
-.toast,
-#toast-container {
+html body #app-lock-screen:not(#_):not(#__):not(#___):not(#____) {
+    background: var(--md-background) !important;
+}
+html body .screen-section:not(#_):not(#__),
+html body .activity-screen:not(#_):not(#__),
+html body .activity-screen.open:not(#_):not(#__),
+html body .bottom-sheet:not(#_):not(#__),
+html body .bottom-sheet.open:not(#_):not(#__),
+html body .bottom-nav:not(#_):not(#__),
+html body .main-content:not(#_):not(#__),
+html body .activity-content:not(#_):not(#__),
+html body .list-view:not(#_):not(#__),
+html body .virtual-item:not(#_):not(#__),
+html body .list-card:not(#_):not(#__),
+html body .m3-card:not(#_):not(#__),
+html body .dash-chart-container:not(#_):not(#__),
+html body .modal:not(#_):not(#__),
+html body .toast:not(#_):not(#__),
+html body #toast-container:not(#_):not(#__) {
     will-change: auto !important;
-    backface-visibility: visible !important;
-    -webkit-backface-visibility: visible !important;
     perspective: none !important;
     -webkit-perspective: none !important;
 }
-.virtual-item,
-.list-card,
-#master-list-container .m3-card,
-.main-content,
-.activity-content,
-.list-view {
+html body .main-content:not(#_):not(#__),
+html body .activity-content:not(#_):not(#__),
+html body .list-view:not(#_):not(#__),
+html body .virtual-item:not(#_):not(#__),
+html body .list-card:not(#_):not(#__),
+html body #master-list-container .m3-card:not(#_):not(#__) {
     transform: none !important;
     -webkit-transform: none !important;
 }

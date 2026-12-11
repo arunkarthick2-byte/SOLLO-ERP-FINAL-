@@ -26,6 +26,7 @@ if (typeof document.startViewTransition === 'function' && !document._solloVTPatc
         if (sa && !sa.classList.contains('hidden')) return true;
         const ls = document.getElementById('app-lock-screen');
         if (ls && !ls.classList.contains('hidden') && window.getComputedStyle(ls).display !== 'none') return true;
+        if (document.querySelector('#in-app-pdf-viewer, #in-app-excel-viewer, #activity-gst-report.open, #activity-universal-report.open, #activity-advanced-reports.open, #activity-party-tax-report.open')) return true;
         return false;
     };
     const _isMorphSurface = (el) => !!(el && (el.matches('.sub-modal-card, .sollo-mp-card, #in-app-pdf-viewer, #in-app-excel-viewer, #activity-account-viewer, #activity-khata-viewer, #split-tender-modal, #sheet-pin-setup') || (el.closest && el.closest('#sollo-pdf-date-modal, #sollo-item-date-modal, .sub-modal-overlay, [id^="ai-analytics-modal-"]'))));
@@ -951,7 +952,8 @@ const UI = {
         const morphCard = (UI.state.lastClickedCard && UI.state.lastClickedCard.isConnected && UI.state.lastClickedCard.offsetParent !== null) ? UI.state.lastClickedCard : ((recentTap && recentTap.isConnected && recentTap.offsetParent !== null) ? recentTap : null);
         UI.state.lastClickedCard = null;
         UI.state.lastTappedTrigger = null;
-        if (document.startViewTransition && morphCard) {
+        const heavyReports = ['activity-gst-report', 'activity-universal-report', 'activity-advanced-reports', 'activity-party-tax-report'];
+        if (document.startViewTransition && morphCard && !heavyReports.includes(activityId)) {
             const card = morphCard;
             a._morphSource = card;
             UI.state.lastOpenedCard = card;
@@ -1078,9 +1080,10 @@ const UI = {
         // 🚨 ENTERPRISE FIX: The Reverse Container Transform
         const successAnimEl = document.getElementById('success-animation');
         const isSuccessShowing = !!(successAnimEl && !successAnimEl.classList.contains('hidden'));
-        const closeCard = !isSuccessShowing ? ((a._morphSource && a._morphSource.isConnected) ? a._morphSource : ((UI.state.lastOpenedCard && UI.state.lastOpenedCard.isConnected) ? UI.state.lastOpenedCard : null)) : null;
-        a._morphSource = null;
-        if (document.startViewTransition && closeCard) {
+      const heavyReports = ['activity-gst-report', 'activity-universal-report', 'activity-advanced-reports', 'activity-party-tax-report'];
+      const closeCard = (!isSuccessShowing && !heavyReports.includes(activityId)) ? ((a._morphSource && a._morphSource.isConnected) ? a._morphSource : null) : null;
+      a._morphSource = null;
+      if (document.startViewTransition && closeCard) {
             const card = closeCard;
             const scrollContainer = document.querySelector('.main-content');
             const currentScroll = (savedMainScroll !== null && !isNaN(savedMainScroll)) ? savedMainScroll : (scrollContainer ? scrollContainer.scrollTop : 0);
@@ -1126,6 +1129,7 @@ const UI = {
                         window.app.populateEditForm(UI.state.activeActivity, window.app.state.currentEditId);
                     }
                 }
+                UI._syncBodyOverflow();
                 restoreMainScroll();
                 requestAnimationFrame(restoreMainScroll);
                 window.softwareBackLock = false;

@@ -1256,10 +1256,20 @@ const importDatabase = async (parsedData) => {
 // 9. GST REPORTS AGGREGATION ENGINE
 // ==========================================
 async function generateGSTReport(periodSpec, firmId) {
-    const sales = (await getAllRecords('sales', 'firmId', firmId).catch(() => [])) || [];
-    const purchases = (await getAllRecords('purchases', 'firmId', firmId).catch(() => [])) || [];
-    const ledgers = (await getAllRecords('ledgers', 'firmId', firmId).catch(() => [])) || [];
-    const itemsMaster = (await getAllRecords('items', 'firmId', firmId).catch(() => [])) || [];
+    const rawMem = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : null;
+    const matchFirm = (r) => !firmId || !r || !r.firmId || String(r.firmId) === String(firmId);
+    const sales = (rawMem && Array.isArray(rawMem.sales) && rawMem.sales.length)
+        ? rawMem.sales.filter(matchFirm)
+        : ((await getAllRecords('sales', 'firmId', firmId).catch(() => [])) || []);
+    const purchases = (rawMem && Array.isArray(rawMem.purchases) && rawMem.purchases.length)
+        ? rawMem.purchases.filter(matchFirm)
+        : ((await getAllRecords('purchases', 'firmId', firmId).catch(() => [])) || []);
+    const ledgers = (rawMem && Array.isArray(rawMem.ledgers) && rawMem.ledgers.length)
+        ? rawMem.ledgers.filter(matchFirm)
+        : ((await getAllRecords('ledgers', 'firmId', firmId).catch(() => [])) || []);
+    const itemsMaster = (rawMem && Array.isArray(rawMem.items) && rawMem.items.length)
+        ? rawMem.items.filter(matchFirm)
+        : (((await getAllRecords('items', 'firmId', firmId).catch(() => [])) || []).map(it => ({ id: it.id, hsn: it.hsn, uom: it.uom, gst: it.gst })));
     const bizProfile = (await getRecordById('businessProfile', firmId).catch(() => null)) || {};
     const bizState = String(bizProfile.state || '').trim() || 'Local State';
     const itemById = {};

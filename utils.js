@@ -1953,7 +1953,7 @@ Please process this accordingly. Thank you!`;
                     // 🚨 OPTIMIZATION: High-DPI Sharpness Scaling
                     const unscaledViewport = page.getViewport({ scale: 1.0 });
                     const baseScale = Math.min(screenWidth / unscaledViewport.width, 1.5);
-                    const renderScale = pdf.numPages > 12 ? 2.5 : (pdf.numPages > 5 ? 3.2 : 4.5);
+                    const renderScale = pdf.numPages > 6 ? 1.25 : 1.6;
                     const viewport = page.getViewport({ scale: renderScale });
                     const canvas = document.createElement('canvas');
                     
@@ -2233,7 +2233,7 @@ const pdf = window.currentActivePDF;
 
                 for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
                     if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
+                    const viewport = page.getViewport({ scale: 1.5 });
                     const canvas = document.createElement('canvas');
                     const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                     canvas.height = viewport.height;
@@ -2821,7 +2821,7 @@ const pdf = window.currentActivePDF;
 
                 for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) { // Keeps all pages loading for these reports
                     if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
+                    const viewport = page.getViewport({ scale: 1.5 });
                     const canvas = document.createElement('canvas');
                     const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                     canvas.height = viewport.height;
@@ -3267,7 +3267,7 @@ const pdf = window.currentActivePDF;
 
                 for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) { // Keeps all pages loading for these reports
                     if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
+                    const viewport = page.getViewport({ scale: 1.5 });
                     const canvas = document.createElement('canvas');
                     const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                     canvas.height = viewport.height;
@@ -4096,7 +4096,7 @@ const pdf = window.currentActivePDF;
 
                 for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) { // Keeps all pages loading for these reports
                     if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
+                    const viewport = page.getViewport({ scale: 1.5 });
                     const canvas = document.createElement('canvas');
                     const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                     canvas.height = viewport.height;
@@ -4240,7 +4240,7 @@ const pdf = window.currentActivePDF;
                         for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
                             if (!document.getElementById('in-app-pdf-viewer')) break;
                             const page = await pdfDoc.getPage(pageNum);
-                            const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
+                            const viewport = page.getViewport({ scale: 1.5 });
                             const canvas = document.createElement('canvas');
                             const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                             canvas.height = viewport.height;
@@ -4658,7 +4658,7 @@ const pdf = window.currentActivePDF;
 
             for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
                 if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
+                const viewport = page.getViewport({ scale: 1.5 });
                 const canvas = document.createElement('canvas');
                 const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                 canvas.height = viewport.height;
