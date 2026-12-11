@@ -1,4 +1,3 @@
-document.startViewTransition = undefined;
 // ==========================================
 // SOLLO ERP - UI & ANIMATION CONTROLLER (v6.1 Enterprise)
 // ==========================================
