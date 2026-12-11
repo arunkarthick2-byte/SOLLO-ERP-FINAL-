@@ -14930,3 +14930,31 @@ html body #splash-screen.custom-splash.hidden {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
 }
+/* === GPU MEMORY DIET (KEEPS MORPH, STOPS AW SNAP) === */
+.virtual-item,
+.list-card,
+.m3-card,
+.list-view li,
+.main-content,
+.activity-content,
+.list-view,
+.bottom-sheet,
+.activity-screen,
+.modal,
+.toast,
+#toast-container {
+    will-change: auto !important;
+    backface-visibility: visible !important;
+    -webkit-backface-visibility: visible !important;
+    perspective: none !important;
+    -webkit-perspective: none !important;
+}
+.virtual-item,
+.list-card,
+#master-list-container .m3-card,
+.main-content,
+.activity-content,
+.list-view {
+    transform: none !important;
+    -webkit-transform: none !important;
+}
