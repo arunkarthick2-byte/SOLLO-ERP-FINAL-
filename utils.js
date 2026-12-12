@@ -689,6 +689,7 @@ Please arrange the payment at your earliest convenience. Thank you!`);
                 }
             });
         }
+        if (doc.status === 'Completed' || doc.status === 'Paid') totalPaid = Math.max(totalPaid, absGrandTotal);
         const balanceDue = doc.documentType === 'return' ? 0 : Math.max(0, absGrandTotal - totalPaid);
         
         // 🚨 ENTERPRISE FIX: Smart Document Name Detection!
@@ -746,15 +747,8 @@ Please process this accordingly. Thank you!`;
             
             const data = await window.exportDatabase();
             
-            // 🚨 ENTERPRISE UPGRADE: Log the successful backup timestamp per firm + globally!
-            const backupDoneTs = Date.now().toString();
-            const exportFirmId = (window.app && window.app.state && window.app.state.firmId) ? window.app.state.firmId : 'firm1';
-            localStorage.setItem(`sollo_last_backup_${exportFirmId}`, backupDoneTs);
-            localStorage.removeItem(`sollo_data_dirty_${exportFirmId}`);
-            localStorage.setItem('sollo_last_backup', backupDoneTs);
-            localStorage.removeItem('sollo_data_dirty');
-            if (window.app && typeof window.app.checkPendingSyncs === 'function') window.app.checkPendingSyncs();
-            if (window.UI && typeof window.UI.updateSettingsHealth === 'function') window.UI.updateSettingsHealth();
+            // 🚨 ENTERPRISE UPGRADE: Log the successful backup timestamp!
+            localStorage.setItem('sollo_last_backup', Date.now());
             
             // ENTERPRISE FIX: Dynamically stream ALL database tables safely without missing any schemas!
             const blobParts = ['{'];
@@ -807,17 +801,7 @@ Please process this accordingly. Thank you!`;
             const reader = new FileReader();
             reader.onload = async (e) => {
                 try {
-                    const buffer = e.target.result;
-                    const bytes = new Uint8Array(buffer);
-                    let jsonText = '';
-                    if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
-                        const ds = new DecompressionStream('gzip');
-                        const decompressedStream = new Blob([bytes]).stream().pipeThrough(ds);
-                        jsonText = await new Response(decompressedStream).text();
-                    } else {
-                        jsonText = new TextDecoder('utf-8').decode(bytes);
-                    }
-                    const data = JSON.parse(jsonText);
+                    const data = JSON.parse(e.target.result);
                     if (typeof window.importDatabase === 'function') {
                         await window.importDatabase(data);
                         if (window.Utils) await window.Utils.alertModal("Database imported successfully! The app will now restart to apply changes.", "Import Complete");
@@ -828,7 +812,7 @@ Please process this accordingly. Thank you!`;
                     window.Utils.showToast("Invalid backup file. Make sure it is a valid SOLLO JSON backup.");
                 }
             };
-            reader.readAsArrayBuffer(file);
+            reader.readAsText(file);
             
             setTimeout(() => { event.target.value = ''; }, 1000); 
             
@@ -846,28 +830,6 @@ Please process this accordingly. Thank you!`;
         if (!element) return;
         
         if (window.Utils && window.Utils.showToast) window.Utils.showToast("Preparing PDF... ⏳");
-
-        if (typeof html2pdf === 'undefined') {
-            const loadScript = (id, src) => new Promise((resolve, reject) => {
-                if (document.getElementById(id)) return resolve();
-                const script = document.createElement('script');
-                script.id = id;
-                script.src = src;
-                script.onload = resolve;
-                script.onerror = () => reject(new Error(`Failed to load ${src}`));
-                document.head.appendChild(script);
-            });
-            try {
-                await Promise.all([
-                    loadScript('script-h2c', 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
-                    loadScript('script-h2p', 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js')
-                ]);
-            } catch (error) {
-                console.error(error);
-                if (window.Utils) window.Utils.showToast("❌ Failed to load PDF Engine. Check internet connection.");
-                return;
-            }
-        }
         
         try {
             // ENTERPRISE FIX: Measure true desktop height BEFORE running the engine to kill blank space!
@@ -1108,7 +1070,7 @@ Please process this accordingly. Thank you!`;
                 a.download = filename;
                 document.body.appendChild(a);
                 a.click();
-                setTimeout(() => { URL.revokeObjectURL(url); if (a.parentNode) document.body.removeChild(a); }, 60000);
+                setTimeout(() => { URL.revokeObjectURL(url); document.body.removeChild(a); }, 2000);
             };
 
             document.getElementById('preview-action-print').onclick = () => {
@@ -1122,7 +1084,7 @@ Please process this accordingly. Thank you!`;
                 iframe.onload = function() {
                     setTimeout(() => {
                         iframe.contentWindow.print();
-                        setTimeout(() => { URL.revokeObjectURL(printUrl); if (iframe.parentNode) document.body.removeChild(iframe); }, 60000);
+                        setTimeout(() => { URL.revokeObjectURL(printUrl); document.body.removeChild(iframe); }, 2000);
                     }, 200);
                 };
             };
@@ -1243,8 +1205,7 @@ Please process this accordingly. Thank you!`;
         let lastPaymentDate = null;
         if (doc.linkedReceipts) {
             doc.linkedReceipts.forEach(r => {
-                const rAmt = (r.trueSplitAmt !== undefined && r.trueSplitAmt !== null) ? parseFloat(r.trueSplitAmt) : parseFloat(r.amount);
-                linkedSum += (rAmt || 0);
+                linkedSum += (parseFloat(r.amount) || 0);
                 if (r.date && (!lastPaymentDate || new Date(r.date) > new Date(lastPaymentDate))) {
                     lastPaymentDate = r.date;
                 }
@@ -1252,7 +1213,8 @@ Please process this accordingly. Thank you!`;
         }
         const absGrandTotal = Math.abs(grandTotal);
         let displayTotalPaid = Math.max(parseFloat(doc.trueTotalPaid) || 0, linkedSum);
-        const thisInvoiceDue = doc.documentType === 'return' ? 0 : Math.max(0, absGrandTotal - displayTotalPaid);
+        if (doc.status === 'Completed' || doc.status === 'Paid') displayTotalPaid = absGrandTotal;
+        const thisInvoiceDue = Math.max(0, absGrandTotal - displayTotalPaid);
 
         // Smart Dynamic Dates for the PDF Grid
         let titleDate2 = 'Completed Date';
@@ -1465,7 +1427,7 @@ Please process this accordingly. Thank you!`;
                 {text: `${qty.toLocaleString('en-IN')} ${item.uom || ''}`, alignment: 'right', bold: true, ...tdStyle},
                 {text: rate.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle},
                 {text: item.uom || 'Nos', alignment: 'center', ...tdStyle},
-                {text: (discountAmt > 0 ? baseAmount : discountedBase).toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', bold: true, ...tdStyle}
+                {text: discountedBase.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', bold: true, ...tdStyle}
             ]);
         });
 
@@ -1550,14 +1512,14 @@ Please process this accordingly. Thank you!`;
             const partyKey = isSales ? 'customerId' : 'supplierId';
             
             targetDocs.forEach(s => {
-                if ((!doc.firmId || !s.firmId || String(s.firmId) === String(doc.firmId)) && String(s[partyKey]) === String(safeParty.id) && s.status !== 'Cancelled' && s.status !== 'Open' && ((s.invoiceType === 'Non-GST') === isNonGST)) {
+                if (s[partyKey] === safeParty.id && s.status !== 'Cancelled' && s.status !== 'Open' && s.invoiceType === doc.invoiceType) {
                     if (s.documentType === 'return') tReturns += Math.abs(parseFloat(s.grandTotal) || 0);
                     else tDocs += Math.abs(parseFloat(s.grandTotal) || 0);
                 }
             });
 
             (window.UI.state.rawData.cashbook || []).forEach(c => {
-                if ((!doc.firmId || !c.firmId || String(c.firmId) === String(doc.firmId)) && String(c.ledgerId) === String(safeParty.id)) {
+                if (c.ledgerId === safeParty.id) {
                     let isNonGstReceipt = c.taxPool === 'Non-GST';
                     const legacyRef = c.invoiceRef || c.linkedInvoice;
                     if (!c.taxPool || c.taxPool === 'All') {
@@ -1576,8 +1538,7 @@ Please process this accordingly. Thank you!`;
             });
             
             let ob = parseFloat(safeParty.openingBalance) || 0;
-            const bType = String(safeParty.balanceType || '').toLowerCase();
-            let isAdv = isSales ? (bType.includes('pay') || bType.includes('credit') || bType === 'cr') : (bType.includes('receive') || bType.includes('debit') || bType === 'dr');
+            let isAdv = isSales ? (String(safeParty.balanceType || 'Dr').includes('Pay') || String(safeParty.balanceType || 'Dr').includes('Cr')) : (String(safeParty.balanceType || 'Cr').includes('Receive') || String(safeParty.balanceType || 'Cr').includes('Debit'));
             let netOb = isAdv ? -ob : ob;
             if (doc.invoiceType !== 'Non-GST') netOb = 0; 
 
@@ -1909,7 +1870,7 @@ Please process this accordingly. Thank you!`;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
-                setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
             };
 
             try {
@@ -1953,7 +1914,7 @@ Please process this accordingly. Thank you!`;
                     // 🚨 OPTIMIZATION: High-DPI Sharpness Scaling
                     const unscaledViewport = page.getViewport({ scale: 1.0 });
                     const baseScale = Math.min(screenWidth / unscaledViewport.width, 1.5);
-                    const renderScale = pdf.numPages > 6 ? 1.25 : 1.6;
+                    const renderScale = pdf.numPages > 12 ? 2.5 : (pdf.numPages > 5 ? 3.2 : 4.5);
                     const viewport = page.getViewport({ scale: renderScale });
                     const canvas = document.createElement('canvas');
                     
@@ -2029,12 +1990,11 @@ Please process this accordingly. Thank you!`;
             let overdueText = '';
             try {
                 if (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.sales) {
-                    const partySales = window.UI.state.rawData.sales.filter(s => String(s.customerId) === String(row.id) && s.status !== 'Completed' && s.status !== 'Paid' && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return');
+                    const partySales = window.UI.state.rawData.sales.filter(s => s.customerId === row.id && s.status !== 'Completed' && s.status !== 'Paid' && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return');
                     if (partySales.length > 0) {
                         partySales.sort((a,b) => new Date(a.shippedDate || a.date) - new Date(b.shippedDate || b.date));
-                        const oldestDate = window.Utils.safeDate(partySales[0].shippedDate || partySales[0].date);
-                        const diffMs = new Date() - oldestDate;
-                        const daysOverdue = diffMs > 0 ? Math.floor(diffMs / (1000 * 60 * 60 * 24)) : 0;
+                        const oldestDate = new Date(partySales[0].shippedDate || partySales[0].date);
+                        const daysOverdue = Math.floor(Math.abs(new Date() - oldestDate) / (1000 * 60 * 60 * 24));
                         
                         if (daysOverdue > 0) {
                             overdueText = ` (${daysOverdue} Days Overdue)`;
@@ -2233,7 +2193,7 @@ const pdf = window.currentActivePDF;
 
                 for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
                     if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: 1.5 });
+                    const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
                     const canvas = document.createElement('canvas');
                     const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                     canvas.height = viewport.height;
@@ -2411,13 +2371,11 @@ const pdf = window.currentActivePDF;
             if (to && d && d > to) return;
             filtered.push(t);
         });
-        if ((from && (hasPrior || Math.abs(bfBal) > 0.009)) || (!from && hasPrior)) {
-            const openLabel = from ? 'Opening Balance (B/F)' : 'Opening Balance';
+        if (from && (hasPrior || Math.abs(bfBal) > 0.009)) {
             filtered.unshift({
                 id: 'open-bal',
-                date: from || 'Opening',
-                type: openLabel,
-                desc: openLabel,
+                date: from,
+                type: 'Opening Balance (B/F)',
                 amount: Math.abs(bfBal),
                 impact: bfBal,
                 runningBalance: bfBal,
@@ -2442,24 +2400,13 @@ const pdf = window.currentActivePDF;
         if (!nameEl) return window.Utils.showToast("Report data not found.");
         const partyName = nameEl.innerText.trim();
         let isAccount = false;
-        const activeFirmId = (typeof app !== 'undefined' && app.state) ? app.state.firmId : 'firm1';
-        let party = null;
-        if (window.UI && window.UI.state && window.UI.state.ledgerViewMode === 'account' && window._activeLedgerAccountId) {
-            isAccount = true;
-            party = (window.UI.state.rawData.accounts || []).find(a => String(a.id) === String(window._activeLedgerAccountId));
-            if (!party && window.isCashAccountId && window.isCashAccountId(window._activeLedgerAccountId)) {
-                party = { id: window.getCashAccountId(activeFirmId), name: 'Cash Drawer', type: 'Account', firmId: activeFirmId };
-            }
-        } else if (window._activeLedgerParty && window._activeLedgerParty.id) {
-            party = (window.UI.state.rawData.ledgers || []).find(l => String(l.id) === String(window._activeLedgerParty.id));
-        }
+        
+        let party = window.UI.state.rawData.ledgers.find(l => String(l.name || '').trim().toLowerCase() === partyName.toLowerCase());
+        
         if (!party) {
-            party = (window.UI.state.rawData.ledgers || []).find(l => String(l.name || '').trim().toLowerCase() === partyName.toLowerCase());
-        }
-        if (!party) {
-            party = (window.UI.state.rawData.accounts || []).find(a => String(a.name || '').trim().toLowerCase() === partyName.toLowerCase());
+            party = window.UI.state.rawData.accounts.find(a => String(a.name || '').trim().toLowerCase() === partyName.toLowerCase());
             if (!party && partyName.toLowerCase().includes('cash')) {
-                party = { id: 'cash', name: 'Cash Drawer', type: 'Account', firmId: activeFirmId };
+                party = { id: 'cash', name: 'Cash Drawer', type: 'Account', firmId: typeof app !== 'undefined' && app.state ? app.state.firmId : 'firm1' };
             }
             if (party) isAccount = true;
         }
@@ -2576,38 +2523,101 @@ const pdf = window.currentActivePDF;
                 balSuffix = finalBal < 0 ? 'Cr (To Pay)' : 'Dr (Advance)';
             }
 
-            {
+            if (Math.abs(finalBal) > 0.01 || true) {
+                let debitsGst = 0;
+                let debitsNon = 0;
+                const exactPaymentMap = {};
+                const exactReturnMap = {};
+
+                if (window.UI && window.UI.state && window.UI.state.rawData) {
+                    (window.UI.state.rawData.cashbook || []).forEach(c => {
+                        if (c.ledgerId === party.id && c.invoiceRef) {
+                            let amt = parseFloat(c.amount) || 0;
+                            let impact = party.type === 'Customer' ? (c.type === 'in' ? amt : -amt) : (c.type === 'out' ? amt : -amt);
+                            if (impact <= 0) return;
+                            const refs = String(c.invoiceRef).split(',').map(r => r.trim()).filter(Boolean);
+                            refs.forEach(ref => {
+                                const allocated = (c.allocationMap && c.allocationMap[ref] !== undefined)
+                                    ? (parseFloat(c.allocationMap[ref]) || 0)
+                                    : (impact / refs.length);
+                                exactPaymentMap[ref] = (exactPaymentMap[ref] || 0) + allocated;
+                            });
+                        }
+                    });
+
+                    const relatedDocs = party.type === 'Customer' ? (window.UI.state.rawData.sales || []) : (window.UI.state.rawData.purchases || []);
+
+                    relatedDocs.forEach(d => {
+                        if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && (party.type === 'Customer' ? d.customerId === party.id : d.supplierId === party.id)) {
+                            exactReturnMap[d.orderNo] = (exactReturnMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
+                        }
+                    });
+
+                    relatedDocs.forEach(doc => {
+                        const partyMatch = party.type === 'Customer' ? doc.customerId === party.id : doc.supplierId === party.id;
+                        if (partyMatch && doc.status !== 'Open' && doc.status !== 'Cancelled' && doc.documentType !== 'return') {
+                            const uniqueRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.poNo, doc.id].filter(Boolean))];
+                            const paid = uniqueRefs.reduce((sum, ref) => sum + (exactPaymentMap[ref] || 0), 0);
+                            const returned = uniqueRefs.reduce((sum, ref) => sum + (exactReturnMap[ref] || 0), 0);
+                            
+                            const docTotal = parseFloat(doc.grandTotal) || 0;
+                            const finalUnpaid = Math.max(0, docTotal - paid - returned);
+                            
+                            if (finalUnpaid > 0.01) {
+                                if (doc.invoiceType === 'Non-GST') debitsNon += finalUnpaid;
+                                else debitsGst += finalUnpaid;
+                            }
+                        }
+                    });
+                }
+
+                const exactTargetBalance = Math.abs(finalBal);
+                const trackedDebt = debitsGst + debitsNon;
+
+                if (exactTargetBalance < trackedDebt) {
+                    const excessCredit = trackedDebt - exactTargetBalance;
+                    if (excessCredit >= debitsGst) {
+                        let remaining = excessCredit - debitsGst;
+                        debitsGst = 0;
+                        debitsNon = Math.max(0, debitsNon - remaining);
+                    } else {
+                        debitsGst -= excessCredit;
+                    }
+                } else if (exactTargetBalance > trackedDebt) {
+                    const missingDebt = exactTargetBalance - trackedDebt;
+                    let hasGst = party.gst && String(party.gst).trim().length > 4;
+                    if (!hasGst) debitsNon += missingDebt;
+                    else debitsGst += missingDebt;
+                }
+
                 const isCust = String(party.type).toLowerCase() === 'customer';
-                const asOfTo = (dateRange && dateRange.to) ? String(dateRange.to).slice(0, 10) : '';
-                const ob = Math.abs(parseFloat(party.openingBalance) || 0);
+                const ob = parseFloat(party.openingBalance) || 0;
                 const bType = String(party.balanceType || '').toLowerCase();
                 const isAdv = isCust ? (bType.includes('pay') || bType.includes('credit')) : (bType.includes('receive') || bType.includes('debit'));
                 let trueBalGST = 0;
                 let trueBalNonGST = !isAdv ? ob : -ob;
                 const pDocs = isCust ? (window.UI?.state?.rawData?.sales || []) : (window.UI?.state?.rawData?.purchases || []);
                 pDocs.forEach(d => {
-                    if (asOfTo && d.date && String(d.date).slice(0, 10) > asOfTo) return;
-                    if (d.status !== 'Open' && d.status !== 'Cancelled' && (!party.firmId || !d.firmId || String(d.firmId) === String(party.firmId)) && String(isCust ? d.customerId : d.supplierId) === String(party.id)) {
-                        const amt = Math.abs(parseFloat(d.grandTotal) || 0);
+                    if (d.status !== 'Open' && d.status !== 'Cancelled' && (!party.firmId || d.firmId === party.firmId) && (isCust ? d.customerId : d.supplierId) === party.id) {
+                        const amt = parseFloat(d.grandTotal) || 0;
                         const imp = d.documentType === 'return' ? -amt : amt;
                         if (d.invoiceType === 'Non-GST') trueBalNonGST += imp;
                         else trueBalGST += imp;
                     }
                 });
                 (window.UI?.state?.rawData?.cashbook || []).forEach(r => {
-                    if (asOfTo && r.date && String(r.date).slice(0, 10) > asOfTo) return;
-                    if ((!party.firmId || !r.firmId || String(r.firmId) === String(party.firmId)) && String(r.ledgerId) === String(party.id)) {
+                    if ((!party.firmId || r.firmId === party.firmId) && r.ledgerId === party.id) {
                         let isNonGstReceipt = r.taxPool === 'Non-GST';
                         const legacyRef = r.invoiceRef || r.linkedInvoice;
                         if (!r.taxPool || r.taxPool === 'All') {
                             isNonGstReceipt = true;
                             if (legacyRef) {
                                 const firstRef = String(legacyRef).split(',')[0].trim();
-                                const linkedDoc = pDocs.find(d => String(d.id) === firstRef || String(d.invoiceNo || '') === firstRef || String(d.poNo || '') === firstRef || String(d.orderNo || '') === firstRef || String(d.id).endsWith(firstRef));
+                                const linkedDoc = pDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
                                 if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNonGstReceipt = false;
                             }
                         }
-                        const amt = Math.abs(parseFloat(r.amount) || 0);
+                        const amt = parseFloat(r.amount) || 0;
                         const imp = isCust ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
                         if (isNonGstReceipt) trueBalNonGST += imp;
                         else trueBalGST += imp;
@@ -2659,7 +2669,7 @@ const pdf = window.currentActivePDF;
                                 { text: pdfPeriodText ? ('PERIOD: ' + pdfPeriodText) : ('DATE: ' + window.Utils.formatDateDisplay(safeDocNo)), alignment: 'right', fontSize: 9, bold: true, color: '#475569', margin: [0, -5, 0, 10] },
                                 { text: 'Closing Balance', alignment: 'right', fontSize: 9, color: '#64748b', margin: [0, 10, 0, 2] },
                                 { text: '₹' + Math.abs(finalBal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), alignment: 'right', fontSize: 20, bold: true, color: '#0f172a' },
-                                { text: balSuffix, alignment: 'right', fontSize: 10, bold: true, color: Math.abs(finalBal) < 0.01 ? '#64748b' : ((typeof isAccount !== 'undefined' && isAccount) ? (finalBal > 0 ? '#16a34a' : '#ef4444') : ((party.type === 'Customer' ? finalBal > 0.01 : finalBal < -0.01) ? '#ef4444' : '#16a34a')), margin: [0, 2, 0, 5] },
+                                { text: balSuffix, alignment: 'right', fontSize: 10, bold: true, color: Math.abs(finalBal) < 0.01 ? '#64748b' : (finalBal > 0 ? '#16a34a' : '#ef4444'), margin: [0, 2, 0, 5] },
                                 splitStack.length > 0 ? { stack: splitStack, alignment: 'right', margin: [0, 5, 0, 0] } : null
                             ].filter(Boolean)
                         }
@@ -2821,7 +2831,7 @@ const pdf = window.currentActivePDF;
 
                 for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) { // Keeps all pages loading for these reports
                     if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: 1.5 });
+                    const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
                     const canvas = document.createElement('canvas');
                     const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                     canvas.height = viewport.height;
@@ -3267,7 +3277,7 @@ const pdf = window.currentActivePDF;
 
                 for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) { // Keeps all pages loading for these reports
                     if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: 1.5 });
+                    const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
                     const canvas = document.createElement('canvas');
                     const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                     canvas.height = viewport.height;
@@ -3387,8 +3397,7 @@ const pdf = window.currentActivePDF;
                     const cust = ledgers.find(l => String(l.id) === String(s.customerId));
                     if (!gstin && cust && cust.gst) gstin = cust.gst;
                     const cleanGst = String(gstin || '').trim().toUpperCase();
-                    const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
-                    if (cleanGst.length === 15 && gstinRegex.test(cleanGst)) {
+                    if (cleanGst.length === 15) {
                         const a = getDocAmounts(s);
                         const pos = s.placeOfSupply || (cust && cust.state) || cleanGst.slice(0, 2);
                         const row = [s.date || '', s.invoiceNo || '', s.customerName || (cust && cust.name) || '', cleanGst, pos, r2(a.taxable), r2(a.igst), r2(a.cgst), r2(a.sgst), r2(a.totalTax), r2(a.grand)];
@@ -3488,7 +3497,7 @@ const pdf = window.currentActivePDF;
                 setTimeout(() => {
                     URL.revokeObjectURL(url);
                     if (a.parentNode) document.body.removeChild(a);
-                }, 15000);
+                }, 1500);
                 if (window.Utils) window.Utils.showToast(`✅ Downloaded ${fileName}`);
             };
             const existing = document.getElementById('in-app-excel-viewer');
@@ -3604,8 +3613,8 @@ const pdf = window.currentActivePDF;
             // STRICT ERP LOGIC: Prevent Android "Download Failed" Crash
             setTimeout(() => {
                 URL.revokeObjectURL(url);
-                if (a.parentNode) document.body.removeChild(a);
-            }, 15000);
+                document.body.removeChild(a);
+            }, 1000);
         }
     },
 
@@ -4061,7 +4070,7 @@ const pdf = window.currentActivePDF;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
-                setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
             };
 
             // PDF.js Preview Rendering
@@ -4096,7 +4105,7 @@ const pdf = window.currentActivePDF;
 
                 for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) { // Keeps all pages loading for these reports
                     if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: 1.5 });
+                    const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
                     const canvas = document.createElement('canvas');
                     const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                     canvas.height = viewport.height;
@@ -4224,23 +4233,16 @@ const pdf = window.currentActivePDF;
                 const readyPdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
                 const blobUrl = URL.createObjectURL(pdfBlob);
 
-                let activeVectorPdfDoc = null;
                 try {
-                    if (window.currentActivePDF) {
-                        try { window.currentActivePDF.destroy(); } catch (e) {}
-                        window.currentActivePDF = null;
-                    }
                     const loadingTask = pdfjsLib.getDocument(blobUrl);
                     const pdfDoc = await loadingTask.promise;
-                    activeVectorPdfDoc = pdfDoc;
-                    window.currentActivePDF = pdfDoc;
                     const previewContainer = document.getElementById('pdf-preview-content');
                     if (previewContainer) {
                         previewContainer.innerHTML = '';
                         for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
                             if (!document.getElementById('in-app-pdf-viewer')) break;
                             const page = await pdfDoc.getPage(pageNum);
-                            const viewport = page.getViewport({ scale: 1.5 });
+                            const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
                             const canvas = document.createElement('canvas');
                             const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                             canvas.height = viewport.height;
@@ -4280,11 +4282,6 @@ const pdf = window.currentActivePDF;
                 };
 
                 document.getElementById('btn-close-pdf-loaded').onclick = () => {
-                    if (activeVectorPdfDoc) {
-                        try { activeVectorPdfDoc.destroy(); } catch (e) {}
-                        if (window.currentActivePDF === activeVectorPdfDoc) window.currentActivePDF = null;
-                        activeVectorPdfDoc = null;
-                    }
                     const v = document.getElementById('in-app-pdf-viewer');
                     if (v) v.remove(); 
                     document.body.style.overflow = '';
@@ -4363,9 +4360,8 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
         // Safely check for rawData and sales/purchases arrays
         if (t.isInvoice && window.UI && window.UI.state && window.UI.state.rawData) {
             let inv = null;
-            const pTypeNorm = String(party.type || partyType || '').toLowerCase();
-            if (pTypeNorm === 'customer' && window.UI.state.rawData.sales) inv = window.UI.state.rawData.sales.find(s => String(s.id) === String(t.id));
-            else if (pTypeNorm === 'supplier' && window.UI.state.rawData.purchases) inv = window.UI.state.rawData.purchases.find(p => String(p.id) === String(t.id));
+            if (party.type === 'Customer' && window.UI.state.rawData.sales) inv = window.UI.state.rawData.sales.find(s => s.id === t.id);
+            else if (party.type === 'Supplier' && window.UI.state.rawData.purchases) inv = window.UI.state.rawData.purchases.find(p => p.id === t.id);
 
             if (inv) {
                 const gstAmt = Math.abs(parseFloat(inv.totalGst) || 0);
@@ -4373,10 +4369,9 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
                 const fmtK = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
                 if (gstAmt > 0) {
                     const hasSplit = (parseFloat(inv.cgstTotal) || 0) > 0 || (parseFloat(inv.sgstTotal) || 0) > 0 || (parseFloat(inv.igstTotal) || 0) > 0;
-                    const isIgstInv = Boolean(inv.isIGST || inv.gstType === 'IGST');
-                    const igstAmt = hasSplit ? Math.abs(parseFloat(inv.igstTotal) || 0) : (isIgstInv ? gstAmt : 0);
-                    const cgstAmt = hasSplit ? Math.abs(parseFloat(inv.cgstTotal) || 0) : (isIgstInv ? 0 : gstAmt / 2);
-                    const sgstAmt = hasSplit ? Math.abs(parseFloat(inv.sgstTotal) || 0) : (isIgstInv ? 0 : gstAmt / 2);
+                    const igstAmt = hasSplit ? Math.abs(parseFloat(inv.igstTotal) || 0) : (inv.isIGST ? gstAmt : 0);
+                    const cgstAmt = hasSplit ? Math.abs(parseFloat(inv.cgstTotal) || 0) : (inv.isIGST ? 0 : gstAmt / 2);
+                    const sgstAmt = hasSplit ? Math.abs(parseFloat(inv.sgstTotal) || 0) : (inv.isIGST ? 0 : gstAmt / 2);
                     const taxStr = igstAmt > 0.005 ? `IGST: ₹${fmtK(igstAmt)}` : `CGST: ₹${fmtK(cgstAmt)} | SGST: ₹${fmtK(sgstAmt)}`;
                     particularsStack.push({ text: `Base: ₹${fmtK(baseAmt)} | ${taxStr}`, fontSize: 8, color: '#0369a1', margin: [0, 2, 0, 0] });
                 } else if (inv.invoiceType === 'Non-GST') {
@@ -4418,38 +4413,101 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
         balSuffix = finalBal < 0 ? 'Cr (To Pay)' : 'Dr (Advance)';
     }
 
-    {
+    if (Math.abs(finalBal) > 0.01 || true) {
+        let debitsGst = 0;
+        let debitsNon = 0;
+        const exactPaymentMap = {};
+        const exactReturnMap = {};
+
+        if (window.UI && window.UI.state && window.UI.state.rawData) {
+            (window.UI.state.rawData.cashbook || []).forEach(c => {
+                if (c.ledgerId === party.id && c.invoiceRef) {
+                    let amt = parseFloat(c.amount) || 0;
+                    let impact = party.type === 'Customer' ? (c.type === 'in' ? amt : -amt) : (c.type === 'out' ? amt : -amt);
+                    if (impact <= 0) return;
+                    const refs = String(c.invoiceRef).split(',').map(r => r.trim()).filter(Boolean);
+                    refs.forEach(ref => {
+                        const allocated = (c.allocationMap && c.allocationMap[ref] !== undefined)
+                            ? (parseFloat(c.allocationMap[ref]) || 0)
+                            : (impact / refs.length);
+                        exactPaymentMap[ref] = (exactPaymentMap[ref] || 0) + allocated;
+                    });
+                }
+            });
+
+            const relatedDocs = party.type === 'Customer' ? (window.UI.state.rawData.sales || []) : (window.UI.state.rawData.purchases || []);
+
+            relatedDocs.forEach(d => {
+                if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && (party.type === 'Customer' ? d.customerId === party.id : d.supplierId === party.id)) {
+                    exactReturnMap[d.orderNo] = (exactReturnMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
+                }
+            });
+
+            relatedDocs.forEach(doc => {
+                const partyMatch = party.type === 'Customer' ? doc.customerId === party.id : doc.supplierId === party.id;
+                if (partyMatch && doc.status !== 'Open' && doc.status !== 'Cancelled' && doc.documentType !== 'return') {
+                    const uniqueRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.poNo, doc.id].filter(Boolean))];
+                    const paid = uniqueRefs.reduce((sum, ref) => sum + (exactPaymentMap[ref] || 0), 0);
+                    const returned = uniqueRefs.reduce((sum, ref) => sum + (exactReturnMap[ref] || 0), 0);
+                    
+                    const docTotal = parseFloat(doc.grandTotal) || 0;
+                    const finalUnpaid = Math.max(0, docTotal - paid - returned);
+                    
+                    if (finalUnpaid > 0.01) {
+                        if (doc.invoiceType === 'Non-GST') debitsNon += finalUnpaid;
+                        else debitsGst += finalUnpaid;
+                    }
+                }
+            });
+        }
+
+        const exactTargetBalance = Math.abs(finalBal);
+        const trackedDebt = debitsGst + debitsNon;
+
+        if (exactTargetBalance < trackedDebt) {
+            const excessCredit = trackedDebt - exactTargetBalance;
+            if (excessCredit >= debitsGst) {
+                let remaining = excessCredit - debitsGst;
+                debitsGst = 0;
+                debitsNon = Math.max(0, debitsNon - remaining);
+            } else {
+                debitsGst -= excessCredit;
+            }
+        } else if (exactTargetBalance > trackedDebt) {
+            const missingDebt = exactTargetBalance - trackedDebt;
+            let hasGst = party.gst && String(party.gst).trim().length > 4;
+            if (!hasGst) debitsNon += missingDebt;
+            else debitsGst += missingDebt;
+        }
+
         const isCust = String(party.type).toLowerCase() === 'customer';
-        const asOfTo = (dateRange && dateRange.to) ? String(dateRange.to).slice(0, 10) : '';
-        const ob = Math.abs(parseFloat(party.openingBalance) || 0);
+        const ob = parseFloat(party.openingBalance) || 0;
         const bType = String(party.balanceType || '').toLowerCase();
         const isAdv = isCust ? (bType.includes('pay') || bType.includes('credit')) : (bType.includes('receive') || bType.includes('debit'));
         let trueBalGST = 0;
         let trueBalNonGST = !isAdv ? ob : -ob;
         const pDocs = isCust ? (window.UI?.state?.rawData?.sales || []) : (window.UI?.state?.rawData?.purchases || []);
         pDocs.forEach(d => {
-            if (asOfTo && d.date && String(d.date).slice(0, 10) > asOfTo) return;
-            if (d.status !== 'Open' && d.status !== 'Cancelled' && (!party.firmId || !d.firmId || String(d.firmId) === String(party.firmId)) && String(isCust ? d.customerId : d.supplierId) === String(party.id)) {
-                const amt = Math.abs(parseFloat(d.grandTotal) || 0);
+            if (d.status !== 'Open' && d.status !== 'Cancelled' && (!party.firmId || d.firmId === party.firmId) && (isCust ? d.customerId : d.supplierId) === party.id) {
+                const amt = parseFloat(d.grandTotal) || 0;
                 const imp = d.documentType === 'return' ? -amt : amt;
                 if (d.invoiceType === 'Non-GST') trueBalNonGST += imp;
                 else trueBalGST += imp;
             }
         });
         (window.UI?.state?.rawData?.cashbook || []).forEach(r => {
-            if (asOfTo && r.date && String(r.date).slice(0, 10) > asOfTo) return;
-            if ((!party.firmId || !r.firmId || String(r.firmId) === String(party.firmId)) && String(r.ledgerId) === String(party.id)) {
+            if ((!party.firmId || r.firmId === party.firmId) && r.ledgerId === party.id) {
                 let isNonGstReceipt = r.taxPool === 'Non-GST';
                 const legacyRef = r.invoiceRef || r.linkedInvoice;
                 if (!r.taxPool || r.taxPool === 'All') {
                     isNonGstReceipt = true;
                     if (legacyRef) {
                         const firstRef = String(legacyRef).split(',')[0].trim();
-                        const linkedDoc = pDocs.find(d => String(d.id) === firstRef || String(d.invoiceNo || '') === firstRef || String(d.poNo || '') === firstRef || String(d.orderNo || '') === firstRef || String(d.id).endsWith(firstRef));
+                        const linkedDoc = pDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
                         if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNonGstReceipt = false;
                     }
                 }
-                const amt = Math.abs(parseFloat(r.amount) || 0);
+                const amt = parseFloat(r.amount) || 0;
                 const imp = isCust ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
                 if (isNonGstReceipt) trueBalNonGST += imp;
                 else trueBalGST += imp;
@@ -4497,7 +4555,7 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
                             { text: pdfPeriodText ? ('PERIOD: ' + pdfPeriodText) : ('DATE: ' + window.Utils.formatDateDisplay(safeDocNo)), alignment: 'right', fontSize: 9, bold: true, color: '#475569', margin: [0, -5, 0, 10] },
                             { text: 'Closing Balance', alignment: 'right', fontSize: 9, color: '#64748b', margin: [0, 10, 0, 2] },
                             { text: '₹' + Math.abs(finalBal).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}), alignment: 'right', fontSize: 20, bold: true, color: '#0f172a' },
-                            { text: balSuffix, alignment: 'right', fontSize: 10, bold: true, color: Math.abs(finalBal) < 0.01 ? '#64748b' : ((typeof isAccount !== 'undefined' && isAccount) ? (finalBal > 0 ? '#16a34a' : '#ef4444') : ((party.type === 'Customer' ? finalBal > 0.01 : finalBal < -0.01) ? '#ef4444' : '#16a34a')), margin: [0, 2, 0, 5] },
+                            { text: balSuffix, alignment: 'right', fontSize: 10, bold: true, color: Math.abs(finalBal) < 0.01 ? '#64748b' : (finalBal > 0 ? '#16a34a' : '#ef4444'), margin: [0, 2, 0, 5] },
                             splitStack.length > 0 ? { stack: splitStack, alignment: 'right', margin: [0, 5, 0, 0] } : null
                         ].filter(Boolean)
                     }
@@ -4574,8 +4632,7 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
         viewer.remove();
     };
 
-        const safeKhataPartyName = String(partyName || party.name || 'Party');
-        const cleanPartyName = safeKhataPartyName.replace(/[^a-zA-Z0-9]/g, '_');
+        const cleanPartyName = partyName.replace(/[^a-zA-Z0-9]/g, '_');
         const safeFilename = `Ledger_Statement_${cleanPartyName}_${safeDocNo}.pdf`;
         
         // 🚨 COMMUNICATIONS UPGRADE: Inject the live balance directly into the WhatsApp message!
@@ -4586,7 +4643,7 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
         } else {
             smartBalanceText = `\n\n✅ *Account Settled (Zero Balance)*`;
         }
-        const shareText = `Dear ${safeKhataPartyName},\n\nPlease find attached your ledger statement.${smartBalanceText}\n\nThank you!`;
+        const shareText = `Dear ${partyName},\n\nPlease find attached your ledger statement.${smartBalanceText}\n\nThank you!`;
 
         let pdfDocGenerator;
     try {
@@ -4658,7 +4715,7 @@ const pdf = window.currentActivePDF;
 
             for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
                 if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                const viewport = page.getViewport({ scale: 1.5 });
+                const viewport = page.getViewport({ scale: (((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 12) ? 2.5 : ((((typeof pdf !== 'undefined' && pdf && pdf.numPages) ? pdf.numPages : ((typeof pdfDoc !== 'undefined' && pdfDoc && pdfDoc.numPages) ? pdfDoc.numPages : 1)) > 5) ? 3.2 : 4.5) });
                 const canvas = document.createElement('canvas');
                 const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
                 canvas.height = viewport.height;
@@ -4825,7 +4882,7 @@ window.executeExpenseLedgerPDF = async () => {
             catMap[cat].count += 1;
             const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
             const accObj = allAccounts.find(a => a.id === e.accountId);
-            const accName = (window.isCashAccountId ? window.isCashAccountId(e.accountId) : (!e.accountId || e.accountId === 'cash')) ? 'Cash Drawer' : (accObj ? accObj.name : 'Bank');
+            const accName = (!e.accountId || e.accountId === 'cash') ? 'Cash Drawer' : (accObj ? accObj.name : 'Bank');
             const catStack = [{text: cat, bold: true, fontSize: 8.5, color: '#0f172a'}];
             if (e.notes) catStack.push({text: String(e.notes), fontSize: 7.5, color: '#64748b', margin: [0, 1, 0, 0]});
             regBody.push([
@@ -4928,76 +4985,3 @@ window.executeExpenseLedgerPDF = async () => {
         if (window.Utils) window.Utils.alertModal(error.message, 'Engine Failed');
     }
 };
-
-
-// ==========================================
-// SHARED BILL-BALANCE ALLOCATION ENGINE (Single Source of Truth)
-// Strict Bill-to-Payment Linking: Applies explicit invoiceRef / linkedInvoice / allocationMap first.
-// ==========================================
-window.computeBillAllocations = ({ docs = [], receipts = [], isSales = true }) => {
-    const partyField = isSales ? 'customerId' : 'supplierId';
-    const validDocs = (docs || []).filter(d => d && d.status !== 'Open' && d.status !== 'Cancelled');
-    const regularDocs = validDocs.filter(d => d.documentType !== 'return');
-    const returnDocs = validDocs.filter(d => d.documentType === 'return');
-
-    const returnMap = {};
-    returnDocs.forEach(d => {
-        const pId = String(d[partyField] || '');
-        if (pId && d.orderNo) {
-            const key = `${pId}_${String(d.orderNo)}`;
-            returnMap[key] = (returnMap[key] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
-        }
-    });
-
-    const paymentMap = {};
-    (receipts || []).forEach(r => {
-        if (!r || !r.ledgerId) return;
-        const legacyRef = r.invoiceRef || r.linkedInvoice;
-        if (!legacyRef) return;
-        const amt = Math.abs(parseFloat(r.amount) || 0);
-        const impact = isSales ? (r.type === 'in' ? amt : -amt) : (r.type === 'out' ? amt : -amt);
-        if (impact === 0) return;
-
-        const refs = String(legacyRef).split(',').map(x => x.trim()).filter(Boolean);
-        if (refs.length === 0) return;
-
-        const sign = Math.sign(impact);
-        let rem = Math.abs(impact);
-        const lId = String(r.ledgerId);
-
-        refs.forEach(ref => {
-            const linkedDoc = regularDocs.find(d => String(d[partyField]) === lId && (String(d.id) === ref || String(d.invoiceNo || '') === ref || String(d.poNo || '') === ref || String(d.orderNo || '') === ref || String(d.id).endsWith(ref)));
-            const uRefs = [...new Set([linkedDoc?.orderNo, linkedDoc?.invoiceNo, linkedDoc?.poNo, linkedDoc?.id, ref].filter(Boolean).map(String))];
-            const retAmt = uRefs.reduce((s, k) => s + (returnMap[`${lId}_${k}`] || 0), 0);
-            let applyAmt = 0;
-            if (r.allocationMap && r.allocationMap[ref] !== undefined) {
-                applyAmt = Math.abs(parseFloat(r.allocationMap[ref]) || 0);
-                rem -= applyAmt;
-            } else {
-                const docTotal = linkedDoc ? Math.max(0, Math.abs(parseFloat(linkedDoc.grandTotal) || 0) - retAmt) : (Math.abs(impact) / refs.length);
-                applyAmt = Math.min(docTotal, Math.max(0, rem));
-                if (applyAmt > 0) rem -= applyAmt;
-            }
-            if (applyAmt > 0) {
-                paymentMap[`${lId}_${ref}`] = (paymentMap[`${lId}_${ref}`] || 0) + (applyAmt * sign);
-            }
-        });
-
-        if (rem > 0.01 && refs[0] && !(r.allocationMap && Object.keys(r.allocationMap).length > 0)) {
-            paymentMap[`${lId}_${refs[0]}`] = (paymentMap[`${lId}_${refs[0]}`] || 0) + (rem * sign);
-        }
-    });
-
-    const getDocBalance = (doc) => {
-        const pId = String(doc[partyField] || '');
-        const uRefs = [...new Set([doc.orderNo, doc.invoiceNo, doc.poNo, doc.id].filter(Boolean).map(String))];
-        const paid = uRefs.reduce((s, ref) => s + (paymentMap[`${pId}_${ref}`] || 0), 0);
-        const returned = uRefs.reduce((s, ref) => s + (returnMap[`${pId}_${ref}`] || 0), 0);
-        const total = Math.abs(parseFloat(doc.grandTotal) || 0);
-        const balance = Math.max(0, total - returned - paid);
-        return { total, paid, returned, balance };
-    };
-
-    return { paymentMap, returnMap, regularDocs, getDocBalance };
-};
-window.fuzzyMatch = Utils.fuzzyMatch;

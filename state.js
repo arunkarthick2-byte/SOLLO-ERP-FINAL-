@@ -47,16 +47,18 @@ window.AppState = new Proxy({
 
 // 3. The Global Event Listener (Two-Way Binding)
 // This listens to EVERY typing box on the screen automatically
-const syncDataBindTarget = (e) => {
-    if (!e.target || typeof e.target.getAttribute !== 'function') return;
+document.addEventListener('input', (e) => {
+    // Check if the box we are typing in has a "data-bind" tag
     const bindProp = e.target.getAttribute('data-bind');
+    
     if (bindProp) {
+        // Grab the text you just typed on your phone keyboard
         const newValue = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+        
+        // Send it directly to the Brain! The Brain will instantly update the screen.
         window.AppState[bindProp] = newValue;
     }
-};
-document.addEventListener('input', syncDataBindTarget);
-document.addEventListener('change', syncDataBindTarget);
+});
 
 // ==========================================
 // 4. THE ARRAY PROXY ENGINE (Virtual List Binding)
@@ -148,16 +150,6 @@ window.createObservableArray = function(initialArray, containerId, renderCallbac
                 };
             }
             
-            // Reorder the underlying backing array without re-rendering DOM (used after drag-and-drop)
-            if (property === 'moveSilent') {
-                return function(fromIndex, toIndex) {
-                    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= target.length || toIndex >= target.length) return false;
-                    const [moved] = target.splice(fromIndex, 1);
-                    target.splice(toIndex, 0, moved);
-                    return true;
-                };
-            }
-
             // Return standard array properties (like .length or .map) normally
             return origMethod;
         }

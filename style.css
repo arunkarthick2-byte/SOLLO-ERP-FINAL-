@@ -257,7 +257,9 @@ textarea:focus:not([readonly]) {
 .form-group label {
     transform-origin: left bottom;
 }
-/* Allow #sum-masters and #sum-expenses badges to be shown dynamically by JS */
+.search-bar > div[id^="sum-"] {
+    display: none !important;
+}
 .search-bar input {
     min-height: auto !important;
 }
@@ -7058,12 +7060,14 @@ html body:has(.bottom-sheet.open) #app-shell {
     border-radius: 0 !important;
     pointer-events: none !important;
 }
-/* GPU COMPOSITOR LAYER OPTIMIZATION — Releases VRAM layers on all screens & sheets */
-html body .activity-screen,
-html body .activity-screen.open,
-html body .bottom-sheet,
-html body .bottom-sheet.open {
+/* GPU COMPOSITOR LAYER OPTIMIZATION — Releases idle VRAM layers on closed screens & sheets */
+html body .activity-screen:not(.open),
+html body .bottom-sheet:not(.open) {
     will-change: auto !important;
+}
+html body .activity-screen.open,
+html body .bottom-sheet.open {
+    will-change: transform, opacity !important;
 }
 /* ✨ ENTERPRISE UPGRADE: PRECISION FINANCIAL TYPOGRAPHY, — DARK MODE CONTRAST & 120HZ MICRO-INTERACTIONS */
 .large-text,
@@ -9537,7 +9541,7 @@ html body.dark-mode #sheet-settle-bills:not(#_) {
     background: #121212 !important;
     border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
-select[data-sollo-select="1"]:not([multiple]):not(:disabled) {
+html body select:not(#_) {
     pointer-events: none !important;
 }
 html body #form-expense > div:has(> button[type="submit"]),
@@ -14803,162 +14807,4 @@ html body #tab-workspace .ws-trans-pill:active:not(#_):not(#__):not(#___) {
     html body #tab-workspace .ws-slide-in-left:not(#_):not(#__):not(#___) {
         animation: none !important;
     }
-}
-/* === UI BUG FIXES === */
-html body .screen-section.hidden,
-html body .activity-screen.hidden,
-html body .bottom-sheet.hidden {
-    display: none !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-}
-@media (min-width: 850px) {
-    .activity-content form { display: block !important; }
-}
-.bottom-sheet, .m3-card, .list-view li, .virtual-item {
-    contain: none !important;
-}
-#sales-sticky-footer, #purchase-sticky-footer {
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) 16px !important;
-}
-#sales-sticky-footer button, #purchase-sticky-footer button {
-    width: auto !important;
-    height: 48px !important;
-    min-height: 48px !important;
-    border-radius: 24px !important;
-    padding: 0 24px !important;
-}
-#cashbook-metrics-card {
-    display: grid !important;
-    grid-template-columns: repeat(3, 1fr) !important;
-    gap: 0 !important;
-}
-#cashbook-metrics-card > div:first-child,
-#cashbook-metrics-card > div:last-child {
-    background: transparent !important;
-    border: none !important;
-    border-radius: 0 !important;
-}
-#cashbook-metrics-card > div:not(:last-child) {
-    border-right: 1px solid var(--md-outline-variant) !important;
-}
-.activity-header .icon-circle,
-.activity-header .icon-circle .material-symbols-outlined {
-    color: inherit !important;
-}
-/* === GLITCH-FREE FULL-SCREEN TO CENTER SPLASH === */
-html body #splash-screen.custom-splash {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100dvh !important;
-    z-index: 999999 !important;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    background: #070e26 !important;
-    overflow: hidden !important;
-}
-html body #splash-screen.custom-splash.hidden {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-}
-#splash-screen .splash-zoom-card {
-    position: relative;
-    width: 110px;
-    height: 110px;
-    border-radius: 26px;
-    overflow: hidden;
-    background: #070e26;
-    margin-bottom: 24px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
-    transform: translate3d(0, 0, 0);
-    backface-visibility: hidden;
-    will-change: transform;
-    animation: solloSmoothZoom 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    z-index: 2;
-}
-#splash-screen .splash-logo-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-    animation: none !important;
-}
-#splash-screen .splash-title {
-    color: #ffffff !important;
-    font-size: 25px !important;
-    font-weight: 800 !important;
-    letter-spacing: 2.5px !important;
-    margin: 0 0 6px 0 !important;
-    opacity: 0;
-    animation: solloTextReveal 0.55s ease-out 0.65s forwards;
-}
-#splash-screen .splash-tagline {
-    color: rgba(148, 163, 184, 0.85) !important;
-    font-size: 11px !important;
-    font-weight: 600 !important;
-    letter-spacing: 3px !important;
-    margin: 0 !important;
-    opacity: 0;
-    animation: solloTextReveal 0.55s ease-out 0.8s forwards;
-}
-@keyframes solloSmoothZoom {
-    0% {
-        transform: translate3d(0, 0, 0) scale(9);
-    }
-    100% {
-        transform: translate3d(0, 0, 0) scale(1);
-    }
-}
-@keyframes solloTextReveal {
-    0% {
-        opacity: 0;
-        transform: translate3d(0, 10px, 0);
-    }
-    100% {
-        opacity: 1;
-        transform: translate3d(0, 0, 0);
-    }
-}
-/* === HIGH-PRIORITY GPU & RAM CRASH SHIELD (KEEPS MORPH, FIXES AW SNAP) === */
-html body *:not(#_):not(#__):not(#___):not(#____),
-html body *::before:not(#_):not(#__):not(#___):not(#____),
-html body *::after:not(#_):not(#__):not(#___):not(#____) {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-}
-html body #app-lock-screen:not(#_):not(#__):not(#___):not(#____) {
-    background: var(--md-background) !important;
-}
-html body .screen-section:not(#_):not(#__),
-html body .activity-screen:not(#_):not(#__),
-html body .activity-screen.open:not(#_):not(#__),
-html body .bottom-sheet:not(#_):not(#__),
-html body .bottom-sheet.open:not(#_):not(#__),
-html body .bottom-nav:not(#_):not(#__),
-html body .main-content:not(#_):not(#__),
-html body .activity-content:not(#_):not(#__),
-html body .list-view:not(#_):not(#__),
-html body .virtual-item:not(#_):not(#__),
-html body .list-card:not(#_):not(#__),
-html body .m3-card:not(#_):not(#__),
-html body .dash-chart-container:not(#_):not(#__),
-html body .modal:not(#_):not(#__),
-html body .toast:not(#_):not(#__),
-html body #toast-container:not(#_):not(#__) {
-    will-change: auto !important;
-    perspective: none !important;
-    -webkit-perspective: none !important;
-}
-html body .main-content:not(#_):not(#__),
-html body .activity-content:not(#_):not(#__),
-html body .list-view:not(#_):not(#__),
-html body .virtual-item:not(#_):not(#__),
-html body .list-card:not(#_):not(#__),
-html body #master-list-container .m3-card:not(#_):not(#__) {
-    transform: none !important;
-    -webkit-transform: none !important;
 }

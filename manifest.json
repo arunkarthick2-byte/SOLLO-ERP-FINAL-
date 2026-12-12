@@ -1,25 +1,25 @@
 {
-  "id": "./",
-  "name": "SOLLO ERP",
-  "short_name": "SOLLO ERP",
-  "description": "Offline-first GST billing, inventory, Khata ledger, and accounting ERP.",
-  "lang": "en-IN",
-  "dir": "ltr",
-  "start_url": "./index.html",
+  "id": "./?source=pwa",
+  "name": "SOLLO ERP Enterprise",
+  "short_name": "SOLLO",
+  "description": "Professional Accounting, Billing, and Inventory Management System",
+  "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
   "display_override": [
-    "standalone",
-    "minimal-ui"
+    "window-controls-overlay",
+    "standalone"
   ],
   "orientation": "any",
-  "background_color": "#070E26",
+  "background_color": "#F7F9FC",
   "theme_color": "#F7F9FC",
   "categories": [
     "business",
     "finance",
     "productivity"
   ],
+  "lang": "en-US",
+  "dir": "ltr",
   "prefer_related_applications": false,
   "icons": [
     {
@@ -51,8 +51,8 @@
     {
       "name": "New Sales Invoice",
       "short_name": "New Sale",
-      "description": "Create a new GST or Non-GST sales invoice",
-      "url": "./index.html?action=new_sale",
+      "description": "Create a new Sales Invoice quickly",
+      "url": "./?action=new_sale",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -62,10 +62,10 @@
       ]
     },
     {
-      "name": "Cashbook",
+      "name": "Open Cashbook",
       "short_name": "Cashbook",
-      "description": "Open Cashbook and Bank transactions",
-      "url": "./index.html?action=cashbook",
+      "description": "View Cashbook, Banking & Receipts",
+      "url": "./?action=cashbook",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -77,20 +77,14 @@
   ],
   "file_handlers": [
     {
-      "action": "./index.html",
+      "action": "./?action=import_backup",
+      "name": "SOLLO Backup Files",
       "accept": {
-        "application/json": [
-          ".json"
-        ]
-      },
-      "launch_type": "single-client"
+        "application/json": [".json"]
+      }
     }
   ],
   "launch_handler": {
-    "client_mode": [
-      "focus-existing",
-      "auto"
-    ]
-  },
-  "handle_links": "preferred"
+    "client_mode": "navigate-existing"
+  }
 }
