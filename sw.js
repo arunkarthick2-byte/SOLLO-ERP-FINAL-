@@ -1,8 +1,8 @@
 // ==========================================
 // SOLLO ERP - SMART OFFLINE ENGINE (v6.5 Auto-Fresh)
 // ==========================================
-const CACHE_NAME = 'sollo-erp-v7-49';
-const CDN_CACHE_NAME = 'sollo-erp-cdn-v1';
+const CACHE_NAME = 'sollo-erp-v7-50';
+const CDN_CACHE_NAME = 'sollo-erp-cdn-v3';
 const LOCAL_APP_ASSETS = [
     './',
     './index.html',
@@ -29,9 +29,7 @@ const EXTERNAL_ASSETS = [
     'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js',
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js',
-    'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'
+    'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js'
 ];
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {

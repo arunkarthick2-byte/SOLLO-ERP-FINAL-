@@ -7,12 +7,14 @@ class SolloNavCard extends HTMLElement {
         const title = esc(this.getAttribute('title') || 'Menu Item');
         const subtitle = esc(this.getAttribute('subtitle') || 'Tap to view');
         const icon = esc(this.getAttribute('icon') || 'chevron_right');
-        const iconColor = esc(this.getAttribute('icon-color') || 'var(--md-primary)');
-        const iconBg = esc(this.getAttribute('icon-bg') || 'rgba(0, 97, 164, 0.1)');
+        const safeCssColor = (val, fallback) => /^[#a-zA-Z0-9(),.\s%-]+$/.test(String(val || '').trim()) ? esc(String(val).trim()) : fallback;
+        const iconColor = safeCssColor(this.getAttribute('icon-color'), 'var(--md-primary)');
+        const iconBg = safeCssColor(this.getAttribute('icon-bg'), 'rgba(0, 97, 164, 0.1)');
         const action = esc(this.getAttribute('onclick-action') || '');
+        const onclickAttr = action ? ` onclick="${action}"` : '';
         // We inject your exact existing HTML structure, dynamically inserting the variables!
         this.innerHTML = `
-            <div class="m3-card tap-target" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border-bottom: 1px solid var(--md-outline-variant);" onclick="${action}">
+            <div class="m3-card tap-target" style="display: flex; align-items: center; gap: 16px; padding: 16px; margin: 0; border-bottom: 1px solid var(--md-outline-variant);"${onclickAttr}>
                 <div class="icon-circle" style="background: ${iconBg}; color: ${iconColor}; width: 40px; height: 40px;">
                     <span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span>
                 </div>

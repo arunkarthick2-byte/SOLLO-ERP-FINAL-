@@ -187,13 +187,14 @@ const Cloud = {
                 } else if (!Cloud._autoBackup401Retried) {
                     Cloud._autoBackup401Retried = true;
                     console.log("✅ Token renewed silently! Resuming background backup...");
-                    if (window.Cloud && typeof window.Cloud.safeAutoSync === 'function') window.Cloud.safeAutoSync();
+                    localStorage.removeItem('sollo_sync_lock');
+                    if (window.Cloud && typeof window.Cloud.safeAutoSync === 'function') window.Cloud.safeAutoSync(true);
                 } else {
                     Cloud._autoBackup401Retried = false;
                     gapi.client.setToken(null);
                 }
             };
-            tokenClient.requestAccessToken({ prompt: 'none' });
+            tokenClient.requestAccessToken({ prompt: '' });
         };
         if (!lastBackup || elapsed > 300000) {
             console.log("Triggering silent background auto-backup...");
@@ -421,8 +422,8 @@ const Cloud = {
                 if (window.Utils) window.Utils.alertModal("Cloud Backup Failed: " + (e.message || "Connection Error"), "Backup Error");
             } finally {
                 window.isCloudSyncing = false;
+                if (shouldRetry404) setTimeout(() => window.Cloud.backup(), 50);
             }
-            if (shouldRetry404) window.Cloud.backup();
         });
     },
 
@@ -438,7 +439,7 @@ const Cloud = {
         // 🚨 ENTERPRISE FIX: Restore LocalStorage AppSettings safely (skip device/session keys)!
         if (cloudData.appSettings && cloudData.appSettings.length > 0) {
             const settings = cloudData.appSettings[0];
-            const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_biometric_enabled', 'sollo_gst_api_key']);
+            const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
             Object.keys(settings).forEach(key => {
                 if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
                     localStorage.setItem(key, settings[key]);
@@ -451,9 +452,17 @@ const Cloud = {
         // Process the Cloud's Recycle Bin first. If an item was deleted on another device, 
         // we must explicitly delete it from THIS device, otherwise it resurrects!
         const trashedKeys = new Set();
+        const localTrashMap = new Map();
         try {
             const localTrash = window.getAllRecords ? await window.getAllRecords('trash') : [];
-            localTrash.forEach(tr => { if (tr._module && tr.id) trashedKeys.add(`${tr._module}:${tr.id}`); });
+            localTrash.forEach(tr => {
+                if (tr._module && tr.id) {
+                    localTrashMap.set(`${tr._module}:${tr.id}`, {
+                        id: tr.id,
+                        deletedAt: tr._deletedAt || tr._lastModified || ''
+                    });
+                }
+            });
         } catch (e) { console.warn('Could not read local trash'); }
         if (cloudData.trash && Array.isArray(cloudData.trash)) {
             for (let t = 0; t < cloudData.trash.length; t++) {
@@ -463,8 +472,10 @@ const Cloud = {
                     try {
                         if (window.getRecordById) localActive = await window.getRecordById(trashedRecord._module, trashedRecord.id);
                     } catch (e) {}
-                    const deletedAt = trashedRecord._deletedAt || trashedRecord._lastModified || '';
-                    const localMod = (localActive && localActive._lastModified) ? localActive._lastModified : '';
+                    const maxAllowedIso = new Date(Date.now() + 300000).toISOString();
+                    const clampIso = (ts) => (ts && ts > maxAllowedIso) ? maxAllowedIso : (ts || '');
+                    const deletedAt = clampIso(trashedRecord._deletedAt || trashedRecord._lastModified || '');
+                    const localMod = clampIso((localActive && localActive._lastModified) ? localActive._lastModified : '');
                     if (localActive && localMod && deletedAt && localMod > deletedAt) continue;
                     trashedKeys.add(`${trashedRecord._module}:${trashedRecord.id}`);
                     deletes.push({ store: trashedRecord._module, id: trashedRecord.id });
@@ -496,7 +507,14 @@ const Cloud = {
             for (let j = 0; j < cloudRecords.length; j++) {
                 const cloudRecord = cloudRecords[j];
                 const key = cloudRecord.id || cloudRecord.firmId;
-                if (!key || trashedKeys.has(`${storeName}:${key}`)) continue;
+                const compositeKey = `${storeName}:${key}`;
+                if (!key || trashedKeys.has(compositeKey)) continue;
+                if (localTrashMap.has(compositeKey)) {
+                    const localTr = localTrashMap.get(compositeKey);
+                    const cloudMod = cloudRecord._lastModified || '';
+                    if (!cloudMod || !localTr.deletedAt || cloudMod <= localTr.deletedAt) continue;
+                    deletes.push({ store: 'trash', id: localTr.id });
+                }
                 
                 const localRecord = localMap[key];
                 
@@ -506,9 +524,10 @@ const Cloud = {
                 } else {
                     // Record exists in both! Compare strict timestamps to keep the newest edit!
                     // 🚨 PERFORMANCE FIX: Direct string comparison for ISO dates is 100x faster than 'new Date()' on massive databases!
-                    const cloudTime = cloudRecord._lastModified || '';
-                    const localTime = localRecord._lastModified || '';
-                    
+                    const maxAllowedIso = new Date(Date.now() + 300000).toISOString();
+                    const clampIso = (ts) => (ts && ts > maxAllowedIso) ? maxAllowedIso : (ts || '');
+                    const cloudTime = clampIso(cloudRecord._lastModified || '');
+                    const localTime = clampIso(localRecord._lastModified || '');
                     if (cloudTime > localTime) {
                         puts.push({ store: storeName, data: cloudRecord });
                     }
@@ -548,7 +567,15 @@ const Cloud = {
                     orderBy: 'modifiedTime desc',
                     fields: 'files(id, name, modifiedTime)'
                 });
-                if (response.result.files.length === 0) {
+                if (!response.result.files || response.result.files.length === 0) {
+                    response = await gapi.client.drive.files.list({
+                        q: `name contains 'SOLLO_ERP_Backup_' and trashed=false`,
+                        spaces: 'drive',
+                        orderBy: 'modifiedTime desc',
+                        fields: 'files(id, name, modifiedTime)'
+                    });
+                }
+                if (!response.result.files || response.result.files.length === 0) {
                     if (window.Utils) await window.Utils.alertModal("No backup found on your Google Drive. Please create a backup first.", "No Backup Found");
                     return;
                 }
@@ -565,6 +592,13 @@ const Cloud = {
                 }, 35000);
                 if (fileRes.ok) {
                     let jsonData = await parseBackupResponse(fileRes);
+                    const restoredFirmId = (jsonData && Array.isArray(jsonData.firms) && jsonData.firms[0] && jsonData.firms[0].id) ? jsonData.firms[0].id : activeFirmId;
+                    const applyRestoredFirm = () => {
+                        if (restoredFirmId) {
+                            localStorage.setItem('sollo_active_firm', restoredFirmId);
+                            if (window.app && window.app.state) window.app.state.firmId = restoredFirmId;
+                        }
+                    };
                     if (typeof window.importDatabase === 'function' && window.Utils && typeof window.Utils.confirmModal === 'function') {
                         const useSmartMerge = await window.Utils.confirmModal(
                             "Recommended: Use Smart Merge?\n\n• Smart Merge = Keeps newer local edits & syncs deletions\n• Cancel = Choose Full Replace or Abort",
@@ -572,6 +606,7 @@ const Cloud = {
                             false
                         );
                         if (useSmartMerge) {
+                            applyRestoredFirm();
                             await Cloud.smartMerge(jsonData);
                         } else {
                             const confirmFullReplace = await window.Utils.confirmModal(
@@ -583,15 +618,17 @@ const Cloud = {
                                 window.Utils.showToast("Restore cancelled.");
                                 return;
                             }
+                            applyRestoredFirm();
                             await window.importDatabase(jsonData);
                         }
                     } else {
+                        applyRestoredFirm();
                         await Cloud.smartMerge(jsonData);
                     }
                     const doneTs = Date.now().toString();
-                    localStorage.setItem(`sollo_drive_file_id_${activeFirmId}`, fileId);
-                    localStorage.setItem(`sollo_last_backup_${activeFirmId}`, doneTs);
-                    localStorage.removeItem(`sollo_data_dirty_${activeFirmId}`);
+                    localStorage.setItem(`sollo_drive_file_id_${restoredFirmId}`, fileId);
+                    localStorage.setItem(`sollo_last_backup_${restoredFirmId}`, doneTs);
+                    localStorage.removeItem(`sollo_data_dirty_${restoredFirmId}`);
                     localStorage.setItem('sollo_last_backup', doneTs);
                     localStorage.removeItem('sollo_data_dirty');
                     window.Utils.showToast("✅ Restore Successful! Reloading...");
@@ -624,7 +661,7 @@ window.Cloud = Cloud;
 // ==========================================
 // ENTERPRISE UPGRADE: SILENT BACKGROUND SYNC
 // ==========================================
-const executeBackgroundBackup = async () => {
+const executeBackgroundBackup = async (bypassLock = false) => {
     if (!window.Cloud || typeof window.Cloud.autoBackup !== 'function') return;
     
     // 🚨 ENTERPRISE UPGRADE: BACKGROUND SYNC API
@@ -645,7 +682,7 @@ const executeBackgroundBackup = async () => {
     // 🚨 STABILITY FIX: The Cross-Tab Sync Shield!
     // If you have multiple tabs open, this prevents them all from attacking Google Drive at the exact same millisecond!
     const lastSyncAttempt = parseInt(localStorage.getItem('sollo_sync_lock')) || 0;
-    if (Date.now() - lastSyncAttempt < 15000) {
+    if (!bypassLock && Date.now() - lastSyncAttempt < 15000) {
         console.log("☁️ Another tab is already syncing. Yielding to prevent API crash.");
         return; // Another tab claimed the lock less than 15 seconds ago!
     }
@@ -698,11 +735,11 @@ document.addEventListener('visibilitychange', () => {
 if (!window.Cloud) window.Cloud = {};
 
 window.Cloud.syncDebounceTimer = null;
-window.Cloud.safeAutoSync = () => {
+window.Cloud.safeAutoSync = (bypassLock = false) => {
     // If another sync was requested recently, cancel it and restart the 3-second timer
     if (window.Cloud.syncDebounceTimer) clearTimeout(window.Cloud.syncDebounceTimer);
     
     window.Cloud.syncDebounceTimer = setTimeout(() => {
-        executeBackgroundBackup();
+        executeBackgroundBackup(bypassLock);
     }, 3000); 
 };

@@ -4,7 +4,7 @@
     <meta name="google" content="notranslate">
     <meta name="color-scheme" content="light dark">
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: https://www.googleapis.com https://apis.google.com https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://api.mastersindia.co https://api.postalpincode.in https://api.zippopotam.us https://nominatim.openstreetmap.org; frame-src 'self' https://accounts.google.com https://apis.google.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: https://www.googleapis.com https://content.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://api.mastersindia.co https://api.postalpincode.in https://api.zippopotam.us https://nominatim.openstreetmap.org; frame-src 'self' https://accounts.google.com https://apis.google.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self';">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0, viewport-fit=cover, interactive-widget=resizes-content">
         <!-- 🚀 NATIVE UX: Colors the phone's top hardware status bar to match the app -->
 
@@ -100,7 +100,9 @@
             if (window.SolloDiag) window.SolloDiag.log('onerror', message, source, lineno);
             
             // Only trigger the recovery screen for severe background or script crashes
-            if (message && (message.toLowerCase().includes('script') || message.toLowerCase().includes('syntaxerror') || message.toLowerCase().includes('database') || message.toLowerCase().includes('memory'))) {
+            const msgLower = String(message || '').toLowerCase().trim();
+            const isCrossOriginScriptErr = (msgLower === 'script error.' || msgLower === 'script error') && (!source || !String(source).startsWith(window.location.origin));
+            if (msgLower && !isCrossOriginScriptErr && (msgLower.includes('script') || msgLower.includes('syntaxerror') || msgLower.includes('database') || msgLower.includes('memory'))) {
                 if (!document.getElementById('crash-recovery-screen')) {
                     const crashUI = document.createElement('div');
                     crashUI.id = 'crash-recovery-screen';
@@ -183,25 +185,11 @@
     </script>
 
     <div id="splash-screen" class="splash-screen custom-splash">
-        <!-- Pulsing App Icon -->
-        <div class="splash-icon-wrapper">
-            <div class="splash-pulse-ring"></div>
-            <div class="splash-logo-box">
-                <svg xmlns="http://www.w3.org/2000/svg" height="42" viewBox="0 -960 960 960" width="42" fill="currentColor">
-                    <path d="M160-120v-720h320v160h320v560H160Zm80-80h160v-80H240v80Zm0-160h160v-80H240v80Zm0-160h160v-80H240v80Zm240 320h240v-400H480v400Zm80-240h80v-80h-80v80Zm0 160h80v-80h-80v80Z"/>
-                </svg>
-            </div>
+        <div class="splash-zoom-card">
+            <img src="./icon-512.png" alt="SOLLO ERP" class="splash-logo-img">
         </div>
-                
         <h1 class="splash-title">SOLLO ERP</h1>
-        
-        <!-- Native Style Loader -->
-        <div class="splash-loader-pill">
-            <div class="splash-spinner"></div>
-            <p class="splash-loader-text">Loading Workspace</p>
-        </div>
-        
-        <!-- Inline Keyframes for Instant Load -->
+        <p class="splash-tagline">GST • INVENTORY • KHATA</p>
     </div>
     <div id="app-shell">
         <div id="offline-banner" class="offline-banner">
@@ -936,6 +924,7 @@
                         if (tab === 'master') { if(window.UI) window.UI.renderBankBalances(); }
                     }
                     function switchTransView(type) {
+                        try { localStorage.setItem('sollo_last_trans_view', type); } catch (e) {}
                         ['sales', 'purchases', 'cashbook'].forEach(t => {
                             const pill = document.getElementById('ws-pill-' + t);
                             if (!pill) return;
@@ -1914,7 +1903,7 @@ Data & Security</strong>
 
     <!-- 5. INVOICE "MORE OPTIONS" MENU -->
 
-    <div id="sheet-invoice-more-options" class="bottom-sheet centered-modal" data-no-swipe="true" style="display: flex; flex-direction: column; padding: 0;">
+    <div id="sheet-invoice-more-options" class="bottom-sheet centered-modal hidden" data-no-swipe="true" style="flex-direction: column; padding: 0;">
         <!-- Flat Header -->
         <div style="padding: 24px 24px 16px 24px; border-bottom: 1px solid var(--md-outline-variant); flex-shrink: 0;">
             <span style="font-size: 18px; font-weight: 800; color: var(--md-on-surface);">Document Options</span>
@@ -1929,7 +1918,7 @@ Data & Security</strong>
                     <span class="doc-opt-overdue-sub" style="font-size: 12px; color: var(--md-text-muted);">Hide this bill from overdue alerts</span>
                 </div>
             </div>
-            <div class="sub-radio-row tap-target" style="justify-content: flex-start; gap: 16px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-invoice-more-options'); setTimeout(() => { const targetId = window.currentOverviewId || window.app.state.currentEditId; const isSales = window.currentOverviewType ? (window.currentOverviewType === 'sales') : window.UI.state.rawData.sales.some(s => s.id === targetId); window.app.cancelDocument(isSales ? 'sales' : 'purchase', targetId); }, 300);">
+            <div class="sub-radio-row tap-target" style="justify-content: flex-start; gap: 16px;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-invoice-more-options'); setTimeout(() => { const targetId = window.currentOverviewId || window.app.state.currentEditId; const salesList = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.sales) || []; const isSales = window.currentOverviewType ? (window.currentOverviewType === 'sales') : salesList.some(s => String(s.id) === String(targetId)); window.app.cancelDocument(isSales ? 'sales' : 'purchase', targetId); }, 300);">
                 <span class="material-symbols-outlined" style="color: #f57f17; font-size: 24px;">block</span>
                 <div style="display: flex; flex-direction: column;">
                     <span class="sub-radio-text" style="font-weight: 600;">Cancel Document</span>
@@ -1937,7 +1926,7 @@ Data & Security</strong>
                 </div>
             </div>
 
-            <div class="sub-radio-row tap-target" style="justify-content: flex-start; gap: 16px; border-bottom: none;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-invoice-more-options'); setTimeout(() => { const targetId = window.currentOverviewId || window.app.state.currentEditId; const isSales = window.currentOverviewType ? (window.currentOverviewType === 'sales') : window.UI.state.rawData.sales.some(s => s.id === targetId); window.app.state.currentEditId = targetId; window.app.deleteRecord(isSales ? 'sales' : 'purchase'); }, 300);">
+            <div class="sub-radio-row tap-target" style="justify-content: flex-start; gap: 16px; border-bottom: none;" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-invoice-more-options'); setTimeout(() => { const targetId = window.currentOverviewId || window.app.state.currentEditId; const salesList = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.sales) || []; const isSales = window.currentOverviewType ? (window.currentOverviewType === 'sales') : salesList.some(s => String(s.id) === String(targetId)); window.app.state.currentEditId = targetId; window.app.deleteRecord(isSales ? 'sales' : 'purchase'); }, 300);">
                 <span class="material-symbols-outlined" style="color: #ba1a1a; font-size: 24px;">delete_forever</span>
                 <div style="display: flex; flex-direction: column;">
                     <span class="sub-radio-text" style="font-weight: 600;">Delete Permanently</span>
@@ -1953,55 +1942,10 @@ Data & Security</strong>
     </div>
 
     <script>
-        (function() {
-            const upgradeDocOptionsModal = () => {
-                const sheets = document.querySelectorAll('#sheet-invoice-more-options');
-                // Remove any accidental duplicates at the bottom of the DOM
-                if (sheets.length > 1) {
-                    for (let i = 1; i < sheets.length; i++) sheets[i].remove();
-                }
-                const sheet = sheets[0];
-                if (!sheet) return;
-                sheet.classList.add('centered-modal');
-                sheet.setAttribute('data-no-swipe', 'true');
-
-                // If another script injected the old .m3-card layout, convert it to flat rows immediately
-                const oldCards = sheet.querySelectorAll('.m3-card');
-                if (oldCards.length > 0) {
-                    const cancelAction = oldCards[0] ? oldCards[0].getAttribute('onclick') : '';
-                    const deleteAction = oldCards[1] ? oldCards[1].getAttribute('onclick') : '';
-                    sheet.innerHTML = `
-                        <div style="padding: 24px 24px 16px 24px; border-bottom: 1px solid var(--md-outline-variant); flex-shrink: 0;">
-                            <span style="font-size: 18px; font-weight: 800; color: var(--md-on-surface);">Document Options</span>
-                        </div>
-                        <div style="padding: 0; flex: 1; overflow-y: auto; overflow-x: hidden;">
-                            ${oldCards[0] ? `
-                            <div class="sub-radio-row tap-target" style="justify-content: flex-start; gap: 16px;" onclick="${cancelAction}">
-                                <span class="material-symbols-outlined" style="color: #f57f17; font-size: 24px;">block</span>
-                                <div style="display: flex; flex-direction: column;">
-                                    <span class="sub-radio-text" style="font-weight: 600;">Cancel Document</span>
-                                    <span style="font-size: 12px; color: var(--md-text-muted);">Mark as void & reverse stock</span>
-                                </div>
-                            </div>` : ''}
-                            ${oldCards[1] ? `
-                            <div class="sub-radio-row tap-target" style="justify-content: flex-start; gap: 16px; border-bottom: none;" onclick="${deleteAction}">
-                                <span class="material-symbols-outlined" style="color: #ba1a1a; font-size: 24px;">delete_forever</span>
-                                <div style="display: flex; flex-direction: column;">
-                                    <span class="sub-radio-text" style="font-weight: 600;">Delete Permanently</span>
-                                    <span style="font-size: 12px; color: var(--md-text-muted);">Move to recycle bin</span>
-                                </div>
-                            </div>` : ''}
-                        </div>
-                        <div style="padding: 12px 24px 16px 24px; display: flex; justify-content: flex-end; gap: 8px; flex-shrink: 0; border-top: 1px solid var(--md-outline-variant); background: var(--md-surface); border-radius: 0 0 12px 12px;">
-                            <button class="dialog-text-btn tap-target" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-invoice-more-options')">CLOSE</button>
-                        </div>
-                    `;
-                }
-            };
-
-            document.addEventListener('DOMContentLoaded', upgradeDocOptionsModal);
-            document.addEventListener('click', () => setTimeout(upgradeDocOptionsModal, 10), true);
-        })();
+        document.addEventListener('DOMContentLoaded', () => {
+            const sheets = document.querySelectorAll('#sheet-invoice-more-options');
+            for (let i = 1; i < sheets.length; i++) sheets[i].remove();
+        });
     </script>
 
     <!-- 6. SMART SEARCH MENU (RESTORED TO FLOATING MODAL) -->
@@ -2586,7 +2530,7 @@ Data & Security</strong>
                         <div class="premium-input-container">
                             <div class="premium-select-wrapper">
                                 <select id="expense-account-id" name="accountId" required class="premium-input premium-select">
-                                    <option value="cash">Cash Drawer</option>
+                                    <option value="cash" data-cash-drawer="1">Cash Drawer</option>
                                 </select>
                             </div>
                         </div>
@@ -3054,7 +2998,7 @@ Data & Security</strong>
 
                 <div class="input-group-col">
                     <label style="font-size: 12px; font-weight: bold; color: var(--md-text-muted);">State (For GST Splitting)</label>
-                    <input type="text" id="profile-state" class="premium-input-box">
+                    <input type="text" id="profile-state" data-bind="profileState" class="premium-input-box">
                 </div>
                 <div class="input-group-col">
                     <label style="font-size: 12px; font-weight: bold; color: var(--md-text-muted);">Street Address</label>
@@ -3270,28 +3214,31 @@ Data & Security</strong>
                                                 else paidGST += creditImp;
                                             }
                                         });
-                                        const runFifo = (docsList, creditPool) => {
-                                            let avail = creditPool;
+                                        const partyReceipts = (raw.cashbook || []).filter(r => (!firmId || !r.firmId || r.firmId === firmId) && String(r.ledgerId) === String(partyId));
+                                        const allocRes = window.computeBillAllocations ? window.computeBillAllocations({ docs: allDocs, receipts: partyReceipts, isSales: isCust }) : null;
+                                        const evaluateStrictBills = (docsList, fallbackPool) => {
                                             let settled = 0;
                                             const unpaid = [];
                                             docsList.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id || '').localeCompare(String(b.id || ''))).forEach(d => {
                                                 const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                                                 if (amt <= 0.01) return;
-                                                if (avail >= amt - 0.5) {
-                                                    avail -= amt;
-                                                    settled++;
-                                                } else if (avail > 0.5) {
-                                                    unpaid.push({ doc: d, pending: amt - avail, partial: true });
-                                                    avail = 0;
+                                                let pending = amt;
+                                                if (allocRes && allocRes.getDocBalance) {
+                                                    pending = allocRes.getDocBalance(d).balance;
                                                 } else {
-                                                    unpaid.push({ doc: d, pending: amt, partial: false });
+                                                    pending = Math.max(0, amt - Math.max(0, fallbackPool));
+                                                }
+                                                if (pending <= 0.5) {
+                                                    settled++;
+                                                } else {
+                                                    unpaid.push({ doc: d, pending, partial: pending < amt - 0.5 });
                                                 }
                                             });
-                                            return { unpaid, settled, poolDue: unpaid.reduce((s, x) => s + x.pending, 0) + (avail < -0.5 ? Math.abs(avail) : 0) };
+                                            return { unpaid, settled, poolDue: unpaid.reduce((s, x) => s + x.pending, 0) };
                                         };
                                         const regularBills = allDocs.filter(d => d.documentType !== 'return');
-                                        const gstRes = runFifo(regularBills.filter(d => d.invoiceType !== 'Non-GST'), paidGST);
-                                        const nonGstRes = runFifo(regularBills.filter(d => d.invoiceType === 'Non-GST'), paidNonGST);
+                                        const gstRes = evaluateStrictBills(regularBills.filter(d => d.invoiceType !== 'Non-GST'), paidGST);
+                                        const nonGstRes = evaluateStrictBills(regularBills.filter(d => d.invoiceType === 'Non-GST'), paidNonGST);
                                         const pendingList = [...gstRes.unpaid, ...nonGstRes.unpaid].sort((a, b) => String(a.doc.date || '').localeCompare(String(b.doc.date || '')));
                                         const settledCount = gstRes.settled + nonGstRes.settled;
                                         const isDue = isCust ? (finalBal > 0.5) : (finalBal < -0.5);
@@ -3710,11 +3657,13 @@ Data & Security</strong>
                 }
             };
 
-            window.clearExpensesDates = function(clearBtn = true) { 
-                document.getElementById('expenses-start-date').value = ''; 
-                document.getElementById('expenses-end-date').value = ''; 
-                if(clearBtn) window.clearExpensesQuickBtn(); 
-            };
+          window.clearExpensesDates = function(clearBtn = true) {
+              ['expenses-start-date', 'expenses-end-date'].forEach(id => {
+                  const el = document.getElementById(id);
+                  if (el) { el.value = ''; if (el._flatpickr) { el._flatpickr.clear(false); if (el._flatpickr.mobileInput) el._flatpickr.mobileInput.value = ''; } }
+              });
+              if (clearBtn) window.clearExpensesQuickBtn();
+          };
 
             window.clearExpensesQuickBtn = function() { 
                 document.querySelectorAll('[data-group="expenses-quick-date"]').forEach(el => el.classList.remove('active')); 
@@ -3759,7 +3708,7 @@ Data & Security</strong>
                 } 
             };
 
-            document.getElementById('sheet-expenses-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-expenses-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; 
                 if (this.classList.contains('open')) { 
                     const popupSort = document.getElementById('popup-expenses-sort');
@@ -3774,8 +3723,9 @@ Data & Security</strong>
                         const cats = Array.from(new Set((window.UI.state.rawData.expenses || []).map(e => e.category).filter(Boolean))).sort();
                         let html = `<div class="sub-radio-row ${activeCat === 'All' ? 'selected' : ''}" data-val="All" onclick="window.pickSubOption('expenses-cat', 'All', 'All Categories', 'popup-expenses-cat', this)"><span class="sub-radio-text">All Categories</span><div class="sub-radio-circle"></div></div>`;
                         cats.forEach(c => {
-                            const safeC = String(c).replace(/'/g, "\\'");
-                            html += `<div class="sub-radio-row ${activeCat === c ? 'selected' : ''}" data-val="${safeC}" onclick="window.pickSubOption('expenses-cat', '${safeC}', '${safeC}', 'popup-expenses-cat', this)"><span class="sub-radio-text">${c}</span><div class="sub-radio-circle"></div></div>`;
+                            const escHtmlC = window.Utils && window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(String(c)) : String(c).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+                            const escJsC = window.escJsAttr ? window.escJsAttr(String(c)) : String(c).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                            html += `<div class="sub-radio-row ${activeCat === c ? 'selected' : ''}" data-val="${escHtmlC}" onclick="window.pickSubOption('expenses-cat', '${escJsC}', '${escJsC}', 'popup-expenses-cat', this)"><span class="sub-radio-text">${escHtmlC}</span><div class="sub-radio-circle"></div></div>`;
                         });
                         catListEl.innerHTML = html;
                         const tCat = document.getElementById('temp-expenses-cat');
@@ -4014,7 +3964,7 @@ Data & Security</strong>
         </div>
                 
         <script>
-            document.getElementById('sheet-dynamic-master-sort').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-dynamic-master-sort').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return;
                 if (this.classList.contains('open')) { 
                     document.getElementById('popup-masters-filter').style.display = 'none';
@@ -4180,7 +4130,13 @@ Data & Security</strong>
                 if (type !== 'all') { if (window.setQuickDates) window.setQuickDates(type, 'cashbook-start-date', 'cashbook-end-date', 'cashbook', null); } 
                 else { window.clearCashbookDates(false); }
             };
-            window.clearCashbookDates = function(clearBtn = true) { document.getElementById('cashbook-start-date').value = ''; document.getElementById('cashbook-end-date').value = ''; if(clearBtn) window.clearCashbookQuickBtn(); };
+            window.clearCashbookDates = function(clearBtn = true) {
+              ['cashbook-start-date', 'cashbook-end-date'].forEach(id => {
+                  const el = document.getElementById(id);
+                  if (el) { el.value = ''; if (el._flatpickr) { el._flatpickr.clear(false); if (el._flatpickr.mobileInput) el._flatpickr.mobileInput.value = ''; } }
+              });
+              if (clearBtn) window.clearCashbookQuickBtn();
+          };
             window.clearCashbookQuickBtn = function() { document.querySelectorAll('[data-group="cashbook-quick-date"]').forEach(el => el.classList.remove('active')); }
             
             // Sync Engine for Cashbook
@@ -4208,7 +4164,7 @@ Data & Security</strong>
                 } 
             };
 
-            document.getElementById('sheet-cashbook-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-cashbook-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; // Prevent bubbling crashes
                 if (this.classList.contains('open')) { 
                     document.getElementById('popup-cashbook-status').style.display = 'none';
@@ -4285,6 +4241,14 @@ Data & Security</strong>
                     <div class="erp-segment-btn active" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'All', this)">All</div>
                     <div class="erp-segment-btn" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'GST', this)">GST</div>
                     <div class="erp-segment-btn" data-group="sales-tax-type" onclick="window.setWsSegFilter('sales-tax-filter', 'sales-tax-type', 'Non-GST', this)">Non-GST</div>
+                </div>
+            </div>
+            <div style="margin-bottom: 24px;">
+                <label class="erp-section-label">Date Basis</label>
+                <input type="hidden" id="sales-date-basis" value="profit">
+                <div class="erp-segmented-track">
+                    <div class="erp-segment-btn active" data-group="sales-date-basis-type" onclick="window.setWsSegFilter('sales-date-basis', 'sales-date-basis-type', 'profit', this)">Profit / Shipped</div>
+                    <div class="erp-segment-btn" data-group="sales-date-basis-type" onclick="window.setWsSegFilter('sales-date-basis', 'sales-date-basis-type', 'invoice', this)">Invoice Date</div>
                 </div>
             </div>
             <div style="margin-bottom: 24px;">
@@ -4417,7 +4381,13 @@ Data & Security</strong>
                 if (type !== 'all') { if (window.setQuickDates) window.setQuickDates(type, 'sales-start-date', 'sales-end-date', 'sales', null); } 
                 else { window.clearSalesDates(false); }
             };
-            window.clearSalesDates = function(clearBtn = true) { document.getElementById('sales-start-date').value = ''; document.getElementById('sales-end-date').value = ''; if(clearBtn) window.clearSalesQuickBtn(); };
+            window.clearSalesDates = function(clearBtn = true) {
+              ['sales-start-date', 'sales-end-date'].forEach(id => {
+                  const el = document.getElementById(id);
+                  if (el) { el.value = ''; if (el._flatpickr) { el._flatpickr.clear(false); if (el._flatpickr.mobileInput) el._flatpickr.mobileInput.value = ''; } }
+              });
+              if (clearBtn) window.clearSalesQuickBtn();
+          };
             window.clearSalesQuickBtn = function() { document.querySelectorAll('[data-group="sales-quick-date"]').forEach(el => el.classList.remove('active')); }
             
             // Sync Engine
@@ -4429,6 +4399,8 @@ Data & Security</strong>
                 if (sFy) sFy.click();
                 const sAllTax = document.querySelector('[data-group="sales-tax-type"]');
                 if (sAllTax) sAllTax.click();
+                const sProfDate = document.querySelector('[data-group="sales-date-basis-type"]');
+                if (sProfDate) sProfDate.click();
             };
 
             window.applySalesFilters = function() { 
@@ -4440,7 +4412,7 @@ Data & Security</strong>
                 } 
             };
 
-            document.getElementById('sheet-sales-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-sales-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; // Prevent bubbling crashes
                 if (this.classList.contains('open')) { 
                     // Hide any stuck popups
@@ -4636,7 +4608,13 @@ Data & Security</strong>
                 if (type !== 'all') { if (window.setQuickDates) window.setQuickDates(type, 'purchases-start-date', 'purchases-end-date', 'purchases', null); } 
                 else { window.clearPurchaseDates(false); }
             };
-            window.clearPurchaseDates = function(clearBtn = true) { document.getElementById('purchases-start-date').value = ''; document.getElementById('purchases-end-date').value = ''; if(clearBtn) window.clearPurchaseQuickBtn(); };
+            window.clearPurchaseDates = function(clearBtn = true) {
+              ['purchases-start-date', 'purchases-end-date'].forEach(id => {
+                  const el = document.getElementById(id);
+                  if (el) { el.value = ''; if (el._flatpickr) { el._flatpickr.clear(false); if (el._flatpickr.mobileInput) el._flatpickr.mobileInput.value = ''; } }
+              });
+              if (clearBtn) window.clearPurchaseQuickBtn();
+          };
             window.clearPurchaseQuickBtn = function() { document.querySelectorAll('[data-group="purchase-quick-date"]').forEach(el => el.classList.remove('active')); }
             
             // Sync Engine for Purchases
@@ -4659,7 +4637,7 @@ Data & Security</strong>
                 } 
             };
 
-            document.getElementById('sheet-purchases-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-purchases-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; // Prevent bubbling crashes
                 if (this.classList.contains('open')) { 
                     document.getElementById('popup-purchases-status').style.display = 'none';
@@ -5660,7 +5638,7 @@ Data & Security</strong>
                 }
             };
 
-            document.getElementById('sheet-timeline-filter').addEventListener('transitionend', function(e) { 
+            document.getElementById('sheet-timeline-filter').addEventListener('sollo-sheet-open', function(e) { 
                 if (e.target !== this) return; 
                 if (this.classList.contains('open')) { 
                     const taxWrap = document.getElementById('timeline-tax-filter-wrap');
@@ -5964,24 +5942,24 @@ Data & Security</strong>
     
     <script>
         // UPGRADE 4: PWA Custom Install Prompt Engine
-        let deferredPrompt;
+        window.deferredInstallPrompt = null;
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault(); 
-            deferredPrompt = e;
+            window.deferredInstallPrompt = e;
             setTimeout(() => {
                 // 🚨 STABILITY FIX: Only ask to install if they are safely on the Home screen!
                 const isDashboard = document.getElementById('tab-dashboard')?.classList.contains('active-screen');
-                if (window.UI && isDashboard) {
+                if (window.UI && isDashboard && window.deferredInstallPrompt) {
                     window.UI.openBottomSheet('sheet-install-app');
                 }
             }, 4000);
         });
 
         window.triggerAppInstall = async () => {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                await deferredPrompt.userChoice;
-                deferredPrompt = null;
+            if (window.deferredInstallPrompt) {
+                window.deferredInstallPrompt.prompt();
+                await window.deferredInstallPrompt.userChoice;
+                window.deferredInstallPrompt = null;
                 if (window.UI) window.UI.closeBottomSheet('sheet-install-app');
             }
         };
@@ -6884,6 +6862,16 @@ Data & Security</strong>
         }
     };
 
+    const resolveSettleStore = (payType) => {
+        const partyKey = payType === 'in' ? 'customer' : 'supplier';
+        const partyIdEl = document.getElementById(`pay-${payType}-${partyKey}-id`);
+        const partyId = partyIdEl ? partyIdEl.value : '';
+        if (partyId && window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.ledgers) {
+            const party = window.UI.state.rawData.ledgers.find(l => String(l.id) === String(partyId));
+            if (party && party.type) return String(party.type).toLowerCase() === 'customer' ? 'sales' : 'purchases';
+        }
+        return payType === 'in' ? 'sales' : 'purchases';
+    };
     window.renderSettleSheet = () => {
         const listContainer = document.getElementById('settle-bills-list');
         const hiddenSelect = document.getElementById(`pay-${currentSettleType}-invoice-ref`);
@@ -6941,9 +6929,9 @@ Data & Security</strong>
             return Number.isFinite(rawBal) ? rawBal : 0;
         };
         let visibleSelectedCount = 0;
+        const store = resolveSettleStore(currentSettleType);
         options.forEach(opt => {
             if (!opt.value) return;
-            const store = currentSettleType === 'in' ? 'sales' : 'purchases';
             const doc = window.UI?.state?.rawData[store]?.find(d => d.id === opt.value || d.invoiceNo === opt.value || d.poNo === opt.value || d.orderNo === opt.value);
             const isNonGST = doc ? doc.invoiceType === 'Non-GST' : false;
             if (currentFilter === 'GST' && isNonGST) return;
@@ -7102,7 +7090,7 @@ Data & Security</strong>
         if (!hiddenSelect) return;
         const currentFilter = document.getElementById(`pay-${currentSettleType}-bill-filter`)?.value || 'All';
         const searchQuery = (document.getElementById('settle-bills-search')?.value || '').trim().toLowerCase();
-        const store = currentSettleType === 'in' ? 'sales' : 'purchases';
+        const store = resolveSettleStore(currentSettleType);
         const visibleOpts = Array.from(hiddenSelect.options).filter(opt => {
             if (!opt.value) return false;
             const doc = window.UI?.state?.rawData[store]?.find(d => d.id === opt.value || d.invoiceNo === opt.value || d.poNo === opt.value || d.orderNo === opt.value);
@@ -7211,7 +7199,7 @@ Data & Security</strong>
             const advG = parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0;
             const advN = parseFloat(hiddenSelect.getAttribute('data-adv-nongst')) || 0;
             if (count === 0 && window.isUsingAdvancePool) window.isUsingAdvancePool = false;
-            const store = type === 'in' ? 'sales' : 'purchases';
+            const store = resolveSettleStore(type);
             let usedG = 0, usedN = 0;
             if (window.isUsingAdvancePool) {
                 Array.from(hiddenSelect.options).forEach(o => {
@@ -7352,7 +7340,8 @@ Data & Security</strong>
                 rawRefs.forEach(ref => {
                     const lDoc = allDocs.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
                     const key = lDoc ? String(lDoc.id) : ref;
-                    const retAmt = [lDoc?.orderNo, lDoc?.invoiceNo, lDoc?.poNo, lDoc?.id, ref].filter(Boolean).reduce((sum, r) => sum + (returnMap[r] || 0), 0);
+                    const uniqueRetKeys = [...new Set([lDoc?.orderNo, lDoc?.invoiceNo, lDoc?.poNo, lDoc?.id, ref].filter(Boolean).map(String))];
+                    const retAmt = uniqueRetKeys.reduce((sum, r) => sum + (returnMap[r] || 0), 0);
                     let appAmt = (oldMap[ref] !== undefined) ? (parseFloat(oldMap[ref]) || 0) : ((lDoc && oldMap[lDoc.id] !== undefined) ? (parseFloat(oldMap[lDoc.id]) || 0) : Math.min(lDoc ? Math.max(0, (parseFloat(lDoc.grandTotal) || 0) - retAmt) : (impact / rawRefs.length), rem));
                     if (!cleanRefs.includes(key)) cleanRefs.push(key);
                     newAllocMap[key] = (newAllocMap[key] || 0) + appAmt;
@@ -7387,7 +7376,7 @@ Data & Security</strong>
             return;
         }
         window.isUsingAdvancePool = !window.isUsingAdvancePool;
-        const store = type === 'in' ? 'sales' : 'purchases';
+        const store = resolveSettleStore(type);
         let remG = parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0;
         let remN = parseFloat(hiddenSelect.getAttribute('data-adv-nongst')) || 0;
         if (window.isUsingAdvancePool) {
@@ -8104,6 +8093,7 @@ Data & Security</strong>
 
         // 2. THE SHIELD: Intercepts bad typing (commas, minus signs) BEFORE math runs
         document.addEventListener('input', function(e) {
+            if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteWordBackward') return;
             if (e.target && e.target.tagName === 'INPUT') {
                 if (e.target.getAttribute('inputmode') === 'decimal' || 
                     e.target.classList.contains('row-qty') || 
