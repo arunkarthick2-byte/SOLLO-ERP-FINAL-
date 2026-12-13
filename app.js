@@ -3262,6 +3262,10 @@ const app = {
                         statusEl.innerText = 'Sync Up to Date';
                         statusEl.style.color = 'var(--md-success)';
                         statusEl.style.background = 'rgba(20, 108, 46, 0.1)';
+                    } else if (!navigator.onLine) {
+                        statusEl.innerText = 'Offline (Local)';
+                        statusEl.style.color = 'var(--md-text-muted)';
+                        statusEl.style.background = 'rgba(100, 116, 139, 0.14)';
                     }
                 }
             }

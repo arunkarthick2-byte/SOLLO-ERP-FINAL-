@@ -89,6 +89,7 @@ const parseBackupResponse = async (res) => {
 
 // 1. Initialize Google API Client
 window.gapiLoaded = () => {
+    if (gapiInited || typeof gapi === 'undefined') return;
     gapi.load('client', async () => {
         try {
             // ENTERPRISE FIX: Wrap the Google API in a shield to prevent ad-blockers from crashing the app!
@@ -97,6 +98,12 @@ window.gapiLoaded = () => {
             maybeEnableButtons();
         } catch (err) {
             console.error("Google API Blocked by Firewall/Ad-Blocker:", err);
+            const statusEl = document.getElementById('cloud-status-tab');
+            if (statusEl && statusEl.innerText === 'Checking...') {
+                statusEl.innerText = navigator.onLine ? 'Cloud Unavailable' : 'Offline (Local)';
+                statusEl.style.color = 'var(--md-error)';
+                statusEl.style.background = 'rgba(186, 26, 26, 0.1)';
+            }
             if (window.Utils) window.Utils.showToast("⚠️ Cloud Sync blocked by your network or ad-blocker!");
         }
     });
@@ -120,7 +127,7 @@ const maybeEnableButtons = () => {
             window.app.checkPendingSyncs();
         } else {
             const statusEl = document.getElementById('cloud-status-tab');
-            if(statusEl) {
+            if (statusEl) {
                 statusEl.innerText = 'Google Drive Sync Ready';
                 statusEl.style.color = 'var(--md-success)';
                 statusEl.style.background = 'rgba(20, 108, 46, 0.1)';
@@ -128,12 +135,49 @@ const maybeEnableButtons = () => {
         }
     }
 };
+window.addEventListener('load', () => {
+    if (!gapiInited && typeof gapi !== 'undefined') window.gapiLoaded();
+    if (!gisInited && typeof google !== 'undefined' && google.accounts && google.accounts.oauth2) window.gisLoaded();
+    setTimeout(() => {
+        if (!gapiInited && typeof gapi !== 'undefined') window.gapiLoaded();
+        if (!gisInited && typeof google !== 'undefined' && google.accounts && google.accounts.oauth2) window.gisLoaded();
+        if (!(gapiInited && gisInited)) {
+            const statusEl = document.getElementById('cloud-status-tab');
+            if (statusEl && statusEl.innerText === 'Checking...') {
+                statusEl.innerText = navigator.onLine ? 'Tap Backup to Connect' : 'Offline (Local)';
+                statusEl.style.color = 'var(--md-text-muted)';
+                statusEl.style.background = 'rgba(100, 116, 139, 0.14)';
+            }
+        }
+    }, 6000);
+});
 
 const Cloud = {
-    authenticate: (callback) => {
+    authenticate: async (callback) => {
         if (!gapiInited || !gisInited) {
-            if (window.Utils) window.Utils.alertModal("Google Cloud Services are still loading. Please check your internet connection.", "Loading");
-            return;
+            if (!navigator.onLine) {
+                if (window.Utils) window.Utils.alertModal("You are offline. Please connect to the internet and try again.", "Offline");
+                return;
+            }
+            if (window.Utils) window.Utils.showToast("Connecting to Google Drive...");
+            const loadExt = (src, checkFn, initFn) => new Promise((res) => {
+                if (checkFn()) { initFn(); return res(); }
+                const s = document.createElement('script');
+                s.src = src;
+                s.async = true;
+                s.onload = () => { initFn(); res(); };
+                s.onerror = () => res();
+                document.head.appendChild(s);
+            });
+            if (!gapiInited) await loadExt('https://apis.google.com/js/api.js', () => typeof gapi !== 'undefined', () => window.gapiLoaded && window.gapiLoaded());
+            if (!gisInited) await loadExt('https://accounts.google.com/gsi/client', () => typeof google !== 'undefined' && google.accounts && google.accounts.oauth2, () => window.gisLoaded && window.gisLoaded());
+            for (let w = 0; w < 25 && (!gapiInited || !gisInited); w++) {
+                await new Promise(r => setTimeout(r, 200));
+            }
+            if (!gapiInited || !gisInited) {
+                if (window.Utils) window.Utils.alertModal("Could not reach Google Drive Services. Please check your internet or ad-blocker and try again.", "Connection Failed");
+                return;
+            }
         }
         if (gapi.client.getToken() === null) {
             // Prompt the user to log in
