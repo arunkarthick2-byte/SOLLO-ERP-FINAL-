@@ -251,31 +251,6 @@ const UI = {
     // ==========================================
     // 🚨 ENTERPRISE UPGRADE: SMART CHIPS & NUMPAD
     // ==========================================
-    loadSmartChips: () => {
-        const container = document.getElementById('quick-add-container');
-        if (!container) return;
-
-        const items = (UI.state.rawData && UI.state.rawData.items) ? UI.state.rawData.items : [];
-        if (items.length === 0) return;
-
-        // Auto-fetch top 8 items from the database
-        const topItems = items.slice(0, 8);
-
-        container.innerHTML = ''; 
-        topItems.forEach(item => {
-            const chip = document.createElement('div');
-            chip.className = 'smart-chip';
-            chip.innerText = `+ ${item.name}`;
-            
-            chip.onclick = () => {
-                const price = parseFloat(item.sellPrice) || 0;
-                // Automatically adds it to whichever form is currently open (sales or purchase)
-                UI.addSmartItemRow(UI.state.activeActivity || 'sales', item.id, item.name, price, item.gst || 0, item.uom || 'Unit', item.hsn || '', item.buyPrice || 0);
-                if (window.Utils) window.Utils.showToast(`✅ ${item.name} added!`);
-            };
-            container.appendChild(chip);
-        });
-    },
 
     openNumpad: (inputElement, labelText) => {
         // Force native keyboard to hide first so they don't overlap!
@@ -458,12 +433,6 @@ const UI = {
         if (metaTheme) metaTheme.setAttribute('content', color);
     },
 
-    safeUpdateDOM: (container, htmlContent) => {
-        if (!container) return;
-        // FIX: Removed the nested animation that was colliding with the Tab Switcher
-        // This instantly stops the Background Crash popup!
-        container.innerHTML = htmlContent;
-    },
 
     // --- NATIVE SCROLLING (ENTERPRISE INFINITE SCROLL) ---
     renderVirtualList: (container, dataArray, renderRowFn, emptyStateHTML) => {
@@ -670,7 +639,7 @@ const UI = {
     // 1. SPLASH SCREEN & INSTANT NAVIGATION
     // ==========================================
     _syncBodyOverflow: () => {
-        if (!document.querySelector('.bottom-sheet.open:not(#haptic-menu), .activity-screen.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer, [id^="ai-analytics-modal-"]')) {
+        if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging, #in-app-pdf-viewer, #in-app-excel-viewer, [id^="ai-analytics-modal-"]')) {
             document.body.style.overflow = '';
         } else {
             document.body.style.overflow = 'hidden';
@@ -773,9 +742,6 @@ const UI = {
                 el.classList.add('hidden'); 
             });
 
-            const titleEl = document.getElementById('screen-title');
-            if (titleEl) titleEl.innerText = title;
-
             const target = document.getElementById(tabId);
             if(target) {
                 target.classList.remove('hidden');
@@ -875,7 +841,6 @@ const UI = {
             
             requestAnimationFrame(() => {
                 a.classList.add('open');
-                if (window.evaluateSmartZoom) setTimeout(window.evaluateSmartZoom, 100);
             });
             
             if (activityId === 'activity-sales-form') {
@@ -1021,65 +986,8 @@ const UI = {
             }
         };
 
-        // 🚨 ENTERPRISE FIX: The Reverse Container Transform
-        const successAnimEl = document.getElementById('success-animation');
-        const isSuccessShowing = !!(successAnimEl && !successAnimEl.classList.contains('hidden'));
       a._morphSource = null;
-      if (false) {
-            const card = closeCard;
-            const scrollContainer = document.querySelector('.main-content');
-            const currentScroll = (savedMainScroll !== null && !isNaN(savedMainScroll)) ? savedMainScroll : (scrollContainer ? scrollContainer.scrollTop : 0);
-            const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
-            document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
-            document.documentElement.classList.add('morph-close');
-            const isRowClose = card.matches('.item-entry-card, .list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr');
-            if (isRowClose) {
-                document.documentElement.classList.add('morph-close-row');
-                void card.offsetHeight;
-            }
-            a.style.viewTransitionName = 'app-morph';
-            if (card.isConnected) card.style.viewTransitionName = '';
-            const transition = document.startViewTransition(() => {
-                a.style.viewTransitionName = '';
-                a.style.setProperty('transition', 'none', 'important');
-                a.style.setProperty('animation', 'none', 'important');
-                a.classList.remove('open');
-                a.classList.add('hidden');
-                a.style.display = '';
-                a.style.zIndex = '';
-                window.softwareBackLock = false;
-                if (scrollContainer) scrollContainer.scrollTop = currentScroll;
-                if (card.isConnected && card.offsetParent !== null) card.style.viewTransitionName = 'app-morph';
-                if (activityId === 'activity-sales-form' || activityId === 'activity-purchase-form') {
-                    UI.state.activeActivity = null;
-                    window.salesObservableItems = null;
-                    window.purchaseObservableItems = null;
-                }
-                if ((activityId === 'activity-payment-in-form' || activityId === 'activity-payment-out-form') && window.app && window.app.state) {
-                    window.app.state.currentReceiptId = null;
-                }
-            });
-            const clearActClose = () => {
-                if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
-                if (card.isConnected) card.style.viewTransitionName = '';
-                a.style.viewTransitionName = '';
-                a.style.removeProperty('transition');
-                a.style.removeProperty('animation');
-                if (UI.state.lastOpenedCard === card) UI.state.lastOpenedCard = null;
-                if (activityId !== 'activity-sales-form' && activityId !== 'activity-purchase-form') {
-                    if (window.app && window.app.state.currentEditId && UI.state.activeActivity) {
-                        window.app.populateEditForm(UI.state.activeActivity, window.app.state.currentEditId);
-                    }
-                }
-                UI._syncBodyOverflow();
-                restoreMainScroll();
-                requestAnimationFrame(restoreMainScroll);
-                window.softwareBackLock = false;
-            };
-            transition.finished.then(clearActClose).catch(clearActClose);
-        } else {
             applyClose();
-        }
     },
 
     toggleDeleteButton: (type, show) => {
@@ -1613,17 +1521,6 @@ const UI = {
         return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
     },
 
-    setFilter: (tab, filterValue, chipElement) => {
-        // FIX: Safely ignore the color-changing logic if we are using the new Bottom Sheet menus (which send a null chipElement)
-        if (chipElement) {
-            const chips = chipElement.parentElement.querySelectorAll('.chip');
-            chips.forEach(c => c.classList.remove('active'));
-            chipElement.classList.add('active');
-        }
-
-        UI.state.activeFilters[tab] = filterValue;
-        UI.applyFilters(tab);
-    },
 
     applyFilters: (tab) => {
         const searchInput = tab === 'masters' ? document.getElementById('search-master-view') : document.getElementById(`search-${tab}`);
@@ -1651,7 +1548,8 @@ const UI = {
             const fyY = nm >= 4 ? ny : ny - 1;
             const defStart = `${fyY}-04-01`;
             const defEnd = `${fyY + 1}-03-31`;
-            const hasCustomDate = (dStart && dStart.value && dStart.value !== defStart) || (dEnd && dEnd.value && dEnd.value !== defEnd);
+            const fyInit = dStart && dStart.getAttribute('data-fy-set') === 'true';
+            const hasCustomDate = fyInit && ((dStart && dStart.value !== defStart) || (dEnd && dEnd.value !== defEnd));
             const taxEl = document.getElementById(`${tab}-tax-filter`);
             const modeEl = tab === 'cashbook' ? document.getElementById('cashbook-mode-filter') : (tab === 'expenses' ? document.getElementById('expenses-mode-filter') : null);
             const dateBasisEl = tab === 'sales' ? document.getElementById('sales-date-basis') : null;
@@ -1706,6 +1604,10 @@ const UI = {
                 if (extraEl && extraEl.value && extraEl.value !== 'All') {
                     const extraLabel = extraEl.value === 'Bank' ? 'Bank / UPI' : extraEl.value;
                     chips.push(`<span onclick="const allBtn=document.querySelector('[data-group=&quot;${extraGrp}&quot;]');if(allBtn){allBtn.click();}else{const el=document.getElementById('${extraId}');if(el)el.value='All';}if(window.UI)window.UI.applyFilters('${tab}');" style="${chipStyle}">${extraLabel} <span class="material-symbols-outlined" style="font-size:14px;line-height:1;">close</span></span>`);
+                }
+                const basisEl = tab === 'sales' ? document.getElementById('sales-date-basis') : null;
+                if (basisEl && basisEl.value === 'invoice') {
+                    chips.push(`<span onclick="const profBtn=document.querySelector('[data-group=&quot;sales-date-basis-type&quot;]');if(profBtn){profBtn.click();}else{const el=document.getElementById('sales-date-basis');if(el)el.value='profit';}if(window.UI)window.UI.applyFilters('sales');" style="${chipStyle}">Invoice Date <span class="material-symbols-outlined" style="font-size:14px;line-height:1;">close</span></span>`);
                 }
             }
             if (chips.length > 0) {
@@ -1924,14 +1826,14 @@ const UI = {
                 const balance = Math.max(0, Math.abs(parseFloat(s.grandTotal) || 0) - paid - returnTotal);
                 
                 if (activeFilter === 'Open') matchFilter = s.status === 'Open' || s.status === 'Unpaid';
-                else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Cancelled' && s.documentType !== 'return';
+                else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return';
                 else if (activeFilter === 'Shipped') matchFilter = s.status === 'Shipped';
                 else if (activeFilter === 'Cancelled') matchFilter = s.status === 'Cancelled';
                 else if (activeFilter === 'To Receive') matchFilter = balance > 0.01 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return';
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return' && (floatingPools[s.invoiceType === 'Non-GST' ? `${s.customerId}_Non` : `${s.customerId}_GST`] || 0) > 0.01;
                 else if (activeFilter === 'Overdue') {
                     matchFilter = false;
-                    if (!s.overdueDismissed && balance > 0.01 && s.status !== 'Open' && s.status !== 'Unpaid' && s.status !== 'Completed' && s.status !== 'Cancelled' && s.documentType !== 'return') {
+                    if (!s.overdueDismissed && balance > 0.01 && s.status !== 'Open' && s.status !== 'Completed' && s.status !== 'Cancelled' && s.documentType !== 'return') {
                         const baseDate = s.shippedDate ? s.shippedDate : s.date;
                         if (baseDate) {
                             const parts = baseDate.split('-'); 
@@ -2159,7 +2061,7 @@ const UI = {
                 else if (activeFilter === 'AdvanceSettle') matchFilter = balance > 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return' && (floatingPools[p.invoiceType === 'Non-GST' ? `${p.supplierId}_Non` : `${p.supplierId}_GST`] || 0) > 0.01;
                 else if (activeFilter === 'Overdue') {
                     matchFilter = false;
-                    if (balance > 0.01 && p.status !== 'Open' && p.status !== 'Unpaid' && p.status !== 'Completed' && p.status !== 'Cancelled' && p.documentType !== 'return') {
+                    if (balance > 0.01 && p.status !== 'Open' && p.status !== 'Completed' && p.status !== 'Cancelled' && p.documentType !== 'return') {
                         const baseDate = p.shippedDate ? p.shippedDate : p.date;
                         if (baseDate) {
                             const parts = baseDate.split('-');
@@ -2175,7 +2077,7 @@ const UI = {
                     }
                 }
                 else if (activeFilter === 'Open') matchFilter = p.status === 'Open' || p.status === 'Unpaid';
-                else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && p.status !== 'Open' && p.status !== 'Unpaid' && p.status !== 'Cancelled' && p.documentType !== 'return';
+                else if (activeFilter === 'Completed') matchFilter = balance <= 0.01 && p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'return';
                 else if (activeFilter === 'Cancelled') matchFilter = p.status === 'Cancelled';
                 else if (activeFilter === 'GST') matchFilter = p.invoiceType !== 'Non-GST';
                 else if (activeFilter === 'Non-GST') matchFilter = p.invoiceType === 'Non-GST';
@@ -2719,7 +2621,7 @@ const UI = {
                 const adjList = (UI.state.rawData.adjustments || []).filter(a => !activeFirmIdForMaster || a.firmId === activeFirmIdForMaster);
                 const products = (UI.state.rawData.items || []).filter(p => !activeFirmIdForMaster || p.firmId === activeFirmIdForMaster);
                 data = adjList.filter(adj => {
-                    const prod = products.find(p => p.id === adj.itemId);
+                    const prod = products.find(p => String(p.id) === String(adj.itemId));
                     const adjSearchText = `${prod ? prod.name : ''} ${adj.notes || ''} ${adj.reason || ''}`;
                     const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, adjSearchText) : adjSearchText.toLowerCase().includes(searchTerm));
                     let matchFilter = true;
@@ -2731,13 +2633,13 @@ const UI = {
                 });
                 if (sortOption === 'date-asc') data.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
                 else if (sortOption === 'name-asc' || sortOption === 'name-desc') {
-                    const getName = (adj) => { const p = products.find(pr => pr.id === adj.itemId); return p ? (p.name || '') : ''; };
+                    const getName = (adj) => { const p = products.find(pr => String(pr.id) === String(adj.itemId)); return p ? (p.name || '') : ''; };
                     data.sort((a, b) => sortOption === 'name-asc' ? getName(a).localeCompare(getName(b)) : getName(b).localeCompare(getName(a)));
                 } else {
                     data.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
                 }
                 UI.renderVirtualList(container, data, (adj) => {
-                    const prod = products.find(p => p.id === adj.itemId);
+                    const prod = products.find(p => String(p.id) === String(adj.itemId));
                     const prodName = prod ? prod.name : 'Deleted Product';
                     const safeProdName = window.Utils.sanitizeHTML(prodName);
                     const safeNotes = window.Utils.sanitizeHTML(adj.notes || 'No Reason Provided');
@@ -3335,7 +3237,7 @@ const UI = {
                             const isPayment = !isDoc && t.id !== 'open-bal';
                             const isSupplierView = (window._activeLedgerMeta && typeof window._activeLedgerMeta.isCustomer === 'boolean')
                                 ? !window._activeLedgerMeta.isCustomer
-                                : ((window._activeLedgerParty && String(window._activeLedgerParty.type).toLowerCase() === 'supplier') || (window.currentPartyForStatement && String(window.currentPartyForStatement.type).toLowerCase() === 'supplier') || balText.includes('TO PAY'));
+                                : ((window._activeLedgerParty && String(window._activeLedgerParty.type).toLowerCase() === 'supplier') || balText.includes('TO PAY'));
                             const increasesBalance = typeof t.impact === 'number' ? (isSupplierView ? t.impact < 0 : t.impact > 0) : Boolean(t.isInvoice);
                             const icon = t.id === 'open-bal' ? 'account_balance' : (isReturnDoc ? 'assignment_return' : (isPayment ? 'payments' : 'receipt_long'));
                             const iconBg = t.id === 'open-bal' ? 'rgba(0, 97, 164, 0.1)' : (increasesBalance ? 'rgba(186, 26, 26, 0.1)' : 'rgba(20, 108, 46, 0.1)');
@@ -4830,7 +4732,7 @@ const UI = {
             }
             return;
         }
-        const skipMorph = sheetId === 'haptic-menu' || sheetId === 'sheet-install-app';
+        const skipMorph = sheetId === 'sheet-install-app';
         const rawSheetTap = (!morphSource && !skipMorph && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
         const autoSrc = (rawSheetTap && !rawSheetTap.closest('.activity-header, .sheet-header')) ? rawSheetTap : null;
         const activeMorphSource = morphSource || autoSrc;
@@ -4839,7 +4741,7 @@ const UI = {
         if (canMorph) {
             let highestZ = 5100;
             let lowestSheetZ = Infinity;
-            const openSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(el => el.id !== sheetId);
+            const openSheets = Array.from(document.querySelectorAll('.bottom-sheet.open')).filter(el => el.id !== sheetId);
             document.querySelectorAll('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging').forEach(el => {
                 const z = parseInt(window.getComputedStyle(el).zIndex, 10);
                 if (!isNaN(z) && z > highestZ) highestZ = z;
@@ -4901,7 +4803,7 @@ const UI = {
             if (sheet) {
                 let highestZ = 5100;
                 let lowestSheetZ = Infinity;
-                const openSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(el => el.id !== sheetId);
+                const openSheets = Array.from(document.querySelectorAll('.bottom-sheet.open')).filter(el => el.id !== sheetId);
                 document.querySelectorAll('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging').forEach(el => {
                     const z = parseInt(window.getComputedStyle(el).zIndex, 10);
                     if (!isNaN(z) && z > highestZ) highestZ = z;
@@ -4950,27 +4852,7 @@ const UI = {
         }
 
 
-        if (sheetId === 'sheet-customers') {
-            
-            const isCashbookForm = UI.state.currentPrefix === 'pay-in' || UI.state.currentPrefix === 'pay-out';
-            const listParties = isCashbookForm 
-                ? UI.state.rawData.ledgers 
-                : UI.state.rawData.ledgers.filter(l => String(l.type).toLowerCase() === 'customer');
-                
-            UI.renderLedgerList('list-customers', listParties, UI.state.currentPrefix || 'sales');
-            document.querySelectorAll('#list-customers li').forEach(li => li.style.display = '');
-        }
-        else if (sheetId === 'sheet-suppliers') {
-            
-            const isCashbookForm = UI.state.currentPrefix === 'pay-in' || UI.state.currentPrefix === 'pay-out';
-            const listParties = isCashbookForm 
-                ? UI.state.rawData.ledgers 
-                : UI.state.rawData.ledgers.filter(l => String(l.type).toLowerCase() === 'supplier');
-                
-            UI.renderLedgerList('list-suppliers', listParties, UI.state.currentPrefix || 'purchase');
-            document.querySelectorAll('#list-suppliers li').forEach(li => li.style.display = '');
-        }
-        else if (sheetId === 'sheet-products') {
+        if (sheetId === 'sheet-products') {
             const searchBox = document.getElementById('search-products');
             if (searchBox) {
                 searchBox.value = '';
@@ -5025,95 +4907,10 @@ const UI = {
             // Failsafe visual cleanup
             document.querySelectorAll('.flatpickr-calendar.open').forEach(p => p.classList.remove('open'));
         }
-        const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).filter(s => s.id !== sheetId);
+        const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open')).filter(s => s.id !== sheetId);
         const overlay = document.getElementById('sheet-overlay');
-        const successAnimSheetEl = document.getElementById('success-animation');
-        const isSuccessShowingSheet = !!(successAnimSheetEl && !successAnimSheetEl.classList.contains('hidden'));
         sheet._morphSource = null;
-        if (false) {
-            const src = sheet._morphSource;
-            sheet._morphSource = null;
-            const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
-            document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
-            document.documentElement.classList.add('morph-close');
-            const isRowClose = !!(src.isConnected && src.matches('.item-entry-card, .list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
-            if (isRowClose) {
-                document.documentElement.classList.add('morph-close-row');
-                if (sheet.classList.contains('drilldown-sheet') || (sheet.getAttribute('data-no-swipe') === 'true' && !sheet.classList.contains('centered-modal'))) document.documentElement.classList.add('morph-close-sheet');
-                void src.offsetHeight;
-            }
-            sheet.style.viewTransitionName = 'app-morph';
-            if (src.isConnected) src.style.viewTransitionName = '';
-            let revealedSheet = null;
-            const vt = document.startViewTransition(() => {
-                sheet.style.viewTransitionName = '';
-                sheet.style.setProperty('transition', 'none', 'important');
-                sheet.style.setProperty('animation', 'none', 'important');
-                sheet.classList.remove('open');
-                sheet.classList.add('hidden');
-                sheet.style.display = '';
-                sheet.style.zIndex = '';
-                if (remainingSheets.length > 0) {
-                    let highestZ = 5100;
-                    let topRemaining = null;
-                    let lowestZ = Infinity;
-                    remainingSheets.forEach(el => {
-                        const z = parseInt(window.getComputedStyle(el).zIndex, 10);
-                        if (!isNaN(z) && z >= highestZ) { highestZ = z; topRemaining = el; }
-                        if (!isNaN(z) && z < lowestZ) lowestZ = z;
-                    });
-                    if (topRemaining) {
-                        revealedSheet = topRemaining;
-                        topRemaining.style.setProperty('transition', 'none', 'important');
-                        topRemaining.classList.remove('sheet-behind');
-                        topRemaining.style.visibility = '';
-                        topRemaining.style.pointerEvents = '';
-                    }
-                    if (overlay) overlay.style.zIndex = (lowestZ !== Infinity ? lowestZ : highestZ) - 5;
-                } else if (overlay) {
-                    overlay.style.setProperty('transition', 'none', 'important');
-                    overlay.classList.remove('open');
-                    overlay.classList.add('hidden');
-                    overlay.style.display = '';
-                    overlay.style.zIndex = '';
-                    UI._syncBodyOverflow();
-                    UI.resetStatusBarColor();
-                }
-                if (src.isConnected && src.offsetParent !== null) {
-                    src.style.viewTransitionName = 'app-morph';
-                }
-            });
-            const clearCloseOverrides = () => {
-                if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
-                if (src.isConnected) src.style.viewTransitionName = '';
-                sheet.style.viewTransitionName = '';
-                sheet.style.removeProperty('transition');
-                sheet.style.removeProperty('animation');
-                if (revealedSheet) revealedSheet.style.removeProperty('transition');
-                if (overlay) overlay.style.removeProperty('transition');
-                if (sheet && sheet.dataset && sheet.dataset.removeOnClose === 'true') sheet.remove();
-                window.softwareBackLock = false;
-            };
-            vt.finished.then(clearCloseOverrides).catch(clearCloseOverrides);
-            if ((sheetId === 'sheet-payment-in' || sheetId === 'sheet-payment-out') && typeof app !== 'undefined' && app.state) {
-                app.state.currentReceiptId = null;
-            }
-            if (sheetId === 'sheet-stock-adjustment' && typeof app !== 'undefined' && app.state) {
-                app.state.currentAdjustmentId = null;
-            }
-            if (sheetId === 'sheet-contra-transfer' && typeof app !== 'undefined' && app.state) {
-                app.state.currentContraId = null;
-            }
-            return;
-        }
         sheet.classList.remove('open');
-        if (sheetId === 'haptic-menu') {
-            const hOverlay = document.getElementById('haptic-overlay');
-            if (hOverlay) {
-                hOverlay.classList.remove('open');
-                setTimeout(() => hOverlay.classList.add('hidden'), 300);
-            }
-        }
 
         if (remainingSheets.length === 0 && overlay) {
             overlay.classList.remove('open');
@@ -5146,7 +4943,7 @@ const UI = {
                     sheet.style.zIndex = '';
                 }
             }
-            const currentlyOpen = document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)').length;
+            const currentlyOpen = document.querySelectorAll('.bottom-sheet.open').length;
             if (currentlyOpen === 0 && overlay) {
                 overlay.classList.add('hidden');
                 overlay.style.display = '';
@@ -5739,7 +5536,7 @@ const UI = {
         if (overlay && overlay.classList.contains('open') && keptSheets.length === 0) {
             overlay.classList.remove('open');
             setTimeout(() => {
-                const currentlyOpen = document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)').length;
+                const currentlyOpen = document.querySelectorAll('.bottom-sheet.open').length;
                 if (currentlyOpen === 0) {
                     overlay.classList.add('hidden');
                     overlay.style.display = '';
@@ -5767,20 +5564,6 @@ const UI = {
         // ENTERPRISE FIX: Removed manual history pop! index.html handles this automatically.
     },
         
-    renderLedgerList: (containerId, ledgers, prefix) => {
-        const container = document.getElementById(containerId);
-        if(!container) return;
-        
-        const emptyHTML = `<div style="padding: 24px; text-align: center; color: var(--md-text-muted);">No records found. Please add one first!</div>`;
-
-        // ENTERPRISE FIX: Route the bottom sheet lists through the Virtualizer so they never freeze!
-        UI.renderVirtualList(container, ledgers, (l) => {
-            return `
-            <li class="virtual-item tap-target" onclick="if(window.UI) window.UI.selectLedger('${window.escJsAttr ? window.escJsAttr(l.id) : String(l.id || '')}', '${window.escJsAttr ? window.escJsAttr(l.name || '') : String(l.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}', '${window.escJsAttr ? window.escJsAttr(prefix) : String(prefix || '')}')">
-                <div><div class="large-text">${window.escHtml(l.name || 'Unnamed')}</div><small class="color-primary">${window.escHtml(l.phone || 'No Phone')}</small></div>
-            </li>`;
-        }, emptyHTML);
-    },
 
     selectLedger: async (id, name, prefix) => {
         const inputId = document.getElementById(`${prefix}-customer-id`) || document.getElementById(`${prefix}-supplier-id`) || document.getElementById(`${prefix}-customer`) || document.getElementById(`${prefix}-supplier`);
@@ -5868,7 +5651,7 @@ const UI = {
         if (prefix === 'sales') UI.calcSalesTotals();
         if (prefix === 'purchase') UI.calcPurchaseTotals();
 
-        UI.closeBottomSheet(prefix === 'sales' || prefix === 'pay-in' ? 'sheet-customers' : 'sheet-suppliers');
+        UI.closeBottomSheet('sheet-smart-search');
     },
 
     renderProductList: (items, searchTerm = '') => {
@@ -5952,66 +5735,6 @@ const UI = {
     // ==========================================
     // 7. RECEIVABLES REPORT ENGINE
     // ==========================================
-    downloadReceivablesReport: async () => {
-        // STRICT ERP LOGIC: Use window.Utils to prevent ES6 Module ReferenceError crash!
-        if (!window.Utils || typeof window.Utils.printReceivablesReport !== 'function') return window.Utils ? window.Utils.showToast("⚠️ Print engine unavailable.") : null;
-        
-        // ENTERPRISE FIX: Enforce Firm ID isolation so Company B's customers don't leak into Company A's report!
-        const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
-        const customerLedgers = UI.state.rawData.ledgers.filter(l => String(l.type).toLowerCase() === 'customer' && (!activeFirmId || l.firmId === activeFirmId));
-        
-        const reportData = [];
-        let grandTotal = 0;
-
-        // STRICT ERP LOGIC: O(1) Memory Hash Map instead of N+1 Database Queries!
-        // This prevents the app from freezing for 10+ seconds when exporting thousands of customers.
-        const balanceCache = {};
-        
-        // 🚀 ENTERPRISE UPGRADE: Asynchronous Yielding Engine (Prevents UI Freezing)
-        for (let i = 0; i < customerLedgers.length; i++) {
-            let l = customerLedgers[i];
-            let ob = parseFloat(l.openingBalance) || 0;
-            const balType = (l.balanceType || '').toLowerCase();
-            balanceCache[l.id] = (balType.includes('pay') || balType.includes('credit')) ? -ob : ob;
-            if (i % 50 === 0) await new Promise(res => setTimeout(res, 0)); // Yield to UI
-        }
-
-        const sales = UI.state.rawData.sales || [];
-        for (let i = 0; i < sales.length; i++) {
-            let s = sales[i];
-            if ((!activeFirmId || s.firmId === activeFirmId) && s.status !== 'Open' && s.status !== 'Cancelled' && balanceCache[s.customerId] !== undefined) {
-                balanceCache[s.customerId] += (s.documentType === 'return' ? -parseFloat(s.grandTotal || 0) : parseFloat(s.grandTotal || 0)); 
-            }
-            if (i % 50 === 0) await new Promise(res => setTimeout(res, 0)); // Yield to UI
-        }
-        
-        const cashbook = UI.state.rawData.cashbook || [];
-        for (let i = 0; i < cashbook.length; i++) {
-            let c = cashbook[i];
-            if ((!activeFirmId || c.firmId === activeFirmId) && c.ledgerId && balanceCache[c.ledgerId] !== undefined) {
-                balanceCache[c.ledgerId] += (c.type === 'in' ? -parseFloat(c.amount || 0) : parseFloat(c.amount || 0));
-            }
-            if (i % 50 === 0) await new Promise(res => setTimeout(res, 0)); // Yield to UI
-        }
-
-        for (let i = 0; i < customerLedgers.length; i++) {
-            let ledger = customerLedgers[i];
-            const bal = balanceCache[ledger.id] || 0;
-            if (bal > 0.01) {
-                reportData.push({
-                    id: ledger.id,
-                    name: ledger.name || 'Unknown',
-                    phone: ledger.phone || 'N/A',
-                    balance: bal
-                });
-                grandTotal += bal;
-            }
-            if (i % 50 === 0) await new Promise(res => setTimeout(res, 0)); // Yield to UI
-        }
-        
-        if (reportData.length === 0) return window.Utils ? window.Utils.showToast("✅ No pending receivables found!") : null;
-        window.Utils.printReceivablesReport(reportData, grandTotal);
-    },
 
     // ==========================================
     // ADVANCED REPORTING SUITE
@@ -6292,7 +6015,7 @@ const UI = {
             }
         });
         (UI.state.rawData.purchases || []).forEach(p => {
-            const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
+            const pStockActive = p.status !== 'Open' && p.status !== 'Cancelled';
             if (pStockActive && p.date > asOfDate && (!activeFirmId || p.firmId === activeFirmId)) {
                 (p.items || []).forEach(it => {
                     const q = Math.abs(parseFloat(it.qty) || 0);
@@ -6328,7 +6051,7 @@ const UI = {
         });
         let outputTax = 0; let inputTax = 0;
         (UI.state.rawData.sales || []).forEach(s => {
-            if (s.status !== 'Open' && s.status !== 'Cancelled' && inRange(s.date) && (!activeFirmId || s.firmId === activeFirmId)) {
+            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.invoiceType !== 'Non-GST' && inRange(s.date) && (!activeFirmId || s.firmId === activeFirmId)) {
                 const mult = s.documentType === 'return' ? -1 : 1;
                 const gst = parseFloat(s.totalGst) || ((parseFloat(s.cgstTotal) || 0) + (parseFloat(s.sgstTotal) || 0) + (parseFloat(s.igstTotal) || 0));
                 outputTax += Math.abs(gst) * mult;
@@ -6711,139 +6434,7 @@ const UI = {
         }
     },
 
-    exportDaybookCSV: () => {
-        try {
-            const dateInput = document.getElementById('report-daybook-date').value;
-            const dailyActivity = [];
-            
-            const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
-            
-            UI.state.rawData.sales.filter(s => (!activeFirmId || s.firmId === activeFirmId) && s.date === dateInput && s.status !== 'Open' && s.status !== 'Cancelled').forEach(s => {
-                const isRet = s.documentType === 'return';
-                const isNonGST = s.invoiceType === 'Non-GST';
-                const docLabel = isRet ? 'Credit Note' : (isNonGST ? 'Bill of Supply' : 'Sales Invoice');
-                dailyActivity.push({ time: s.id, type: docLabel, desc: s.customerName, amount: Math.abs(parseFloat(s.grandTotal) || 0), sign: isRet ? '-' : '+' });
-            });
-            UI.state.rawData.purchases.filter(p => (!activeFirmId || p.firmId === activeFirmId) && p.date === dateInput && p.status !== 'Open' && p.status !== 'Cancelled').forEach(p => {
-                const isRet = p.documentType === 'return';
-                const isNonGST = p.invoiceType === 'Non-GST';
-                const docLabel = isRet ? 'Debit Note' : (isNonGST ? 'Bill of Supply' : 'Purchase Bill');
-                dailyActivity.push({ time: p.id, type: docLabel, desc: p.supplierName, amount: Math.abs(parseFloat(p.grandTotal) || 0), sign: isRet ? '+' : '-' });
-            });
-            UI.state.rawData.cashbook.filter(c => (!activeFirmId || c.firmId === activeFirmId) && c.date === dateInput && (!c.isAutoGenerated || String(c.id).startsWith('split-'))).forEach(c => {
-                const isIn = c.type === 'in';
-                dailyActivity.push({ time: c.id, type: isIn ? 'Money In' : 'Money Out', desc: c.ledgerName, amount: Math.abs(parseFloat(c.amount) || 0), sign: isIn ? '+' : '-' });
-            });
-            UI.state.rawData.expenses.filter(e => (!activeFirmId || e.firmId === activeFirmId) && e.date === dateInput).forEach(e => {
-                dailyActivity.push({ time: e.id, type: 'Expense', desc: e.category, amount: Math.abs(parseFloat(e.amount) || 0), sign: '-' });
-            });
 
-            if (dailyActivity.length === 0) return window.Utils.alertModal("No data to export for this date.");
-
-            dailyActivity.sort((a, b) => {
-                const timeA = parseInt(String(a.time || '').split('-').pop(), 10) || 0;
-                const timeB = parseInt(String(b.time || '').split('-').pop(), 10) || 0;
-                return timeB - timeA;
-            });
-
-            let csv = "Type,Description,Amount (INR)\n";
-            dailyActivity.forEach(t => {
-                const safeDesc = String(t.desc || '').replace(/"/g, '""').replace(/[\r\n]+/g, ' '); 
-                csv += `"${t.type}","${safeDesc}","${t.sign}${(t.amount || 0).toFixed(2)}"\n`;
-            });
-
-            const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `Daybook_${dateInput}.csv`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => { URL.revokeObjectURL(url); }, 15000); 
-        } catch (e) {
-            if (window.Utils) window.Utils.alertModal(e.message, "CSV Error");
-        }
-    },
-
-    exportPnLCSV: () => {
-        try {
-            const start = document.getElementById('report-pnl-start').value;
-            const end = document.getElementById('report-pnl-end').value;
-            
-            const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
-            
-            let totalRevenue = 0, totalCOGS = 0, totalExpenses = 0;
-            let indirectIncome = 0, indirectExpense = 0, stockLoss = 0, stockGain = 0;
-
-            UI.state.rawData.sales.forEach(s => {
-                const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
-                if ((!activeFirmId || s.firmId === activeFirmId) && pDate >= start && pDate <= end && s.status !== 'Open' && s.status !== 'Cancelled') {
-                    const modifier = s.documentType === 'return' ? -1 : 1;
-                    totalRevenue += (Math.abs(parseFloat(s.grandTotal) || 0) - Math.abs(parseFloat(s.totalGst) || 0)) * modifier;
-                    (s.items || []).forEach(item => totalCOGS += (Math.abs(parseFloat(item.qty) || 0) * Math.abs(parseFloat(item.buyPrice) || 0)) * modifier);
-                }
-            });
-            
-            UI.state.rawData.expenses.forEach(e => {
-                if ((!activeFirmId || e.firmId === activeFirmId) && e.date >= start && e.date <= end) totalExpenses += parseFloat(e.amount) || 0;
-            });
-            
-            const csvPartyIds = new Set();
-            (UI.state.rawData.ledgers || []).forEach(l => { if (l.id !== undefined && l.id !== null) csvPartyIds.add(String(l.id)); });
-            (UI.state.rawData.sales || []).forEach(s => { if (s.customerId !== undefined && s.customerId !== null) csvPartyIds.add(String(s.customerId)); });
-            (UI.state.rawData.purchases || []).forEach(p => { if (p.supplierId !== undefined && p.supplierId !== null) csvPartyIds.add(String(p.supplierId)); });
-            (UI.state.rawData.cashbook || []).forEach(c => {
-                if ((!activeFirmId || c.firmId === activeFirmId) && c.date >= start && c.date <= end && !c.invoiceRef && !c.linkedInvoice) {
-                    const isCustomerOrSupplier = c.ledgerId !== undefined && c.ledgerId !== null && csvPartyIds.has(String(c.ledgerId));
-                    const ledgerName = (c.ledgerName || '').toLowerCase();
-                    const isInternalOrContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
-                    if (!isCustomerOrSupplier && !isInternalOrContra && !ledgerName.includes('cash drawer') && !ledgerName.includes('advance')) {
-                        if (c.type === 'in') indirectIncome += parseFloat(c.amount) || 0;
-                        else if (c.type === 'out') indirectExpense += parseFloat(c.amount) || 0;
-                    }
-                }
-            });
-            if (UI.state.rawData.adjustments) {
-                UI.state.rawData.adjustments.forEach(adj => {
-                    if ((!activeFirmId || adj.firmId === activeFirmId) && adj.date >= start && adj.date <= end) {
-                        const product = (UI.state.rawData.items || []).find(i => String(i.id) === String(adj.itemId));
-                        if (product && product.skipStockTracking) return;
-                        const historicalCost = parseFloat(adj.buyPrice) || (product ? parseFloat(product.buyPrice) || 0 : 0);
-                        const value = Math.abs(parseFloat(adj.qty) || 0) * Math.abs(historicalCost);
-                        if (adj.type === 'reduce') stockLoss += value;
-                        else if (adj.type === 'add') stockGain += value;
-                    }
-                });
-            }
-            const grossProfit = (totalRevenue + indirectIncome + stockGain) - totalCOGS;
-            const totalOperatingCosts = totalExpenses + indirectExpense + stockLoss;
-            const netProfit = grossProfit - totalOperatingCosts;
-            let csv = `Profit & Loss Statement (${start} to ${end})\n\n`;
-            csv += `Account,Amount (INR)\n`;
-            csv += `"Total Net Revenue","${totalRevenue.toFixed(2)}"\n`;
-            if (indirectIncome > 0) csv += `"Indirect Income","${indirectIncome.toFixed(2)}"\n`;
-            if (stockGain > 0) csv += `"Stock Gain (Found/Added)","${stockGain.toFixed(2)}"\n`;
-            csv += `"Cost of Goods Sold (COGS)","-${totalCOGS.toFixed(2)}"\n`;
-            csv += `"Gross Profit","${grossProfit.toFixed(2)}"\n`;
-            csv += `"Operating Expenses","-${totalExpenses.toFixed(2)}"\n`;
-            if (indirectExpense > 0) csv += `"Indirect Expenses","-${indirectExpense.toFixed(2)}"\n`;
-            if (stockLoss > 0) csv += `"Stock Loss (Damaged/Removed)","-${stockLoss.toFixed(2)}"\n`;
-            csv += `"Net ${netProfit >= 0 ? 'Profit' : 'Loss'}","${netProfit.toFixed(2)}"\n`;
-
-            const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `PnL_${start}_to_${end}.csv`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => { URL.revokeObjectURL(url); }, 15000);
-        } catch (e) {
-            if (window.Utils) window.Utils.alertModal(e.message, "CSV Error");
-        }
-    },
 
 
     // ==========================================
@@ -6851,15 +6442,6 @@ const UI = {
     // ==========================================
     
     // The Skeleton Injector: Call this before fetching data from the database!
-    showSkeletons: (containerId, count = 5) => {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-        let skeletons = '';
-        for(let i = 0; i < count; i++) {
-            skeletons += `<div class="skeleton-loader"></div>`;
-        }
-        container.innerHTML = skeletons;
-    },
 
 
 }; // <--- MAKE SURE YOU HAVE THIS CLOSING BRACKET AND SEMICOLON!
@@ -7554,26 +7136,6 @@ document.addEventListener('pointerdown', (e) => {
 // ==========================================
 // ENTERPRISE UX: REPORT FILTER BUTTON HIGHLIGHTER
 // ==========================================
-window.setActiveFilterButton = function(clickedButton) {
-    if (!clickedButton) return;
-    
-    // 1. Find the container that holds all the buttons
-    const container = clickedButton.parentElement;
-    if (!container) return;
-    
-    // 2. Find all buttons inside this container and reset them to White
-    const allButtons = container.querySelectorAll('button');
-    allButtons.forEach(btn => {
-        btn.style.background = 'var(--md-surface)'; // White background
-        btn.style.color = 'var(--md-primary)';      // Blue text
-        btn.style.boxShadow = 'none';
-    });
-    
-    // 3. Highlight the clicked button to Blue
-    clickedButton.style.background = 'var(--md-primary)'; // Solid Blue background
-    clickedButton.style.color = '#ffffff';                // Pure White text
-    clickedButton.style.boxShadow = '0 2px 6px rgba(0, 97, 164, 0.2)'; // Subtle drop shadow
-};
 
 // ==========================================
 // ENTERPRISE UX: LIVE CURRENCY ROLLING ENGINE
@@ -7699,12 +7261,6 @@ const closeTopmostView = () => {
         }
         return true;
     }
-    const restoreOverlay = document.getElementById('manual-restore-overlay');
-    if (restoreOverlay) {
-        restoreOverlay.remove();
-        if (window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow();
-        return true;
-    }
     const pinModal = document.querySelector('#sheet-pin-setup.pin-modal-open');
     if (pinModal && window.closePinSetupModal) {
         window.closePinSetupModal();
@@ -7769,7 +7325,7 @@ const closeTopmostView = () => {
             }
             return true;
         }
-        if (topLayer.id === 'activity-khata-viewer' || topLayer.id === 'activity-account-viewer') {
+        if (topLayer.id === 'activity-account-viewer') {
             if (window.closeSolloViewerWithMorph) window.closeSolloViewerWithMorph(topLayer);
             else {
                 topLayer.classList.remove('open');
@@ -8032,14 +7588,17 @@ if (window.navigation) {
             const destIdx = event.destination ? event.destination.index : -1;
             if (destIdx >= curIdx) return;
             const lockEl = document.getElementById('app-lock-screen');
-            if (lockEl && window.getComputedStyle(lockEl).display !== 'none') return;
+            if (lockEl && window.getComputedStyle(lockEl).display !== 'none') {
+                event.intercept({ handler() { if (destIdx === 0) rearmBackGuard(); } });
+                return;
+            }
             if (window.softwareBackLock || window.isHardwareSwiping) {
                 event.intercept({ handler() { if (destIdx === 0) rearmBackGuard(); } });
                 return;
             }
             const dashBanner = document.getElementById('return-to-dash-banner');
             const isDashBannerActive = dashBanner && dashBanner.style.display !== 'none' && document.getElementById('tab-workspace') && !document.getElementById('tab-workspace').classList.contains('hidden');
-            const isAnythingOpen = isDashBannerActive || Array.from(document.querySelectorAll('.sub-modal-overlay[id^="popup-"]')).some(el => el.style.display === 'flex') || document.querySelectorAll('.bottom-sheet.open, .bottom-sheet.active, .activity-screen.open, .activity-screen.active, #activity-khata-viewer.open, #activity-account-viewer.open, #custom-numpad.active, #custom-numpad.open, #in-app-pdf-viewer, #in-app-excel-viewer, #manual-restore-overlay, [id^="ai-analytics-modal-"], #sollo-month-picker-overlay, #sollo-item-date-modal, #sollo-pdf-date-modal, #sheet-party-due-aging, #sheet-pin-setup.pin-modal-open, #split-tender-modal.open, .flatpickr-calendar.open, #enterprise-dialog:not(.hidden), #enterprise-confirm:not(.hidden), #enterprise-swipe:not(.hidden)').length > 0;
+            const isAnythingOpen = isDashBannerActive || Array.from(document.querySelectorAll('.sub-modal-overlay[id^="popup-"]')).some(el => el.style.display === 'flex') || document.querySelectorAll('.bottom-sheet.open, .bottom-sheet.active, .activity-screen.open, .activity-screen.active, #activity-account-viewer.open, #custom-numpad.active, #custom-numpad.open, #in-app-pdf-viewer, #in-app-excel-viewer, [id^="ai-analytics-modal-"], #sollo-month-picker-overlay, #sollo-item-date-modal, #sollo-pdf-date-modal, #sheet-party-due-aging, #sheet-pin-setup.pin-modal-open, #split-tender-modal.open, .flatpickr-calendar.open, #enterprise-dialog:not(.hidden), #enterprise-confirm:not(.hidden), #enterprise-swipe:not(.hidden)').length > 0;
             const dashTab = document.getElementById('tab-dashboard');
             const isOnNonHomeTab = dashTab && !dashTab.classList.contains('active-screen');
             if (isAnythingOpen) {
@@ -8285,7 +7844,7 @@ document.addEventListener('visibilitychange', () => {
             const lockLimit = hasPin ? (5 * 60 * 1000) : (30 * 1000);
             const timeAway = Date.now() - (window.solloAppHiddenTime || 0);
             const totalIdle = Date.now() - (window.solloLastActivityAt || window.solloAppHiddenTime || 0);
-            if (!hasPin && !window.solloWasLockedBeforeHide && timeAway < lockLimit && totalIdle < lockLimit) {
+            if (!window.solloWasLockedBeforeHide && timeAway < lockLimit && totalIdle < lockLimit) {
                 lockScreen.style.transition = 'opacity 0.25s ease';
                 lockScreen.style.opacity = '0';
                 setTimeout(() => {
@@ -9294,28 +8853,6 @@ document.addEventListener('click', (e) => {
 // Bridges the ERP to the phone's native sharing hardware
 if (!window.UI) window.UI = {};
 
-window.UI.shareInvoice = async (invoiceTitle, textContent, pdfFileObj = null) => {
-    try {
-        const shareData = {
-            title: invoiceTitle || 'SOLLO ERP Invoice',
-            text: textContent || 'Please find the attached document from our business.',
-        };
-        
-        // If your app generates a PDF file, this securely attaches it to the WhatsApp/Email message
-        if (pdfFileObj && navigator.canShare && navigator.canShare({ files: [pdfFileObj] })) {
-            shareData.files = [pdfFileObj];
-        }
-        
-        if (navigator.share) {
-            await navigator.share(shareData);
-            if (window.Utils && window.Utils.showToast) window.Utils.showToast('✅ Sent successfully', 'success');
-        } else {
-            if (window.Utils && window.Utils.showToast) window.Utils.showToast('⚠️ Native sharing not supported on this device', 'error');
-        }
-    } catch (err) {
-        console.log('User cancelled the share menu');
-    }
-};
 
 // ==========================================
 // 🚨 ENTERPRISE UPGRADE: DYNAMIC FIRM BRANDING (SPLASH SCREEN)
@@ -9859,15 +9396,15 @@ document.addEventListener('click', function(e) {
     if (!document.getElementById('sollo-edge-save-bar')) {
         const st = document.createElement('style');
         st.id = 'sollo-edge-save-bar';
-        st.textContent = '#activity-payment-in-form.open .activity-content,#activity-payment-out-form.open .activity-content,#activity-expense-form.open .activity-content,#activity-product-form.open .activity-content,#activity-ledger-form.open .activity-content,#activity-account-form.open .activity-content,#activity-business-profile.open .activity-content,#sheet-contra-transfer.open,#sheet-stock-adjustment.open{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px)) !important;}#activity-payment-in-form.open button[type="submit"],#activity-payment-out-form.open button[type="submit"],#activity-expense-form.open button[type="submit"],#activity-product-form.open button[type="submit"],#activity-ledger-form.open button[type="submit"],#activity-account-form.open button[type="submit"],#activity-business-profile.open button[type="submit"],#sheet-contra-transfer.open #btn-save-contra,#sheet-stock-adjustment.open button[type="submit"]{position:fixed !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;max-width:100vw !important;margin:0 !important;border-radius:0 !important;border-top-left-radius:0 !important;border-top-right-radius:0 !important;border-bottom-left-radius:0 !important;border-bottom-right-radius:0 !important;min-height:56px !important;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px)) 16px !important;box-sizing:border-box !important;display:flex !important;align-items:center !important;justify-content:center !important;transform:none !important;z-index:45 !important;box-shadow:none !important;border:none !important;border-top:1px solid rgba(0,0,0,0.08) !important;}body.sollo-keypad-open #activity-payment-in-form.open button[type="submit"],body.sollo-keypad-open #activity-payment-out-form.open button[type="submit"],body.sollo-keypad-open #activity-expense-form.open button[type="submit"],body.sollo-keypad-open #activity-product-form.open button[type="submit"],body.sollo-keypad-open #activity-ledger-form.open button[type="submit"],body.sollo-keypad-open #activity-account-form.open button[type="submit"],body.sollo-keypad-open #activity-business-profile.open button[type="submit"],body.sollo-keypad-open #sheet-contra-transfer.open #btn-save-contra,body.sollo-keypad-open #sheet-stock-adjustment.open button[type="submit"]{display:none !important;}';
+        st.textContent = '#activity-payment-in-form.open .activity-content,#activity-payment-out-form.open .activity-content,#activity-expense-form.open .activity-content,#activity-product-form.open .activity-content,#activity-ledger-form.open .activity-content,#activity-business-profile.open .activity-content{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px)) !important;}#sheet-contra-transfer.open,#sheet-stock-adjustment.open{padding-bottom:56px !important;}#activity-payment-in-form.open button[type="submit"],#activity-payment-out-form.open button[type="submit"],#activity-expense-form.open button[type="submit"],#activity-product-form.open button[type="submit"],#activity-ledger-form.open button[type="submit"],#activity-account-form.open button[type="submit"],#activity-business-profile.open button[type="submit"],#sheet-contra-transfer.open #btn-save-contra,#sheet-stock-adjustment.open button[type="submit"]{position:fixed !important;left:0 !important;right:0 !important;bottom:0 !important;width:100% !important;max-width:100% !important;margin:0 !important;border-radius:0 !important;border-top-left-radius:0 !important;border-top-right-radius:0 !important;border-bottom-left-radius:0 !important;border-bottom-right-radius:0 !important;min-height:56px !important;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px)) 16px !important;box-sizing:border-box !important;display:flex !important;align-items:center !important;justify-content:center !important;transform:none !important;z-index:45 !important;box-shadow:none !important;border:none !important;border-top:1px solid rgba(0,0,0,0.08) !important;}body.sollo-keypad-open #activity-payment-in-form.open button[type="submit"],body.sollo-keypad-open #activity-payment-out-form.open button[type="submit"],body.sollo-keypad-open #activity-expense-form.open button[type="submit"],body.sollo-keypad-open #activity-product-form.open button[type="submit"],body.sollo-keypad-open #activity-ledger-form.open button[type="submit"],body.sollo-keypad-open #activity-account-form.open button[type="submit"],body.sollo-keypad-open #activity-business-profile.open button[type="submit"],body.sollo-keypad-open #sheet-contra-transfer.open #btn-save-contra,body.sollo-keypad-open #sheet-stock-adjustment.open button[type="submit"]{display:none !important;}';
         document.head.appendChild(st);
     }
     const forceEdgeSaveBtns = () => {
         document.querySelectorAll('#activity-payment-in-form button[type="submit"],#activity-payment-out-form button[type="submit"],#activity-expense-form button[type="submit"],#activity-product-form button[type="submit"],#activity-ledger-form button[type="submit"],#activity-account-form button[type="submit"],#activity-business-profile button[type="submit"],#btn-save-contra,#sheet-stock-adjustment button[type="submit"]').forEach(btn => {
             btn.style.setProperty('border-radius', '0px', 'important');
             btn.style.setProperty('margin', '0px', 'important');
-            btn.style.setProperty('width', '100vw', 'important');
-            btn.style.setProperty('max-width', '100vw', 'important');
+            btn.style.setProperty('width', '100%', 'important');
+            btn.style.setProperty('max-width', '100%', 'important');
         });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', forceEdgeSaveBtns);

@@ -2954,7 +2954,7 @@ body.sollo-keypad-open .bottom-nav {
     z-index: 99998 !important;
 }
 #toast-container {
-    z-index: 1600000 !important;
+    z-index: 10000001 !important;
 }
 #enterprise-dialog,
 #enterprise-confirm,
@@ -11845,6 +11845,10 @@ html body #sheet-contra-transfer > div:nth-child(2):not(#_) {
 html body #sheet-contra-transfer .icon-circle:not(#_) {
     box-shadow: none !important;
 }
+html body #activity-account-form #form-account:not(#_) {
+    padding: 16px !important;
+}
+html body #activity-account-form .m3-card:not(#_),
 html body #sheet-contra-transfer .m3-card:not(#_) {
     padding: 0 !important;
     margin: 0 0 14px 0 !important;
@@ -11855,6 +11859,8 @@ html body #sheet-contra-transfer .m3-card:not(#_) {
     box-shadow: none !important;
     gap: 12px !important;
 }
+html body #activity-account-form input:not(#_),
+html body #activity-account-form select:not(#_),
 html body #sheet-contra-transfer input:not(#_),
 html body #sheet-contra-transfer select:not(#_) {
     background: transparent !important;
@@ -12018,6 +12024,8 @@ html body #sales-cf1-val:not(#_) {
     box-shadow: none !important;
 }
 html body #sheet-document-formats input:focus:not(#_),
+html body #activity-account-form input:focus:not(#_),
+html body #activity-account-form select:focus:not(#_),
 html body #sheet-contra-transfer input:focus:not(#_),
 html body #sheet-contra-transfer select:focus:not(#_),
 html body #sheet-stock-adjustment input:focus:not(#_),
@@ -15084,4 +15092,71 @@ html body #in-app-excel-viewer #excel-action-close:not(#_):not(#__):not(#___)::b
     position: absolute !important;
     inset: -9px !important;
     background: transparent !important;
+}
+html body #activity-account-form.open:not(.hidden):not(#_):not(#__):not(#___):not(#____) {
+    background: rgba(0, 0, 0, 0.5) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+}
+html body #activity-account-form .account-modal-card:not(#_):not(#__):not(#___) {
+    width: 90% !important;
+    max-width: 360px !important;
+    height: auto !important;
+    max-height: 85vh !important;
+    padding-bottom: 56px !important;
+    border-radius: 24px !important;
+    background: #FFFFFF !important;
+    border: 1px solid rgba(0, 0, 0, 0.08) !important;
+    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.04) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    transform: translate3d(0, 0, 0) !important;
+}
+html body.dark-mode #activity-account-form .account-modal-card:not(#_):not(#__):not(#___) {
+    background: #1E293B !important;
+    border: 1px solid #334155 !important;
+    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+}
+html body #activity-account-form #form-title-account:not(#_):not(#__):not(#___) {
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    width: auto !important;
+    text-align: left !important;
+    pointer-events: auto !important;
+    display: inline-block !important;
+}
+html body #activity-account-form .icon-circle:not(#_):not(#__):not(#___) {
+    box-shadow: none !important;
+}
+html body #activity-account-form .account-modal-card .activity-content:not(#_):not(#__):not(#___) {
+    flex: 1 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 0 !important;
+    background: transparent !important;
+}
+html body #activity-account-form #form-account:not(#_):not(#__):not(#___) {
+    padding: 16px 16px 8px 16px !important;
+}
+html body #activity-account-form #account-opening-balance:not(#_):not(#__):not(#___) {
+    color: var(--md-primary) !important;
+    font-weight: 800 !important;
+}
+html body #activity-account-form.open #form-account > div:has(> button[type="submit"]):not(#_):not(#__):not(#___) {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+}
+html body #activity-account-form.open #form-account button[type="submit"]:not(#_):not(#__):not(#___) {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 14px 16px !important;
+    min-height: 56px !important;
+    height: 56px !important;
 }

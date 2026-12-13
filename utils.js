@@ -59,31 +59,6 @@ const Utils = {
 
     // 🚨 ENTERPRISE UX: BUTTON LOCK SHIELD
     // Prevents double-taps from creating duplicate invoices while the database is saving!
-    lockButton: (btnId, loadingText = "Saving...") => {
-        const btn = document.getElementById(btnId);
-        if (!btn) return null;
-        
-        // Save the original state so we can restore it later
-        const originalText = btn.innerHTML;
-        
-        // Lock the button
-        btn.disabled = true;
-        btn.style.pointerEvents = 'none';
-        btn.style.opacity = '0.7';
-        
-        // Inject a spinner and text
-        btn.innerHTML = `<span class="material-symbols-outlined" style="animation: sollo-spin 1s linear infinite; font-size:18px; vertical-align:middle; margin-right:6px;">autorenew</span> ${loadingText}`;
-        
-        return { btn, originalText }; // Return the state object to unlock it later
-    },
-
-    unlockButton: (state) => {
-        if (!state || !state.btn) return;
-        state.btn.disabled = false;
-        state.btn.style.pointerEvents = 'auto';
-        state.btn.style.opacity = '1';
-        state.btn.innerHTML = state.originalText;
-    },
 
     // 🟢 ENTERPRISE FIX: Native Anti-Freeze Engine
     // Prevents mobile keyboards from crashing by waiting 300ms before filtering huge lists!
@@ -490,14 +465,6 @@ const Utils = {
 
     // --- ENTERPRISE UPGRADE: BANK-GRADE ROUNDING ENGINE ---
     // Forces JavaScript to calculate fractions like a real accounting firm (e.g., 1.005 becomes 1.01, not 1.00)
-    roundFinancial: (num) => {
-        const n = Utils.safeNumber(num);
-        const isNeg = n < 0;
-        // 🚨 CRITICAL FIX: Adding Number.EPSILON completely destroys the 1-paisa floating-point drift!
-        // This guarantees that numbers like 1.005 will mathematically snap to 1.01 every single time.
-        let absRound = Math.round((Math.abs(n) + Number.EPSILON) * 100) / 100;
-        return isNeg ? -absRound : absRound;
-    },
 
     downloadFile: (content, filename, contentType) => {
         const a = document.createElement("a");
@@ -517,100 +484,6 @@ const Utils = {
     // ==========================================
     // NEW CODE: UNIVERSAL SHARE ENGINE
     // ==========================================
-    shareDocumentAsImage: async (elementId, documentTitle) => {
-        try {
-            const element = document.getElementById(elementId);
-            if (!element) {
-                if (window.Utils) await window.Utils.alertModal("Error: Document area not found.", "Share Failed");
-                return;
-            }
-
-            // STRICT ERP LOGIC: Prevent fatal crash if the user clicks Share before the library finishes loading!
-            if (typeof html2canvas === 'undefined') {
-                if (window.Utils) await window.Utils.alertModal("Loading Image Engine... Please wait 2 seconds and tap Share again.", "Loading");
-                const s1 = document.createElement('script');
-                s1.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
-                document.head.appendChild(s1);
-                return;
-            }
-
-            // ENTERPRISE FIX: Measure true desktop height BEFORE running the engine to kill blank space!
-            const origW = element.style.width;
-            const origMaxW = element.style.maxWidth;
-            const origPos = element.style.position;
-            element.style.width = '800px';
-            element.style.maxWidth = '800px';
-            element.style.position = 'absolute';
-            const exactHeight = element.scrollHeight;
-            element.style.width = origW;
-            element.style.maxWidth = origMaxW;
-            element.style.position = origPos;
-
-            const canvas = await html2canvas(element, { 
-                scale: 2, // 🚨 RAM FIX: Lower scale from 3 to 2. Looks identical, uses 50% less RAM!
-                backgroundColor: '#ffffff',
-                useCORS: true,
-                logging: false, // 🚨 CPU FIX: Disable console logging to speed up rendering
-                windowWidth: 800,
-                windowHeight: exactHeight,
-                height: exactHeight,
-                onclone: (clonedDoc) => {
-                    const target = clonedDoc.getElementById(elementId);
-                    if (target) {
-                        target.style.width = '800px'; 
-                        target.style.minWidth = '800px'; 
-                        target.style.maxWidth = '800px';
-                        target.style.position = 'relative';
-                        target.style.margin = '0 auto';
-                        target.style.transform = 'none'; 
-                        target.style.height = 'max-content';
-                        
-                        clonedDoc.body.style.width = '800px';
-                        clonedDoc.body.style.overflow = 'visible';
-                        clonedDoc.body.style.height = 'max-content';
-                        // 🚨 CRITICAL FIX: Kill the Mobile Viewport Stretching!
-                        clonedDoc.documentElement.style.height = 'max-content';
-                    }
-                }
-            }); 
-            
-            // 🚨 RAM FIX: Compress to JPEG to prevent memory crashes!
-            canvas.toBlob(async (blob) => {
-                const file = new File([blob], `${documentTitle}.jpg`, { type: 'image/jpeg' });
-
-                // 2. Check if the device's browser supports the Universal Share API with files
-                if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                    try {
-                        await navigator.share({
-                            title: documentTitle,
-                            text: `Please find the attached document: ${documentTitle}`,
-                            files: [file]
-                        });
-                    } catch (e) { console.log("Share cancelled by user."); }
-                } else {
-                    // ENTERPRISE FIX: Added DOM Appending and RAM Garbage Collection to prevent silent download failures and Memory Leaks!
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement("a");
-                    link.href = url;
-                    link.download = `${documentTitle}.jpg`; // Fixed extension
-                    document.body.appendChild(link); // Required for strict mobile browsers
-                    link.click();
-                    
-                    if (window.Utils) window.Utils.alertModal("Universal sharing is not supported on this device. The document has been downloaded instead.", "Downloaded");
-                    
-                    // Safely destroy the Base64 Blob from the phone's RAM after 1 second!
-                    setTimeout(() => {
-                        URL.revokeObjectURL(url);
-                        if (link.parentNode) document.body.removeChild(link);
-                    }, 60000);
-                }
-            }, 'image/jpeg', 0.90); // Added 90% compression
-
-        } catch (error) {
-            console.error("Sharing failed:", error);
-            if (window.Utils) window.Utils.alertModal("An error occurred while trying to share the document.", "Share Error");
-        }
-    },
     // ==========================================
     // END OF NEW CODE
     // ==========================================
@@ -622,23 +495,6 @@ const Utils = {
             clean = '91' + clean;
         }
         return clean;
-    },
-    shareOverdueReminder: (phone, customerName, balanceAmount, invoiceNo) => {
-        const cleanPhone = Utils.formatWhatsAppNumber(phone);
-        if (!cleanPhone) {
-            if (window.Utils) window.Utils.alertModal("No valid phone number saved for this customer.", "Missing Details");
-            return;
-        }
-        
-        // ENTERPRISE FIX: Injected dynamic URL-encoded text so the user doesn't have to manually type the reminder!
-        // 🚨 CRITICAL FIX: Passed through safeNumber() so "1,500.00" doesn't parse as "1.00"!
-        const message = encodeURIComponent(`Hello ${customerName || 'Customer'},
-
-A payment of ₹${Utils.safeNumber(balanceAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} is currently pending for Document No: ${invoiceNo || 'N/A'}.
-
-Please arrange the payment at your earliest convenience. Thank you!`);
-        const whatsappUrl = `https://wa.me/${cleanPhone}?text=${message}`;
-        window.open(whatsappUrl, '_blank');
     },
 
     // ==========================================
@@ -841,109 +697,6 @@ Please process this accordingly. Thank you!`;
     // ==========================================
     // 4. IN-APP INVOICE VIEWER (TRUE PDF UPGRADE)
     // ==========================================
-    shareNativePDF: async (elementId, filename, textMsg) => {
-        const element = document.getElementById(elementId);
-        if (!element) return;
-        
-        if (window.Utils && window.Utils.showToast) window.Utils.showToast("Preparing PDF... ⏳");
-
-        if (typeof html2pdf === 'undefined') {
-            const loadScript = (id, src) => new Promise((resolve, reject) => {
-                if (document.getElementById(id)) return resolve();
-                const script = document.createElement('script');
-                script.id = id;
-                script.src = src;
-                script.onload = resolve;
-                script.onerror = () => reject(new Error(`Failed to load ${src}`));
-                document.head.appendChild(script);
-            });
-            try {
-                await Promise.all([
-                    loadScript('script-h2c', 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
-                    loadScript('script-h2p', 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js')
-                ]);
-            } catch (error) {
-                console.error(error);
-                if (window.Utils) window.Utils.showToast("❌ Failed to load PDF Engine. Check internet connection.");
-                return;
-            }
-        }
-        
-        try {
-            // ENTERPRISE FIX: Measure true desktop height BEFORE running the engine to kill blank space!
-            const origW = element.style.width;
-            const origMaxW = element.style.maxWidth;
-            const origPos = element.style.position;
-            element.style.width = '800px';
-            element.style.maxWidth = '800px';
-            element.style.position = 'absolute';
-            const exactHeight = element.scrollHeight;
-            element.style.width = origW;
-            element.style.maxWidth = origMaxW;
-            element.style.position = origPos;
-
-            const opt = {
-                margin: 0, 
-                filename: filename,
-                enableLinks: true, 
-                pagebreak: { mode: 'css', avoid: '.avoid-break' }, 
-                image: { type: 'jpeg', quality: 0.90 }, 
-                html2canvas: { 
-                    scale: 2.0, // 🚀 ENTERPRISE FIX: Retina HD resolution locked in!
-                    useCORS: true, 
-                    logging: false, // 🚨 CPU FIX
-                    windowWidth: 800, 
-                    windowHeight: exactHeight,
-                    height: exactHeight,
-                    scrollY: 0, 
-                    scrollX: 0,
-                    letterRendering: true,
-                    onclone: (clonedDoc) => {
-                        // 🚨 ENTERPRISE FIX: Force the PDF clone into Light Mode so it always prints perfectly!
-                        clonedDoc.body.classList.remove('dark-mode');
-                        
-                        const target = clonedDoc.getElementById(elementId);
-                        if (target) {
-                            target.style.width = '800px'; 
-                            target.style.minWidth = '800px'; 
-                            target.style.maxWidth = '800px';
-                            target.style.position = 'relative';
-                            target.style.margin = '0 auto';
-                            target.style.transform = 'none'; 
-                            target.style.height = 'max-content';
-                            target.style.minHeight = '0px';
-                            clonedDoc.body.style.width = '800px';
-                            clonedDoc.body.style.overflow = 'visible';
-                            clonedDoc.body.style.height = 'max-content';
-                            clonedDoc.body.style.minHeight = '0px';
-                            // 🚨 CRITICAL FIX: Kill the Mobile Viewport Stretching!
-                            clonedDoc.documentElement.style.height = 'max-content';
-                            clonedDoc.documentElement.style.minHeight = '0px';
-                        }
-                    }
-                },
-                // 🚨 CRITICAL FIX: Dynamically match PDF height to content height to kill blank pages!
-                jsPDF: { unit: 'px', format: [800, exactHeight + 2], orientation: 'portrait', compress: true }
-            };
-            
-            const pdfBlob = await html2pdf().set(opt).from(element).outputPdf('blob');
-            const file = new File([pdfBlob], filename, { type: 'application/pdf' });
-            
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    title: filename,
-                    text: textMsg,
-                    files: [file]
-                });
-            } else {
-                if (window.Utils && window.Utils.showToast) window.Utils.showToast("Native share not supported on this device. Downloading...");
-                html2pdf().set(opt).from(element).save();
-            }
-        } catch (err) {
-            console.error("PDF Share Error:", err);
-            window.Utils.showToast("Could not share PDF. Please download it instead.");
-        }
-    },
 
     processPDFExport: async (elementId, filename, customMsg = null) => {
         const element = document.getElementById(elementId);
@@ -2004,272 +1757,6 @@ Please process this accordingly. Thank you!`;
         });
     },
 
-    printReceivablesReport: async (reportData, grandTotal) => {
-        if (typeof pdfMake === 'undefined' && typeof window.ensurePdfLibs === 'function') {
-            if (window.Utils) window.Utils.showToast("⏳ Loading Vector Engine...");
-            await window.ensurePdfLibs();
-        }
-        if (typeof pdfMake === 'undefined') {
-            if (window.Utils) window.Utils.showToast("❌ PDF Engine unavailable. Check internet connection.");
-            return;
-        }
-
-        window.Utils.showToast("⚡ Generating Premium Receivables Report...");
-        const safeDocNo = window.Utils.getLocalDate();
-        
-        const firmId = typeof app !== 'undefined' && app.state ? app.state.firmId : 'firm1';
-        const biz = await window.getRecordById('businessProfile', firmId) || {};
-        const bizLocationStr = [biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
-
-        const itemsBody = [
-            [
-                { text: 'Customer / Party Name', style: 'th' },
-                { text: 'Contact No.', style: 'th', alignment: 'center' },
-                { text: 'Outstanding (₹)', style: 'th', alignment: 'right' }
-            ]
-        ];
-
-        reportData.forEach((row, index) => {
-            let overdueText = '';
-            try {
-                if (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.sales) {
-                    const partySales = window.UI.state.rawData.sales.filter(s => String(s.customerId) === String(row.id) && s.status !== 'Completed' && s.status !== 'Paid' && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'return');
-                    if (partySales.length > 0) {
-                        partySales.sort((a,b) => new Date(a.shippedDate || a.date) - new Date(b.shippedDate || b.date));
-                        const oldestDate = window.Utils.safeDate(partySales[0].shippedDate || partySales[0].date);
-                        const diffMs = new Date() - oldestDate;
-                        const daysOverdue = diffMs > 0 ? Math.floor(diffMs / (1000 * 60 * 60 * 24)) : 0;
-                        
-                        if (daysOverdue > 0) {
-                            overdueText = ` (${daysOverdue} Days Overdue)`;
-                        }
-                    }
-                }
-            } catch(e) {}
-
-            const rowBg = index % 2 === 0 ? '#ffffff' : '#f8fafc';
-            
-            itemsBody.push([
-                { text: row.name + overdueText, style: 'td', bold: true, fillColor: rowBg },
-                { text: row.phone || '-', style: 'td', alignment: 'center', fillColor: rowBg },
-                { text: '₹' + parseFloat(row.balance || 0).toFixed(2), style: 'td', alignment: 'right', bold: true, color: '#dc2626', fillColor: rowBg }
-            ]);
-        });
-
-        if (reportData.length === 0) {
-            itemsBody.push([{ text: 'No pending receivables found.', style: 'td', colSpan: 3, alignment: 'center' }, {}, {}]);
-        } else {
-            itemsBody.push([
-                { text: 'TOTAL MARKET DUES', style: 'td', colSpan: 2, alignment: 'right', bold: true, color: '#0f172a' },
-                {},
-                { text: '₹' + parseFloat(grandTotal || 0).toFixed(2), style: 'td', alignment: 'right', bold: true, color: '#dc2626', fontSize: 14 }
-            ]);
-        }
-
-        const docDefinition = {
-            pageSize: 'A4',
-            pageMargins: [30, 30, 30, 40], // Increased bottom margin
-            footer: function(currentPage, pageCount) { 
-                return { text: `Page ${currentPage} of ${pageCount}`, alignment: 'center', fontSize: 9, color: '#64748b', margin: [0, 10, 0, 0] }; 
-            },
-            defaultStyle: { font: 'Roboto', fontSize: 10, color: '#0f172a' },
-            styles: {
-                h1: { fontSize: 18, bold: true, color: '#0f172a', margin: [0, 0, 0, 4] },
-                title: { fontSize: 20, bold: true, color: '#0f172a', margin: [0, 0, 0, 10], alignment: 'right' },
-                sub: { fontSize: 9, color: '#334155', lineHeight: 1.3 },
-                subBold: { fontSize: 9, bold: true, color: '#0f172a' },
-                th: { fillColor: '#f1f5f9', bold: true, fontSize: 10, color: '#0f172a', margin: [2, 4] },
-                td: { fontSize: 10, margin: [2, 4] }
-            },
-            content: [
-                {
-                    columns: [
-                        {
-                            width: '60%',
-                            stack: [
-                                biz.logo ? { image: biz.logo, fit: [150, 60], margin: [0, 0, 0, 10] } : null,
-                                { text: biz.name || 'Company Name', style: 'h1' },
-                                { text: (biz.address || '') + '\n' + bizLocationStr, style: 'sub' },
-                                { text: 'Ph: ' + (biz.phone || ''), style: 'sub' }
-                            ].filter(Boolean)
-                        },
-                        {
-                            width: '40%',
-                            stack: [
-                                { text: 'MARKET RECEIVABLES', style: 'title' },
-                                { text: 'DATE: ' + window.Utils.formatDateDisplay(safeDocNo), alignment: 'right', fontSize: 9, bold: true, color: '#475569', margin: [0, -5, 0, 10] },
-                                { text: 'Total Outstanding', alignment: 'right', fontSize: 10, color: '#dc2626', margin: [0, 10, 0, 2] },
-                                { text: '₹' + parseFloat(grandTotal || 0).toFixed(2), alignment: 'right', fontSize: 22, bold: true, color: '#991b1b' }
-                            ].filter(Boolean)
-                        }
-                    ],
-                    margin: [0, 0, 0, 20]
-                },
-                {
-                    table: { headerRows: 1, widths: ['*', 'auto', 'auto'], body: itemsBody },
-                    layout: { hLineWidth: () => 1, vLineWidth: () => 1, hLineColor: () => '#cbd5e1', vLineColor: () => '#cbd5e1' },
-                    margin: [0, 0, 0, 20]
-                },
-                {
-                    columns: [
-                        { text: '*** End of Report ***', fontSize: 9, color: '#94a3b8', bold: true, alignment: 'left', width: '*' },
-                        {
-                            width: 200,
-                            stack: [
-                                biz.signature ? { image: biz.signature, fit: [150, 50], alignment: 'center', margin: [0, 20, 0, 5] } : { text: '\n\n\n', margin: [0, 20, 0, 5] },
-                                { text: 'Authorized Signatory', style: 'subBold', alignment: 'center', margin: [0, 5, 0, 0] }
-                            ]
-                        }
-                    ],
-                    unbreakable: true 
-                }
-            ]
-        };
-
-        if (window.currentActivePDF) {
-            window.currentActivePDF.destroy();
-            window.currentActivePDF = null;
-        }
-        document.querySelectorAll('#in-app-pdf-viewer').forEach(el => el.remove());
-        const viewer = document.createElement('div');
-        viewer.id = 'in-app-pdf-viewer';
-        viewer.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background-color:#e8eaed; z-index:999999; display:flex; flex-direction:column;';
-        viewer.innerHTML = `
-            <div style="background:#ffffff; color:#0f172a; padding:16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; flex-shrink:0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div>
-                    <div style="font-weight:bold; font-size:18px;">Report Preview</div>
-                    <div style="font-size:12px; color:#16a34a; font-weight:700; margin-top:2px;" id="pdf-status-text">Rendering Preview...</div>
-                </div>
-                <div id="pdf-header-actions" style="display: flex; gap: 20px; align-items: center; color:#475569;">
-                    <span class="material-symbols-outlined tap-target" style="font-size:24px; display:none;" id="preview-action-print">print</span>
-                    <span class="material-symbols-outlined tap-target" style="font-size:24px; display:none;" id="preview-action-download">download</span>
-                    <span class="material-symbols-outlined tap-target" style="font-size:24px; display:none;" id="preview-action-share">share</span>
-                    <span id="btn-close-pdf-loaded" class="material-symbols-outlined tap-target" style="font-size:28px; color:#ba1a1a; cursor:pointer;">close</span>
-                </div>
-            </div>
-            <div id="pdf-preview-content" style="flex:1; overflow:auto; padding:16px; display:flex; justify-content:center; align-items:flex-start; touch-action: pan-x pan-y pinch-zoom;">
-                <div style="text-align:center; margin-top:50px;">
-                    <span class="material-symbols-outlined" style="font-size:32px; color:#0061a4; animation: sollo-spin 1s linear infinite;">autorenew</span>
-                    <div style="margin-top:8px; font-weight:600; color:#475569;">Loading Preview...</div>
-                </div>
-                <style>@keyframes sollo-spin { 100% { transform: rotate(360deg); } }</style>
-            </div>
-        `;
-        document.body.appendChild(viewer);
-
-        document.getElementById('btn-close-pdf-loaded').onclick = () => {
-            // 🚨 OPTIMIZATION: Flush the PDF from RAM before closing the viewer
-            if (window.currentActivePDF) {
-                window.currentActivePDF.destroy();
-                window.currentActivePDF = null;
-            }
-            viewer.remove();
-        };
-
-        const safeFilename = `Receivables_Report_${safeDocNo}.pdf`;
-        const shareText = "Here is the Market Receivables Report.";
-
-        let pdfDocGenerator;
-        try {
-            pdfDocGenerator = pdfMake.createPdf(docDefinition);
-        } catch (e) {
-            window.Utils.showToast("❌ Error generating PDF structure.");
-            viewer.remove();
-            return;
-        }
-
-        pdfDocGenerator.getBlob(async (blob) => {
-            document.getElementById('pdf-status-text').innerText = "Generating Preview..."; 
-            document.getElementById('pdf-status-text').style.color = '#0061a4';
-
-            const file = new File([blob], safeFilename, { type: 'application/pdf' });
-
-            const btnDown = document.getElementById('preview-action-download');
-            const btnShare = document.getElementById('preview-action-share');
-            const btnPrint = document.getElementById('preview-action-print');
-
-            btnDown.onclick = () => {
-                pdfDocGenerator.download(safeFilename);
-                if (window.Utils) window.Utils.showToast("✅ Download Started!");
-            };
-
-            btnShare.onclick = async () => {
-                if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                    try {
-                        await navigator.share({ title: safeFilename, text: shareText, files: [file] });
-                    } catch (err) {}
-                } else {
-                    window.Utils.showToast("⚠️ Native Share blocked. Downloading instead...");
-                    pdfDocGenerator.download(safeFilename);
-                }
-            };
-            
-            btnPrint.onclick = () => { pdfDocGenerator.print(); };
-
-            try {
-                if (typeof window.pdfjsLib === 'undefined') {
-                    await new Promise((resolve, reject) => {
-                        const script = document.createElement('script');
-                        script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js";
-                        script.onload = () => {
-                            window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js";
-                            resolve();
-                        };
-                        script.onerror = reject;
-                        document.head.appendChild(script);
-                    });
-                }
-
-                const arrayBuffer = await new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result);
-                    reader.onerror = reject;
-                    reader.readAsArrayBuffer(blob);
-                });
-
-                window.currentActivePDF = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-const pdf = window.currentActivePDF;
-                const previewContent = document.getElementById('pdf-preview-content');
-                previewContent.innerHTML = ''; 
-                previewContent.style.flexDirection = 'column'; 
-                previewContent.style.alignItems = 'center';
-                previewContent.style.justifyContent = 'flex-start';
-
-                for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-                    if (!document.getElementById('in-app-pdf-viewer')) break; const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: 1.5 });
-                    const canvas = document.createElement('canvas');
-                    const context = canvas.getContext('2d', { alpha: false, willReadFrequently: false });
-                    canvas.height = viewport.height;
-                    canvas.width = viewport.width;
-                    
-                    canvas.style.maxWidth = '100%';
-                    canvas.style.height = 'auto';
-                    canvas.style.boxShadow = '0 4px 12px rgba(0,0,0,0.2)';
-                    canvas.style.borderRadius = '4px';
-                    canvas.style.marginBottom = '16px'; 
-                    canvas.style.flexShrink = '0';
-
-                    await page.render({ canvasContext: context, viewport: viewport }).promise;
-                    previewContent.appendChild(canvas);
-                }
-
-                document.getElementById('pdf-status-text').innerText = "Share PDF or Download";
-                document.getElementById('pdf-status-text').style.color = '#64748b';
-                
-                btnDown.style.display = 'inline-block';
-                btnShare.style.display = 'inline-block';
-                btnPrint.style.display = 'inline-block';
-
-            } catch (err) {
-                document.getElementById('pdf-preview-content').innerHTML = "<div style='text-align:center; margin-top:50px;'><h3 style='color:#0f172a;'>PDF Generated</h3><p>Preview unavailable on this device.</p></div>";
-                document.getElementById('pdf-status-text').innerText = "Ready";
-                btnDown.style.display = 'inline-block';
-                btnShare.style.display = 'inline-block';
-                btnPrint.style.display = 'inline-block';
-            }
-        });
-    },
 
     pickPdfDateRange: (title = 'Select Statement Period') => {
         return new Promise((resolve) => {
@@ -3579,46 +3066,8 @@ const pdf = window.currentActivePDF;
         }
     },
 
-    exportArrayToExcel: async (dataArray, filename) => {
-        if (!dataArray || !dataArray.length) return Utils.showToast("No data to export!");
-        if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLib === 'function') {
-            window.Utils.showToast("⏳ Loading Excel Engine...");
-            await window.ensureXlsxLib();
-        }
-        if (typeof XLSX === 'undefined') return window.Utils.showToast("❌ Excel Engine unavailable. Check internet connection.");
-
-        // Convert JSON to Excel Sheet
-        const ws = XLSX.utils.json_to_sheet(dataArray);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Data");
-
-        const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-        const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        const file = new File([blob], `${filename}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            try {
-                await navigator.share({ title: filename, files: [file] });
-            } catch (e) { console.log("Share cancelled by user."); }
-        } else {
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = file.name;
-            document.body.appendChild(a); // Mobile WebKit safety
-            a.click();
-            
-            // STRICT ERP LOGIC: Prevent Android "Download Failed" Crash
-            setTimeout(() => {
-                URL.revokeObjectURL(url);
-                if (a.parentNode) document.body.removeChild(a);
-            }, 15000);
-        }
-    },
 
     // --- LEGACY BRIDGES (Prevents your existing HTML buttons from breaking!) ---
-    exportGSTCSV: (data) => Utils.exportGSTExcel(data),
-    exportArrayToCSV: (data, name) => Utils.exportArrayToExcel(data, name), // <--- ADDED COMMA HERE
 
 
     // ==========================================
@@ -3798,7 +3247,7 @@ const pdf = window.currentActivePDF;
         const activeFirmId = expense.firmId || (window.app && window.app.state ? window.app.state.firmId : 'firm1');
         const biz = await window.getRecordById('businessProfile', activeFirmId) || {};
         const accounts = await window.getAllRecords('accounts');
-        const payAccount = accounts.find(a => a.id === expense.accountId) || { name: 'Cash Drawer' };
+        const payAccount = accounts.find(a => String(a.id) === String(expense.accountId)) || { name: 'Cash Drawer' };
         
         const safeDate = window.Utils.formatDateDisplay(expense.date);
         const bizLocationStr = [biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
@@ -4504,7 +3953,7 @@ window.executeKhataReport = async (partyId, partyName, partyType) => {
                             { text: pdfPeriodText ? ('PERIOD: ' + pdfPeriodText) : ('DATE: ' + window.Utils.formatDateDisplay(safeDocNo)), alignment: 'right', fontSize: 9, bold: true, color: '#475569', margin: [0, -5, 0, 10] },
                             { text: 'Closing Balance', alignment: 'right', fontSize: 9, color: '#64748b', margin: [0, 10, 0, 2] },
                             { text: '₹' + Math.abs(finalBal).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}), alignment: 'right', fontSize: 20, bold: true, color: '#0f172a' },
-                            { text: balSuffix, alignment: 'right', fontSize: 10, bold: true, color: Math.abs(finalBal) < 0.01 ? '#64748b' : ((typeof isAccount !== 'undefined' && isAccount) ? (finalBal > 0 ? '#16a34a' : '#ef4444') : ((party.type === 'Customer' ? finalBal > 0.01 : finalBal < -0.01) ? '#ef4444' : '#16a34a')), margin: [0, 2, 0, 5] },
+                            { text: balSuffix, alignment: 'right', fontSize: 10, bold: true, color: Math.abs(finalBal) < 0.01 ? '#64748b' : ((party.type === 'Customer' ? finalBal > 0.01 : finalBal < -0.01) ? '#ef4444' : '#16a34a'), margin: [0, 2, 0, 5] },
                             splitStack.length > 0 ? { stack: splitStack, alignment: 'right', margin: [0, 5, 0, 0] } : null
                         ].filter(Boolean)
                     }
@@ -4738,7 +4187,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (node.id === 'in-app-pdf-viewer' || node.id === 'in-app-excel-viewer' || node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal' || (node.id && node.id.startsWith('ai-analytics-modal-'))) {
                         if (node.id === 'in-app-pdf-viewer' || node.id === 'in-app-excel-viewer') toggleZoom(false);
                         if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
-                        if (!document.querySelector('.bottom-sheet.open:not(#haptic-menu), .activity-screen.open, #in-app-pdf-viewer, #in-app-excel-viewer, #sollo-pdf-date-modal, #sollo-item-date-modal, [id^="ai-analytics-modal-"]')) {
+                        if (!document.querySelector('.bottom-sheet.open, .activity-screen.open, #in-app-pdf-viewer, #in-app-excel-viewer, #sollo-pdf-date-modal, #sollo-item-date-modal, [id^="ai-analytics-modal-"]')) {
                             document.body.style.overflow = '';
                         }
                     }
@@ -4831,7 +4280,7 @@ window.executeExpenseLedgerPDF = async () => {
             catMap[cat].amt += amt;
             catMap[cat].count += 1;
             const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
-            const accObj = allAccounts.find(a => a.id === e.accountId);
+            const accObj = allAccounts.find(a => String(a.id) === String(e.accountId));
             const accName = (window.isCashAccountId ? window.isCashAccountId(e.accountId) : (!e.accountId || e.accountId === 'cash')) ? 'Cash Drawer' : (accObj ? accObj.name : 'Bank');
             const catStack = [{text: cat, bold: true, fontSize: 8.5, color: '#0f172a'}];
             if (e.notes) catStack.push({text: String(e.notes), fontSize: 7.5, color: '#64748b', margin: [0, 1, 0, 0]});
@@ -4975,7 +4424,7 @@ window.computeBillAllocations = ({ docs = [], receipts = [], isSales = true }) =
         const lId = String(r.ledgerId);
 
         refs.forEach(ref => {
-            const linkedDoc = regularDocs.find(d => String(d[partyField]) === lId && (String(d.id) === ref || String(d.invoiceNo || '') === ref || String(d.poNo || '') === ref || String(d.orderNo || '') === ref || String(d.id).endsWith(ref)));
+            const linkedDoc = regularDocs.find(d => String(d[partyField]) === lId && (String(d.id) === ref || String(d.invoiceNo || '') === ref || String(d.poNo || '') === ref || String(d.orderNo || '') === ref || (ref.length >= 6 && String(d.id).endsWith(ref))));
             const uRefs = [...new Set([linkedDoc?.orderNo, linkedDoc?.invoiceNo, linkedDoc?.poNo, linkedDoc?.id, ref].filter(Boolean).map(String))];
             const retAmt = uRefs.reduce((s, k) => s + (returnMap[`${lId}_${k}`] || 0), 0);
             let applyAmt = 0;
@@ -4983,7 +4432,8 @@ window.computeBillAllocations = ({ docs = [], receipts = [], isSales = true }) =
                 applyAmt = Math.abs(parseFloat(r.allocationMap[ref]) || 0);
                 rem -= applyAmt;
             } else {
-                const docTotal = linkedDoc ? Math.max(0, Math.abs(parseFloat(linkedDoc.grandTotal) || 0) - retAmt) : (Math.abs(impact) / refs.length);
+                const alreadyPaid = uRefs.reduce((s, k) => s + (paymentMap[`${lId}_${k}`] || 0), 0);
+                const docTotal = linkedDoc ? Math.max(0, Math.abs(parseFloat(linkedDoc.grandTotal) || 0) - retAmt - Math.max(0, alreadyPaid)) : (Math.abs(impact) / refs.length);
                 applyAmt = Math.min(docTotal, Math.max(0, rem));
                 if (applyAmt > 0) rem -= applyAmt;
             }

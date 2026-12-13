@@ -126,6 +126,17 @@
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css" integrity="sha512-MQXduO8IQnJVq1qmySpN87QQkiR1bZHtorbJBD0tzy7/0U9+YIC93QWHeGTEoojMVHWWNkoCp8V6OzVSYrX0oQ==" crossorigin="anonymous" referrerpolicy="no-referrer" media="print" onload="this.media='all'">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js" integrity="sha512-K/oyQtMXpxI4+K0W7H25UopjM8pzq0yrVdFdG21Fh5dBe91I40pDd9A4lzNlHPHBIP2cwZuoxaUSX0GJSObvGA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <link rel="preload" as="image" href="./icon-512.png">
+    <style>
+        html body #splash-screen.custom-splash { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 999999; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #070e26; overflow: hidden; }
+        html body #splash-screen.custom-splash.hidden { display: none !important; opacity: 0 !important; pointer-events: none !important; }
+        #splash-screen .splash-zoom-card { position: relative; width: 110px; height: 110px; border-radius: 26px; overflow: hidden; background: #070e26; margin-bottom: 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); transform: translate3d(0, 0, 0); backface-visibility: hidden; animation: solloSmoothZoom 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; z-index: 2; }
+        #splash-screen .splash-logo-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        #splash-screen .splash-title { color: #ffffff; font-family: 'Inter', sans-serif; font-size: 25px; font-weight: 800; letter-spacing: 2.5px; margin: 0 0 6px 0; opacity: 0; animation: solloTextReveal 0.55s ease-out 0.65s forwards; }
+        #splash-screen .splash-tagline { color: rgba(148, 163, 184, 0.85); font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 3px; margin: 0; opacity: 0; animation: solloTextReveal 0.55s ease-out 0.8s forwards; }
+        @keyframes solloSmoothZoom { 0% { transform: translate3d(0, 0, 0) scale(9); } 100% { transform: translate3d(0, 0, 0) scale(1); } }
+        @keyframes solloTextReveal { 0% { opacity: 0; transform: translate3d(0, 10px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+    </style>
     <link rel="stylesheet" href="style.css">
 
 </head>
@@ -1536,7 +1547,7 @@ Data & Security</strong>
             renderDots('setup-pin-dots', setupPinBuffer.length);
             if (setupPinBuffer.length === 4) {
                 isPinBusy = true;
-                setTimeout(() => window.saveOrDisablePin(), 120);
+                setTimeout(() => window.saveOrDisablePin(true), 120);
             }
         };
 
@@ -1560,10 +1571,13 @@ Data & Security</strong>
             }
             return String(entered) === String(saved);
         };
-        window.saveOrDisablePin = async () => {
+        window.saveOrDisablePin = async (fromAuto = false) => {
+            if (!fromAuto && isPinBusy) return;
             const val = setupPinBuffer;
             const savedPin = localStorage.getItem('sollo_app_pin');
             const labelEl = document.getElementById('pin-modal-label');
+            if (savedPin && Date.now() < lockCooldownUntil) { isPinBusy = false; return; }
+            isPinBusy = true;
 
             if (val.length !== 4) {
                 isPinBusy = false;
@@ -1698,8 +1712,9 @@ Data & Security</strong>
                 lockScreen.style.opacity = '0';
                 clearAnyStuckBlur();
                 setTimeout(() => {
-                    lockScreen.style.display = 'none';
                     isPinBusy = false;
+                    if (document.visibilityState !== 'visible') return;
+                    lockScreen.style.display = 'none';
                     if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
                     if (window.UI && window.UI.safeResizeChart) window.UI.safeResizeChart();
                 }, 260);
@@ -1738,12 +1753,13 @@ Data & Security</strong>
                 lockScreen.style.opacity = '0';
                 clearAnyStuckBlur();
                 setTimeout(() => {
+                    if (document.visibilityState !== 'visible') return;
                     lockScreen.style.display = 'none';
                     if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
                     if (window.UI && window.UI.safeResizeChart) window.UI.safeResizeChart();
                 }, 260);
             } else {
-                window.verifyAppLockPin();
+                if (lockPinBuffer.length === 4 && !isPinBusy) { isPinBusy = true; window.verifyAppLockPin(); }
             }
         };
 
@@ -1985,17 +2001,8 @@ Data & Security</strong>
                 if (window.UI && window.UI.state) {
                     window.UI.state.smartSearchPartyFilter = tab;
                 }
-                if (!skipSearch) {
-                    if (typeof window.switchSmartTab === 'function' && window.switchSmartTab !== window.selectSmartPartyTab) {
-                        window.switchSmartTab(tab);
-                        // Re-enforce active class in case legacy switchSmartTab modified inline styles
-                        if (btnC && btnS) {
-                            btnC.classList.toggle('active-smart-tab', tab === 'customer');
-                            btnS.classList.toggle('active-smart-tab', tab === 'supplier');
-                        }
-                    } else if (window.UI && typeof window.UI.executeSmartSearch === 'function') {
-                        window.UI.executeSmartSearch();
-                    }
+                if (!skipSearch && window.UI && typeof window.UI.executeSmartSearch === 'function') {
+                    window.UI.executeSmartSearch();
                 }
             };
 
@@ -2844,64 +2851,52 @@ Data & Security</strong>
         </div>
     </div>
 
-    <div id="activity-account-form" class="activity-screen hidden">
-        <div class="activity-header">
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="material-symbols-outlined tap-target" style="padding: 4px;">arrow_back</span>
-                <span id="form-title-account" style="font-size: 18px; font-weight: 500;">New Bank/Cash Account</span>
-            </div>
-            <div style="display: flex; gap: 8px; margin-left: auto; align-items: center;">
-                <div id="btn-delete-account" class="icon-circle tap-target hidden" style="width: 36px; height: 36px; background: rgba(186, 26, 26, 0.1); color: var(--md-error);">
-                    <span class="material-symbols-outlined" style="font-size: 20px;">delete</span>
+    <div id="activity-account-form" class="activity-screen hidden" onclick="if(event.target === this && window.UI) window.UI.closeActivity('activity-account-form');">
+        <div class="account-modal-card">
+            <div class="account-modal-header" style="padding: 14px 16px; border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
+                <span id="form-title-account" style="font-size: 16px; font-weight: 800; color: var(--md-on-surface);">New Bank/Cash Account</span>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div id="btn-delete-account" class="icon-circle tap-target hidden" style="width: 34px; height: 34px; background: rgba(186, 26, 26, 0.1); color: var(--md-error);">
+                        <span class="material-symbols-outlined" style="font-size: 19px;">delete</span>
+                    </div>
+                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeActivity('activity-account-form');"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                 </div>
             </div>
-        </div>
-                <div class="activity-content" style="padding: 0; background: var(--md-surface-variant);">
-            <form id="form-account">
-                <div style="padding: 16px 16px 8px 16px; font-size: 12px; font-weight: 800; color: var(--md-text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Account Details</div>
-                
-                <div class="premium-form-section" style="background: var(--md-surface); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant); margin-bottom: 24px;">
-                    
-                    <div class="premium-row" style="display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--md-outline-variant); min-height: 54px; transition: background-color 0.2s ease;">
-                        <div class="premium-label" style="font-size: 14px; font-weight: 600; color: var(--md-text-muted); width: 120px; flex-shrink: 0;">Account Name<span style="color: var(--md-error); margin-left: 2px;">*</span></div>
-                        <div class="premium-input-container" style="flex: 1; display: flex; justify-content: flex-end;">
-                            <input type="text" id="account-name" name="name" required class="premium-input" style="width: 100%; border: none; background: transparent; text-align: right; font-size: 16px; font-family: inherit; color: var(--md-on-surface); font-weight: 600; outline: none; padding: 0; box-shadow: none;">
+            <div class="activity-content" style="padding: 0; background: transparent;">
+            <form id="form-account" style="padding: 16px;">
+                <div class="m3-card" style="margin-bottom: 16px; padding: 0; display: flex; flex-direction: column; gap: 16px; border: none; background: transparent; box-shadow: none;">
+                    <div style="display: flex; gap: 12px; align-items: center;">
+                        <span class="material-symbols-outlined" style="color: var(--md-primary);">account_balance</span>
+                        <div style="flex: 1;">
+                            <label for="account-name" style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--md-text-muted); margin-bottom: 4px; display: block;">Account Name *</label>
+                            <input type="text" id="account-name" name="name" required placeholder="e.g. HDFC Current / Cash" style="width: 100%; padding: 8px 0; border: none; border-bottom: 1px solid var(--md-outline-variant); border-radius: 0; font-size: 15px; background: transparent; color: var(--md-on-surface); font-weight: 600; box-sizing: border-box; outline: none;">
                         </div>
                     </div>
-                    
-                    <div class="premium-row" style="display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--md-outline-variant); min-height: 54px; transition: background-color 0.2s ease;">
-                        <div class="premium-label" style="font-size: 14px; font-weight: 600; color: var(--md-text-muted); width: 120px; flex-shrink: 0;">Account Type<span style="color: var(--md-error); margin-left: 2px;">*</span></div>
-                        <div class="premium-input-container" style="flex: 1; display: flex; justify-content: flex-end;">
-                            <div class="premium-select-wrapper" style="position: relative; width: 100%; display: flex; align-items: center; justify-content: flex-end;">
-                                <select id="account-type" name="type" required class="premium-input premium-select" style="appearance: none; -webkit-appearance: none; direction: rtl; padding-right: 24px; width: 100%; border: none; background: transparent; font-size: 16px; font-family: inherit; color: var(--md-on-surface); font-weight: 600; outline: none; margin: 0; box-shadow: none;">
-                                    <option value="Bank">Bank Account</option>
-                                    <option value="Cash">Cash Drawer</option>
-                                    <option value="Wallet">Digital Wallet</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="premium-row" style="display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--md-outline-variant); min-height: 54px; transition: background-color 0.2s ease;">
-                        <div class="premium-label" style="font-size: 14px; font-weight: 600; color: var(--md-text-muted); width: 120px; flex-shrink: 0;">A/C No / UPI</div>
-                        <div class="premium-input-container" style="flex: 1; display: flex; justify-content: flex-end;">
-                            <input type="text" id="account-number" name="accountNumber" class="premium-input" placeholder="Optional" style="width: 100%; border: none; background: transparent; text-align: right; font-size: 16px; font-family: inherit; color: var(--md-on-surface); font-weight: 600; outline: none; padding: 0; box-shadow: none;">
-                        </div>
-                    </div>
-
-                    <div class="premium-row" style="display: flex; align-items: center; padding: 14px 16px; background: rgba(0, 97, 164, 0.04); min-height: 54px;">
-                        <div class="premium-label" style="font-size: 14px; font-weight: 800; color: var(--md-primary); width: 120px; flex-shrink: 0;">Opening Bal (₹)</div>
-                        <div class="premium-input-container" style="flex: 1; display: flex; justify-content: flex-end;">
-                            <!-- 🔥 SOLLO FIX: Shielded Bank Opening Balance -->
-                            <input type="text" inputmode="decimal" id="account-opening-balance" name="openingBalance" step="any" class="premium-input" placeholder="0.00" style="width: 100%; border: none; background: transparent; text-align: right; font-size: 18px; font-family: inherit; color: var(--md-primary); font-weight: 800; outline: none; padding: 0; box-shadow: none;">
+                    <div style="display: flex; gap: 12px; align-items: center;">
+                        <span class="material-symbols-outlined" style="color: var(--md-success);">category</span>
+                        <div style="flex: 1;">
+                            <label for="account-type" style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--md-text-muted); margin-bottom: 4px; display: block;">Account Type *</label>
+                            <select id="account-type" name="type" required style="width: 100%; padding: 8px 0; border: none; border-bottom: 1px solid var(--md-outline-variant); border-radius: 0; font-size: 15px; background: transparent; color: var(--md-on-surface); font-weight: 600; outline: none;">
+                                <option value="Bank">Bank Account</option>
+                                <option value="Cash">Cash Drawer</option>
+                                <option value="Wallet">Digital Wallet</option>
+                            </select>
                         </div>
                     </div>
                 </div>
-
+                <div style="margin-bottom: 16px;">
+                    <label for="account-opening-balance" style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--md-text-muted); margin-bottom: 4px; display: block;">Opening Bal (₹)</label>
+                    <input type="text" inputmode="decimal" id="account-opening-balance" name="openingBalance" step="any" placeholder="0.00" style="width: 100%; padding: 8px 0; border: none; border-bottom: 1px solid var(--md-outline-variant); border-radius: 0; font-size: 16px; font-weight: bold; color: var(--md-primary); background: transparent; box-sizing: border-box; outline: none;">
+                </div>
+                <div style="margin-bottom: 24px;">
+                    <label for="account-number" style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--md-text-muted); margin-bottom: 4px; display: block;">A/C No / UPI</label>
+                    <input type="text" id="account-number" name="accountNumber" placeholder="Optional" style="width: 100%; padding: 8px 0; border: none; border-bottom: 1px solid var(--md-outline-variant); border-radius: 0; font-size: 14px; background: transparent; color: var(--md-on-surface); box-sizing: border-box; outline: none; font-weight: 600;">
+                </div>
                 <div style="padding: 16px; padding-bottom: 40px;">
                     <button type="submit" class="btn-primary" style="width: 100%; height: 54px; border-radius: 27px; font-size: 16px; font-weight: bold; box-shadow: 0 4px 14px rgba(0,97,164,0.25);">Save Account</button>
                 </div>
             </form>
+            </div>
         </div>
     </div>
         <div id="activity-expense-ledger" class="activity-screen hidden">
@@ -3204,7 +3199,7 @@ Data & Security</strong>
                                                     isNonGstRec = true;
                                                     if (legacyRef) {
                                                         const firstRef = String(legacyRef).split(',')[0].trim();
-                                                        const linkedDoc = allDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
+                                                        const linkedDoc = allDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || (firstRef.length >= 6 && String(d.id).endsWith(firstRef)));
                                                         if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNonGstRec = false;
                                                     }
                                                 }
@@ -3349,7 +3344,7 @@ Data & Security</strong>
     </div>
 
 
-    <div id="sheet-overlay" class="sheet-overlay hidden" onclick="const sheets = Array.from(document.querySelectorAll('.bottom-sheet.open:not(#haptic-menu)')).sort((a,b) => (parseInt(window.getComputedStyle(b).zIndex)||0) - (parseInt(window.getComputedStyle(a).zIndex)||0)); if(sheets.length > 0 && window.UI) window.UI.closeBottomSheet(sheets[0].id);"></div>
+    <div id="sheet-overlay" class="sheet-overlay hidden" onclick="const sheets = Array.from(document.querySelectorAll('.bottom-sheet.open')).sort((a,b) => (parseInt(window.getComputedStyle(b).zIndex)||0) - (parseInt(window.getComputedStyle(a).zIndex)||0)); if(sheets.length > 0 && window.UI) window.UI.closeBottomSheet(sheets[0].id);"></div>
 
     <div id="sheet-contra-transfer" class="bottom-sheet centered-modal" style="display: flex; flex-direction: column; padding: 0;">
         <div style="padding: 20px 24px 16px 24px; border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
@@ -3685,9 +3680,12 @@ Data & Security</strong>
                 if (mOpt) mOpt.click();
                 const mReal = document.getElementById('expenses-mode-filter');
                 if (mReal) mReal.value = 'All';
+                const sortReal = document.getElementById('sort-expenses');
+                if (sortReal) sortReal.value = 'date-desc';
                 if (window.UI && window.UI.state && window.UI.state.activeFilters) {
                     window.UI.state.activeFilters['expenses'] = 'All';
                 }
+                if (window.UI && typeof window.UI.applyFilters === 'function') window.UI.applyFilters('expenses');
             };
 
             window.applyExpensesFilters = function() {
@@ -4149,10 +4147,14 @@ Data & Security</strong>
             window.resetCashbookFilters = function() {
                 document.querySelector('#popup-cashbook-status .sub-radio-row[onclick*="\'All\'"]').click();
                 document.querySelector('#popup-cashbook-sort .sub-radio-row[onclick*="\'date-desc\'"]').click();
-                const cbFy = document.querySelector('[data-group="cashbook-quick-date"][onclick*="\'fy\'"]');
-                if (cbFy) cbFy.click();
                 const cbAllMode = document.querySelector('[data-group="cashbook-mode-type"]');
                 if (cbAllMode) cbAllMode.click();
+                const cbFy = document.querySelector('[data-group="cashbook-quick-date"][onclick*="\'fy\'"]');
+                if (cbFy) cbFy.click();
+                const sortReal = document.getElementById('sort-cashbook');
+                if (sortReal) sortReal.value = 'date-desc';
+                if (window.UI && window.UI.state && window.UI.state.activeFilters) window.UI.state.activeFilters['cashbook'] = 'All';
+                if (window.UI && typeof window.UI.applyFilters === 'function') window.UI.applyFilters('cashbook');
             };
 
             window.applyCashbookFilters = function() { 
@@ -4395,12 +4397,16 @@ Data & Security</strong>
                 document.querySelector('#popup-sales-status .sub-radio-row[onclick*="\'All\'"]').click();
                 const sSort = document.querySelector('#popup-sales-sort .sub-radio-row[onclick*="\'doc-desc\'"]') || document.querySelector('#popup-sales-sort .sub-radio-row[onclick*="\'date-desc\'"]');
                 if (sSort) sSort.click();
-                const sFy = document.querySelector('[data-group="sales-quick-date"][onclick*="\'fy\'"]');
-                if (sFy) sFy.click();
                 const sAllTax = document.querySelector('[data-group="sales-tax-type"]');
                 if (sAllTax) sAllTax.click();
                 const sProfDate = document.querySelector('[data-group="sales-date-basis-type"]');
                 if (sProfDate) sProfDate.click();
+                const sFy = document.querySelector('[data-group="sales-quick-date"][onclick*="\'fy\'"]');
+                if (sFy) sFy.click();
+                const sortReal = document.getElementById('sort-sales');
+                if (sortReal && document.getElementById('temp-sales-sort')) sortReal.value = document.getElementById('temp-sales-sort').value;
+                if (window.UI && window.UI.state && window.UI.state.activeFilters) window.UI.state.activeFilters['sales'] = 'All';
+                if (window.UI && typeof window.UI.applyFilters === 'function') window.UI.applyFilters('sales');
             };
 
             window.applySalesFilters = function() { 
@@ -4622,10 +4628,14 @@ Data & Security</strong>
                 document.querySelector('#popup-purchases-status .sub-radio-row[onclick*="\'All\'"]').click();
                 const pSort = document.querySelector('#popup-purchases-sort .sub-radio-row[onclick*="\'doc-desc\'"]') || document.querySelector('#popup-purchases-sort .sub-radio-row[onclick*="\'date-desc\'"]');
                 if (pSort) pSort.click();
-                const pFy = document.querySelector('[data-group="purchase-quick-date"][onclick*="\'fy\'"]');
-                if (pFy) pFy.click();
                 const pAllTax = document.querySelector('[data-group="purchases-tax-type"]');
                 if (pAllTax) pAllTax.click();
+                const pFy = document.querySelector('[data-group="purchase-quick-date"][onclick*="\'fy\'"]');
+                if (pFy) pFy.click();
+                const sortReal = document.getElementById('sort-purchases');
+                if (sortReal && document.getElementById('temp-purchases-sort')) sortReal.value = document.getElementById('temp-purchases-sort').value;
+                if (window.UI && window.UI.state && window.UI.state.activeFilters) window.UI.state.activeFilters['purchases'] = 'All';
+                if (window.UI && typeof window.UI.applyFilters === 'function') window.UI.applyFilters('purchases');
             };
 
             window.applyPurchaseFilters = function() { 
@@ -5597,8 +5607,10 @@ Data & Security</strong>
             };
 
             window.clearTimelineDates = function(clearBtn = true) { 
-                document.getElementById('timeline-start-date').value = ''; 
-                document.getElementById('timeline-end-date').value = ''; 
+                ['timeline-start-date', 'timeline-end-date'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) { el.value = ''; if (el._flatpickr) { el._flatpickr.clear(false); if (el._flatpickr.mobileInput) el._flatpickr.mobileInput.value = ''; } }
+                });
                 if(clearBtn) window.clearTimelineQuickBtn(); 
             };
 
@@ -5624,6 +5636,7 @@ Data & Security</strong>
                 if (window.UI && window.UI.state) {
                     if (window.UI.state.activeFilters) window.UI.state.activeFilters['timeline'] = 'All';
                     if (window.UI.state.activeSorts) window.UI.state.activeSorts['timeline'] = 'date-desc';
+                    if (typeof window.UI.applyFilters === 'function') window.UI.applyFilters('timeline');
                 }
             };
 
@@ -5701,8 +5714,16 @@ Data & Security</strong>
             }
             
             // Set the exact dates into the input fields
-            document.getElementById(startId).value = s;
-            document.getElementById(endId).value = e;
+            const startEl = document.getElementById(startId);
+            const endEl = document.getElementById(endId);
+            if (startEl) {
+                startEl.value = s;
+                if (startEl._flatpickr) { startEl._flatpickr.setDate(s, false); if (startEl._flatpickr.mobileInput) startEl._flatpickr.mobileInput.value = s; }
+            }
+            if (endEl) {
+                endEl.value = e;
+                if (endEl._flatpickr) { endEl._flatpickr.setDate(e, false); if (endEl._flatpickr.mobileInput) endEl._flatpickr.mobileInput.value = e; }
+            }
 
             // 🎨 Visual State Update (Color Change)
             if (btnElement) {
@@ -6634,35 +6655,6 @@ Data & Security</strong>
                 }
             });
 
-            // ==========================================
-            // ENTERPRISE UPGRADE: CUSTOM ALERT OVERRIDE (DISABLED TO PREVENT RACE CONDITIONS)
-            // ==========================================
-            window._legacyCustomAlert = function(message) {
-                const dialog = document.getElementById('enterprise-dialog');
-                const msgEl = document.getElementById('enterprise-dialog-msg');
-                const iconEl = document.getElementById('enterprise-dialog-icon');
-                const titleEl = document.getElementById('enterprise-dialog-title');
-                
-                msgEl.innerText = message;
-                
-                // Auto-detect errors to change color to red
-                if (String(message).toLowerCase().includes('error') || String(message).toLowerCase().includes('fail') || String(message).toLowerCase().includes('please')) {
-                    iconEl.innerText = 'error';
-                    iconEl.style.color = 'var(--md-error)';
-                    titleEl.innerText = 'Alert';
-                } else {
-                    iconEl.innerText = 'info';
-                    iconEl.style.color = 'var(--md-primary)';
-                    titleEl.innerText = 'Notice';
-                }
-
-                dialog.classList.remove('hidden');
-                // Tiny delay to allow CSS transitions to trigger
-                setTimeout(() => {
-                    dialog.style.opacity = '1';
-                    document.getElementById('enterprise-dialog-card').style.transform = 'scale(1)';
-                }, 10);
-            };
 
             // ==========================================
             // NATIVE KEYBOARD SCROLL ENGINE
@@ -7327,7 +7319,7 @@ Data & Security</strong>
                     isNonRec = true;
                     if (lRef) {
                         const fRef = String(lRef).split(',')[0].trim();
-                        const lDoc = allDocs.find(d => d.id === fRef || d.invoiceNo === fRef || d.poNo === fRef || d.orderNo === fRef || String(d.id).endsWith(fRef));
+                        const lDoc = allDocs.find(d => d.id === fRef || d.invoiceNo === fRef || d.poNo === fRef || d.orderNo === fRef || (fRef.length >= 6 && String(d.id).endsWith(fRef)));
                         if (lDoc && lDoc.invoiceType !== 'Non-GST') isNonRec = false;
                     }
                 }
@@ -7338,7 +7330,7 @@ Data & Security</strong>
                 const newAllocMap = {};
                 let rem = impact;
                 rawRefs.forEach(ref => {
-                    const lDoc = allDocs.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
+                    const lDoc = allDocs.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || (ref.length >= 6 && String(d.id).endsWith(ref)));
                     const key = lDoc ? String(lDoc.id) : ref;
                     const uniqueRetKeys = [...new Set([lDoc?.orderNo, lDoc?.invoiceNo, lDoc?.poNo, lDoc?.id, ref].filter(Boolean).map(String))];
                     const retAmt = uniqueRetKeys.reduce((sum, r) => sum + (returnMap[r] || 0), 0);
@@ -7468,7 +7460,7 @@ Data & Security</strong>
                     let results = window.UI.state.rawData.items.filter(i => window.fuzzyMatch(query, i.name));
                     let html = '';
                     results.slice(0, 30).forEach(i => {
-                        const safeName = (i.name || '').replace(/'/g, "\\'").replace(/"/g, "&quot;");
+                        const safeName = window.escJsAttr ? window.escJsAttr(i.name || '') : String(i.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, "&quot;");
                         const rawGst = parseFloat(i.stockGst);
                         const rawNon = parseFloat(i.stockNonGst);
                         const totalStock = (isNaN(rawGst) && isNaN(rawNon)) ? (parseFloat(i.stock) || 0) : ((isNaN(rawGst) ? 0 : rawGst) + (isNaN(rawNon) ? 0 : rawNon));
@@ -7517,14 +7509,10 @@ Data & Security</strong>
                         dispEl.style.color = 'var(--md-on-surface)';
                     }
                     if (clrEl) clrEl.style.display = 'inline-block';
-                    if (window._rateCardState) {
-                        window._rateCardState.partyId = id;
-                        window._rateCardState.partyName = name;
-                    }
                     if (window.app && window.app.renderRateCardReport) window.app.renderRateCardReport();
                 }
                 else {
-                    originalSelect.apply(this, [typeId, id, name]);
+                    return await originalSelect.apply(this, arguments);
                 }
             };
         }
@@ -7662,26 +7650,6 @@ Data & Security</strong>
         }, 100); 
     };
 
-    // 🚀 ENTERPRISE FIX: THE MISSING KHATA LEDGER TRIGGER
-    window.triggerKhataFromForm = async () => {
-        // 1. Check if the user is editing a saved party, or creating a brand new one
-        const partyId = window.app && window.app.state ? window.app.state.currentMasterId : null;
-        
-        if (!partyId) {
-            if (window.Utils) window.Utils.showToast("⚠️ Please save the party first!");
-            return;
-        }
-
-        // 2. Grab the live name and type directly from the form inputs
-        const partyName = document.getElementById('ledger-name').value || 'Unknown Party';
-        const typeSelect = document.querySelector('#form-ledger select[name="type"]');
-        const partyType = typeSelect ? typeSelect.value : 'Customer';
-
-        // 3. Open the Khata Ledger View!
-        if (window.app && typeof window.app.openPartyLedger === 'function') {
-            window.app.openPartyLedger(partyId, partyType, partyName);
-        }
-    };
 
     window.applyAdvancedItemFilters = () => {
         const fullTimeline = window.UI.state.currentItemTimeline || [];
@@ -8110,16 +8078,6 @@ Data & Security</strong>
     });
 
     (function() {
-        // 3. SAFE NUMBER PARSER: Strips commas without overriding global window.parseFloat
-        window.parseSolloNumber = function(val) {
-            if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-            if (typeof val === 'string') {
-                const parsed = Number.parseFloat(val.trim().replace(/,/g, ''));
-                return Number.isFinite(parsed) ? parsed : 0;
-            }
-            const parsed = Number.parseFloat(val);
-            return Number.isFinite(parsed) ? parsed : 0;
-        };
 
         // 4. DATABASE SANITIZER: Wipes commas perfectly just before clicking Save
         document.addEventListener('submit', function(e) {

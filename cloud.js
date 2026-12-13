@@ -173,28 +173,16 @@ const Cloud = {
         const elapsed = lastBackup ? (Date.now() - parseInt(lastBackup, 10)) : Infinity;
         if (lastBackup && !isDirty) return false;
         const triggerSilentRenew = () => {
-            console.warn("⚠️ Token expired. Attempting silent background renewal...");
-            tokenClient.callback = async (resp) => {
-                if (resp.error !== undefined) {
-                    gapi.client.setToken(null);
-                    if (window.Utils) window.Utils.showToast("⚠️ Cloud Sync Paused. Please manually Backup to reconnect.");
-                    const statusEl = document.getElementById('cloud-status-tab');
-                    if (statusEl) {
-                        statusEl.innerText = 'Sync Paused (Tap Backup)';
-                        statusEl.style.color = 'var(--md-error)';
-                        statusEl.style.background = 'rgba(186, 26, 26, 0.1)';
-                    }
-                } else if (!Cloud._autoBackup401Retried) {
-                    Cloud._autoBackup401Retried = true;
-                    console.log("✅ Token renewed silently! Resuming background backup...");
-                    localStorage.removeItem('sollo_sync_lock');
-                    if (window.Cloud && typeof window.Cloud.safeAutoSync === 'function') window.Cloud.safeAutoSync(true);
-                } else {
-                    Cloud._autoBackup401Retried = false;
-                    gapi.client.setToken(null);
-                }
-            };
-            tokenClient.requestAccessToken({ prompt: '' });
+            console.warn("⚠️ Cloud token expired during background sync. Pausing cleanly without popup.");
+            Cloud._autoBackup401Retried = false;
+            gapi.client.setToken(null);
+            if (window.Utils) window.Utils.showToast("⚠️ Cloud Sync Paused. Tap Backup to reconnect.");
+            const statusEl = document.getElementById('cloud-status-tab');
+            if (statusEl) {
+                statusEl.innerText = 'Sync Paused (Tap Backup)';
+                statusEl.style.color = 'var(--md-error)';
+                statusEl.style.background = 'rgba(186, 26, 26, 0.1)';
+            }
         };
         if (!lastBackup || elapsed > 300000) {
             console.log("Triggering silent background auto-backup...");
@@ -245,7 +233,11 @@ const Cloud = {
                     }
                 } else if (localRecordCount === 0) {
                     const metaCheck = await gapi.client.drive.files.get({ fileId: finalFileId, fields: 'id, size' }).catch(() => null);
-                    existingRemoteSize = parseInt((metaCheck && metaCheck.result && metaCheck.result.size) || '0', 10) || 0;
+                    if (!metaCheck || !metaCheck.result) {
+                        console.warn('Auto-backup blocked: local database has 0 records and cloud backup could not be verified.');
+                        return false;
+                    }
+                    existingRemoteSize = parseInt(metaCheck.result.size || '0', 10) || 0;
                 }
                 if (localRecordCount === 0 && existingRemoteSize > 500) {
                     console.warn('Auto-backup blocked: local database has 0 records while cloud backup exists.');
@@ -358,12 +350,12 @@ const Cloud = {
                     }
                 } else if (localRecordCount === 0) {
                     const metaCheck = await gapi.client.drive.files.get({ fileId: finalFileId, fields: 'id, size' }).catch(() => null);
-                    existingRemoteSize = parseInt((metaCheck && metaCheck.result && metaCheck.result.size) || '0', 10) || 0;
+                    existingRemoteSize = (metaCheck && metaCheck.result) ? (parseInt(metaCheck.result.size || '0', 10) || 0) : -1;
                 }
-                if (localRecordCount === 0 && existingRemoteSize > 500 && window.Utils && typeof window.Utils.confirmModal === 'function') {
-                    const remoteKb = Math.max(1, Math.round(existingRemoteSize / 1024));
+                if (localRecordCount === 0 && (existingRemoteSize > 500 || existingRemoteSize === -1) && window.Utils && typeof window.Utils.confirmModal === 'function') {
+                    const remoteDesc = existingRemoteSize > 500 ? `an existing cloud backup (${Math.max(1, Math.round(existingRemoteSize / 1024))} KB) was found` : `an existing cloud backup file could not be verified`;
                     const allowOverwrite = await window.Utils.confirmModal(
-                        `WARNING: This device has 0 business records, but an existing cloud backup (${remoteKb} KB) was found on Google Drive.\n\nContinuing will OVERWRITE your cloud data with an empty backup. Tap Cancel and use Restore instead.`,
+                        `WARNING: This device has 0 business records, and ${remoteDesc} on Google Drive.\n\nContinuing will OVERWRITE your cloud data with an empty backup. Tap Cancel and use Restore instead.`,
                         "Overwrite Anyway",
                         true
                     );
@@ -439,7 +431,7 @@ const Cloud = {
         // 🚨 ENTERPRISE FIX: Restore LocalStorage AppSettings safely (skip device/session keys)!
         if (cloudData.appSettings && cloudData.appSettings.length > 0) {
             const settings = cloudData.appSettings[0];
-            const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
+            const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_pin_fails', 'sollo_pin_cooldown', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
             Object.keys(settings).forEach(key => {
                 if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
                     localStorage.setItem(key, settings[key]);
@@ -599,6 +591,7 @@ const Cloud = {
                             if (window.app && window.app.state) window.app.state.firmId = restoredFirmId;
                         }
                     };
+                    let usedSmartMerge = false;
                     if (typeof window.importDatabase === 'function' && window.Utils && typeof window.Utils.confirmModal === 'function') {
                         const useSmartMerge = await window.Utils.confirmModal(
                             "Recommended: Use Smart Merge?\n\n• Smart Merge = Keeps newer local edits & syncs deletions\n• Cancel = Choose Full Replace or Abort",
@@ -606,6 +599,7 @@ const Cloud = {
                             false
                         );
                         if (useSmartMerge) {
+                            usedSmartMerge = true;
                             applyRestoredFirm();
                             await Cloud.smartMerge(jsonData);
                         } else {
@@ -622,15 +616,21 @@ const Cloud = {
                             await window.importDatabase(jsonData);
                         }
                     } else {
+                        usedSmartMerge = true;
                         applyRestoredFirm();
                         await Cloud.smartMerge(jsonData);
                     }
                     const doneTs = Date.now().toString();
                     localStorage.setItem(`sollo_drive_file_id_${restoredFirmId}`, fileId);
-                    localStorage.setItem(`sollo_last_backup_${restoredFirmId}`, doneTs);
-                    localStorage.removeItem(`sollo_data_dirty_${restoredFirmId}`);
-                    localStorage.setItem('sollo_last_backup', doneTs);
-                    localStorage.removeItem('sollo_data_dirty');
+                    if (usedSmartMerge) {
+                        localStorage.setItem(`sollo_data_dirty_${restoredFirmId}`, '1');
+                        localStorage.setItem('sollo_data_dirty', '1');
+                    } else {
+                        localStorage.setItem(`sollo_last_backup_${restoredFirmId}`, doneTs);
+                        localStorage.removeItem(`sollo_data_dirty_${restoredFirmId}`);
+                        localStorage.setItem('sollo_last_backup', doneTs);
+                        localStorage.removeItem('sollo_data_dirty');
+                    }
                     window.Utils.showToast("✅ Restore Successful! Reloading...");
                     setTimeout(() => window.location.reload(), 1500);
                 } else {
@@ -681,6 +681,8 @@ const executeBackgroundBackup = async (bypassLock = false) => {
 
     // 🚨 STABILITY FIX: The Cross-Tab Sync Shield!
     // If you have multiple tabs open, this prevents them all from attacking Google Drive at the exact same millisecond!
+    if (window.isCloudSyncing) return;
+    if (typeof gapi === 'undefined' || !gapi.client || gapi.client.getToken() === null) return;
     const lastSyncAttempt = parseInt(localStorage.getItem('sollo_sync_lock')) || 0;
     if (!bypassLock && Date.now() - lastSyncAttempt < 15000) {
         console.log("☁️ Another tab is already syncing. Yielding to prevent API crash.");

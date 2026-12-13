@@ -388,7 +388,7 @@ const deleteRecordById = async (storeName, id) => {
     const atomicDeletes = [];
 
     if (['sales', 'purchases', 'adjustments', 'expenses'].includes(storeName)) {
-        const affectsStock = (storeName === 'purchases' && oldRecord.documentType !== 'return') ? (oldRecord.status === 'Shipped' || oldRecord.status === 'Completed') : (oldRecord.status !== 'Open' && oldRecord.status !== 'Cancelled');
+        const affectsStock = oldRecord.status !== 'Open' && oldRecord.status !== 'Cancelled';
         if (affectsStock) {
             const isReturn = oldRecord.documentType === 'return';
             const isNonGST = oldRecord.invoiceType === 'Non-GST'; 
@@ -581,7 +581,7 @@ const saveInvoiceTransaction = async (storeName, data) => {
     const getRamItem = (id) => itemsSnapshot.find(i => String(i.id) === String(id));
 
     // 2. REVERSE OLD STOCK IN RAM
-    const oldAffectsStock = existingRecord && ((storeName === 'purchases' && existingRecord.documentType !== 'return') ? (existingRecord.status === 'Shipped' || existingRecord.status === 'Completed') : (existingRecord.status !== 'Open' && existingRecord.status !== 'Cancelled'));
+    const oldAffectsStock = existingRecord && existingRecord.status !== 'Open' && existingRecord.status !== 'Cancelled';
     if (oldAffectsStock) {
         const isReturn = existingRecord.documentType === 'return';
         const isNonGST = existingRecord.invoiceType === 'Non-GST'; 
@@ -687,7 +687,7 @@ const saveInvoiceTransaction = async (storeName, data) => {
     }
 
     // 4. APPLY NEW STOCK IN RAM
-    const newAffectsStock = (storeName === 'purchases' && data.documentType !== 'return') ? (data.status === 'Shipped' || data.status === 'Completed') : (data.status !== 'Open' && data.status !== 'Cancelled');
+    const newAffectsStock = data.status !== 'Open' && data.status !== 'Cancelled';
     if (newAffectsStock) {
         const isReturn = data.documentType === 'return';
         const isNonGST = data.invoiceType === 'Non-GST'; 
@@ -740,13 +740,14 @@ const saveInvoiceTransaction = async (storeName, data) => {
 // ==========================================
 // SMART AUTO-NUMBERING ENGINE (Template Driven)
 // ==========================================
-const getNextDocumentNumber = async (storeName, docType, targetField = null) => {
+const getNextDocumentNumber = async (storeName, docType, targetField = null, docDate = null) => {
     const firmId = typeof app !== 'undefined' && app.state ? app.state.firmId : 'firm1';
     // ENTERPRISE FIX: Use the native IndexedDB index to fetch ONLY this firm's records. Saves massive RAM!
     const firmRecords = await getAllRecords(storeName, 'firmId', firmId);
     
     // 1. Calculate Current Financial Year (April 1st to March 31st)
-    const today = new Date();
+    const parsedDocDate = docDate ? new Date(docDate) : null;
+    const today = (parsedDocDate && !isNaN(parsedDocDate.getTime())) ? parsedDocDate : new Date();
     const month = today.getMonth() + 1;
     const year = today.getFullYear();
     const startYear = month >= 4 ? year : year - 1;
@@ -766,7 +767,7 @@ const getNextDocumentNumber = async (storeName, docType, targetField = null) => 
     // STRICT ERP LOGIC: Prevent fatal app crash if LocalStorage JSON gets corrupted!
     let savedFormats = {};
     try {
-        savedFormats = JSON.parse(localStorage.getItem('sollo_doc_formats') || '{}');
+        savedFormats = JSON.parse(localStorage.getItem(`sollo_doc_formats_${firmId}`) || localStorage.getItem('sollo_doc_formats') || '{}');
     } catch (err) {
         console.warn("Recovered from corrupted document formats.");
     }
@@ -818,7 +819,7 @@ const getNextDocumentNumber = async (storeName, docType, targetField = null) => 
     // ENTERPRISE UPGRADE 2: CUSTOM STARTING NUMBER
     // If no invoices exist for this year, check if the user set a custom starting number
     if (maxNumber === 0) {
-        const customStartStr = localStorage.getItem(`sollo_${docType.toLowerCase()}_start`) || '1';
+        const customStartStr = localStorage.getItem(`sollo_${firmId}_${docType.toLowerCase()}_start`) || localStorage.getItem(`sollo_${docType.toLowerCase()}_start`) || '1';
         // ENTERPRISE FIX: Add a strict NaN shield! If a user accidentally types text into the starting number setting, it prevents "INV 0NaN/25-26" corruption!
         nextNumber = parseInt(customStartStr, 10) || 1;
     }
@@ -835,7 +836,7 @@ const getKhataStatement = async (partyId, partyType) => {
     const ledger = await getRecordById('ledgers', partyId);
     const firmId = typeof app !== 'undefined' && app.state ? app.state.firmId : 'firm1';
     
-    let openingBalance = parseFloat(ledger ? ledger.openingBalance : 0) || 0;
+    let openingBalance = Math.abs(parseFloat(ledger ? ledger.openingBalance : 0) || 0);
     
     // FIX: Bulletproof case-insensitive string parsing
     const isCustomer = String(partyType).toLowerCase() === 'customer';
@@ -948,10 +949,12 @@ const getKhataStatement = async (partyId, partyType) => {
         return timeA - timeB;
     });
 
-    // Compute Running Balance
+    // Compute Running Balance (paise-safe rounding to prevent floating-point drift)
     let runningBalance = 0;
     timeline.forEach(t => {
-        runningBalance += t.impact;
+        runningBalance = (window.Money && typeof window.Money.add === 'function')
+            ? window.Money.add(runningBalance, t.impact)
+            : Math.round((runningBalance + t.impact) * 100) / 100;
         t.runningBalance = runningBalance;
     });
 
@@ -1122,7 +1125,7 @@ const exportDatabase = async () => {
         stores.forEach(s => backupData[s] = []);
         
         const appSettings = {};
-        const excludedDeviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
+        const excludedDeviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_pin_fails', 'sollo_pin_cooldown', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
             if (key && key.startsWith('sollo_') && !key.includes('auto_backup') && !excludedDeviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
@@ -1177,7 +1180,7 @@ const importDatabase = async (parsedData) => {
     await ensureDB();
     if (parsedData.appSettings && parsedData.appSettings.length > 0) {
         const settings = parsedData.appSettings[0];
-        const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
+        const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_pin_fails', 'sollo_pin_cooldown', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
         Object.keys(settings).forEach(key => {
             if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
                 localStorage.setItem(key, settings[key]);
@@ -1260,7 +1263,9 @@ const importDatabase = async (parsedData) => {
 // 9. GST REPORTS AGGREGATION ENGINE
 // ==========================================
 async function generateGSTReport(periodSpec, firmId) {
-    const rawMem = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : null;
+    const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+    const isSameFirm = !firmId || !activeFirmId || String(firmId) === String(activeFirmId);
+    const rawMem = (isSameFirm && window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : null;
     const matchFirm = (r) => !firmId || !r || !r.firmId || String(r.firmId) === String(firmId);
     const sales = (rawMem && Array.isArray(rawMem.sales) && rawMem.sales.length)
         ? rawMem.sales.filter(matchFirm)
@@ -1359,7 +1364,7 @@ async function generateGSTReport(periodSpec, firmId) {
     };
     let gstr1 = { b2bTaxable: 0, b2bTax: 0, b2cTaxable: 0, b2cTax: 0, nilRatedTaxable: 0, totalTaxable: 0, totalTax: 0 };
     let gstr2 = { totalTaxable: 0, totalTax: 0, nilRatedTaxable: 0 };
-    const portal1 = { b2b: mkBucket(), b2cs: mkBucket(), cdnr: mkBucket(), cdnur: mkBucket(), nilRated: 0, b2bParties: [], b2csRateWise: [], docs: { invNos: [], cnNos: [], invCancelled: 0, cnCancelled: 0 } };
+    const portal1 = { b2b: mkBucket(), b2cl: mkBucket(), b2cs: mkBucket(), cdnr: mkBucket(), cdnur: mkBucket(), nilRated: 0, b2bParties: [], b2csRateWise: [], docs: { invNos: [], cnNos: [], invCancelled: 0, cnCancelled: 0 } };
     const portal3b = { t31a: mkBucket(), t31c: 0, t4a: mkBucket(), t4b: mkBucket(), t4c: mkBucket(), openingItc };
     const portal2b = { eligible: mkBucket(), reversed: mkBucket(), urd: mkBucket(), suppliers: [] };
     const supMap = {};
@@ -1404,6 +1409,7 @@ async function generateGSTReport(periodSpec, firmId) {
         }
         const posState = String(s.placeOfSupply || s.customerState || (customer && customer.state) || bizState).trim() || bizState;
         const supplyType = split.isIgst ? 'Inter-State' : 'Intra-State';
+        const isB2cl = !isReg && !isReturn && split.isIgst && taxable > 100000;
         const isCdnur = !isReg && isReturn && split.isIgst && taxable > 100000;
         if (tax > 0.001) {
             if (isReg) {
@@ -1421,6 +1427,7 @@ async function generateGSTReport(periodSpec, firmId) {
                 gstr1.b2cTaxable += taxable * mult;
                 gstr1.b2cTax += tax * mult;
                 if (isCdnur) addB(portal1.cdnur, taxable, split.igst, split.cgst, split.sgst, 1, 1);
+                else if (isB2cl) addB(portal1.b2cl, taxable, split.igst, split.cgst, split.sgst, 1, 1);
                 else addB(portal1.b2cs, taxable, split.igst, split.cgst, split.sgst, mult, isReturn ? 0 : 1);
             }
         }
@@ -1442,7 +1449,7 @@ async function generateGSTReport(periodSpec, firmId) {
             if (split.isIgst) { hsnMap[key].igst += lineTax; }
             else { hsnMap[key].cgst += (lineTax / 2); hsnMap[key].sgst += (lineTax / 2); }
             hsnMap[key].totalTax += lineTax;
-            if (!isReg && !isCdnur && gstRate > 0) {
+            if (!isReg && !isCdnur && !isB2cl && gstRate > 0) {
                 const bKey = `${posState}|${supplyType}|${gstRate}`;
                 if (!b2csMap[bKey]) b2csMap[bKey] = { pos: posState, supplyType, rate: gstRate, count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0, ids: [] };
                 if (!seenB2csKeys.has(bKey)) {
@@ -1477,6 +1484,7 @@ async function generateGSTReport(periodSpec, firmId) {
         if (isValidGst) {
             gstr2.totalTaxable += taxable * mult;
             gstr2.totalTax += tax * mult;
+            if (tax <= 0.001) gstr2.nilRatedTaxable += taxable * mult;
             if (isReturn) {
                 addB(portal3b.t4b, taxable, split.igst, split.cgst, split.sgst, 1, 1);
                 addB(portal2b.reversed, taxable, split.igst, split.cgst, split.sgst, 1, 1);
@@ -1571,7 +1579,8 @@ const executeColdStorageArchive = async () => {
                     if (cursor) {
                         const doc = cursor.value;
                         
-                        if (doc.date && doc.date < cutoffDate && doc.status === 'Completed' && doc.items && doc.items.length > 0) {
+                        const activeArchiveFirm = (window.app && window.app.state) ? window.app.state.firmId : null;
+                        if ((!activeArchiveFirm || !doc.firmId || String(doc.firmId) === String(activeArchiveFirm)) && doc.date && doc.date < cutoffDate && doc.status === 'Completed' && doc.items && doc.items.length > 0) {
                             if (!doc._coldArchived && (!doc.notes || !doc.notes.includes('[SYSTEM: Items archived'))) {
                                 
                                 doc.items = doc.items.map(i => ({
