@@ -5850,8 +5850,11 @@ const UI = {
 
         if (!startEl.value || !endEl.value) {
             const todayLocal = (typeof Utils !== 'undefined' && Utils.getLocalDate) ? Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+            const firstOfMonth = todayLocal.slice(0, 8) + '01';
             endEl.value = todayLocal;
-            startEl.value = todayLocal.slice(0, 8) + '01';
+            startEl.value = firstOfMonth;
+            if (endEl._flatpickr) endEl._flatpickr.setDate(todayLocal, false);
+            if (startEl._flatpickr) startEl._flatpickr.setDate(firstOfMonth, false);
         }
 
         const startDate = startEl.value;
@@ -5870,7 +5873,7 @@ const UI = {
 
         (window.UI.state.rawData.sales || []).forEach(s => {
             const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
-            if ((!activeFirmId || s.firmId === activeFirmId) && pDate >= startDate && pDate <= endDate && s.status !== 'Open' && s.status !== 'Cancelled') {
+            if ((!activeFirmId || s.firmId === activeFirmId) && pDate >= startDate && pDate <= endDate && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'quotation' && s.documentType !== 'estimate') {
                 const modifier = s.documentType === 'return' ? -1 : 1;
                 const netSales = Math.abs(parseFloat(s.grandTotal) || 0) - Math.abs(parseFloat(s.totalGst) || 0);
                 const isGST = s.invoiceType !== 'Non-GST';
@@ -5982,9 +5985,14 @@ const UI = {
         const endEl = document.getElementById('report-bs-end');
         
         const today = typeof Utils !== 'undefined' ? Utils.getLocalDate() : new Date().toISOString().split('T')[0];
-        if (!endEl.value) endEl.value = today;
+        if (!endEl.value) {
+            endEl.value = today;
+            if (endEl._flatpickr) endEl._flatpickr.setDate(today, false);
+        }
         if (!startEl.value) {
-            startEl.value = (endEl.value || today).slice(0, 8) + '01';
+            const firstOfMonth = (endEl.value || today).slice(0, 8) + '01';
+            startEl.value = firstOfMonth;
+            if (startEl._flatpickr) startEl._flatpickr.setDate(firstOfMonth, false);
         }
         
         const asOfDate = endEl.value;

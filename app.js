@@ -6820,6 +6820,7 @@ if (data.id && splitConfirmed) {
                         pool: pool,
                         type: type,
                         qty: qty,
+                        buyPrice: (existingAdj && existingAdj.buyPrice !== undefined && String(existingAdj.itemId) === String(itemId)) ? (parseFloat(existingAdj.buyPrice) || 0) : (parseFloat(item.buyPrice) || 0),
                         date: document.getElementById('adj-date').value,
                         notes: document.getElementById('adj-notes').value
                     };
