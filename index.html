@@ -12,8 +12,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="SOLLO ERP">
-    <meta name="theme-color" id="meta-theme-color" content="#F7F9FC">
-    <script>if(localStorage.getItem('sollo_theme_preference')==='dark'||(!localStorage.getItem('sollo_theme_preference')&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.getElementById('meta-theme-color').setAttribute('content','#000000');}</script>
+    <meta name="theme-color" id="meta-theme-color" content="#070e26">
     
     <title>SOLLO ERP</title>
 
@@ -26,7 +25,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap" media="print" onload="this.media='all'">
     
     <link rel="preconnect" href="https://cdnjs.cloudflare.com">
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
@@ -122,23 +121,28 @@
             const reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : 'Unhandled Promise Rejection';
             if (window.SolloDiag) window.SolloDiag.log('promise', reason, '', 0);
         });
-    </script> <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    </script> <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css" integrity="sha512-MQXduO8IQnJVq1qmySpN87QQkiR1bZHtorbJBD0tzy7/0U9+YIC93QWHeGTEoojMVHWWNkoCp8V6OzVSYrX0oQ==" crossorigin="anonymous" referrerpolicy="no-referrer" media="print" onload="this.media='all'">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js" integrity="sha512-K/oyQtMXpxI4+K0W7H25UopjM8pzq0yrVdFdG21Fh5dBe91I40pDd9A4lzNlHPHBIP2cwZuoxaUSX0GJSObvGA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="preload" as="image" href="./icon-512.png">
     <style>
-        html body #splash-screen.custom-splash { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 999999 !important; display: flex !important; flex-direction: column; align-items: center; justify-content: center; background: #070e26 !important; overflow: hidden !important; transform: none !important; transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important; }
+        html body #splash-screen.custom-splash { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 999999 !important; display: flex !important; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 42%, #101f4d 0%, #070e26 68%) !important; overflow: hidden !important; transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important; }
         html body #splash-screen.custom-splash.fade-out { opacity: 0 !important; pointer-events: none !important; }
         html body #splash-screen.custom-splash.hidden { display: none !important; opacity: 0 !important; pointer-events: none !important; }
-        #splash-screen .splash-zoom-card { position: relative; width: 110px; height: 110px; border-radius: 26px; overflow: hidden; background: #070e26; margin-bottom: 24px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); transform: translate3d(0, 0, 0) scale(5.5); backface-visibility: hidden; will-change: transform; animation: solloSmoothZoom 1.05s cubic-bezier(0.22, 1, 0.36, 1) both; z-index: 2; }
+        #splash-screen .splash-zoom-card { position: relative; width: 108px; height: 108px; border-radius: 26px; overflow: hidden; background: #070e26; margin-bottom: 22px; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08); transform: translate3d(0, 0, 0) scale(2.8); backface-visibility: hidden; will-change: transform, opacity; animation: solloSmoothZoom 0.62s cubic-bezier(0.22, 1, 0.36, 1) both; transition: transform 0.16s ease-in, opacity 0.16s ease-in; z-index: 2; }
         #splash-screen .splash-logo-img { width: 100%; height: 100%; object-fit: cover; display: block; animation: none !important; }
-        #splash-screen .splash-title { color: #ffffff !important; font-family: 'Inter', sans-serif; font-size: 25px !important; font-weight: 800 !important; letter-spacing: 2.5px !important; margin: 0 0 6px 0 !important; opacity: 0; animation: solloTextReveal 0.5s ease-out 0.6s both; }
-        #splash-screen .splash-tagline { color: rgba(148, 163, 184, 0.85) !important; font-family: 'Inter', sans-serif; font-size: 11px !important; font-weight: 600 !important; letter-spacing: 3px !important; margin: 0 !important; opacity: 0; animation: solloTextReveal 0.5s ease-out 0.75s both; }
-        #splash-screen.splash-content-out .splash-zoom-card, #splash-screen.splash-content-out .splash-title, #splash-screen.splash-content-out .splash-tagline { animation: solloSplashOut 0.16s ease-out forwards !important; }
-        @keyframes solloSmoothZoom { 0% { transform: translate3d(0, 0, 0) scale(5.5); } 100% { transform: translate3d(0, 0, 0) scale(1); } }
-        @keyframes solloTextReveal { 0% { opacity: 0; transform: translate3d(0, 10px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
-        @keyframes solloSplashOut { 0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } 100% { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.96); } }
+        #splash-screen .splash-title { color: #ffffff !important; font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 24px !important; font-weight: 800 !important; letter-spacing: 2.5px !important; margin: 0 0 6px 0 !important; opacity: 0; animation: solloTextReveal 0.34s ease-out 0.3s both; transition: transform 0.14s ease-in, opacity 0.14s ease-in; }
+        #splash-screen .splash-tagline { color: rgba(148, 163, 184, 0.88) !important; font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 11px !important; font-weight: 600 !important; letter-spacing: 3px !important; margin: 0 !important; opacity: 0; animation: solloTextReveal 0.34s ease-out 0.4s both; transition: transform 0.14s ease-in, opacity 0.14s ease-in; }
+        #splash-screen .splash-progress { position: absolute; bottom: max(44px, env(safe-area-inset-bottom, 24px)); width: 104px; height: 3px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); overflow: hidden; opacity: 0; animation: solloTextReveal 0.3s ease-out 0.42s both; transition: opacity 0.14s ease-in; }
+        #splash-screen .splash-progress span { display: block; width: 46%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #818cf8); animation: solloProgressSlide 1.05s ease-in-out infinite; }
+        #splash-screen.splash-content-out .splash-zoom-card { opacity: 0 !important; transform: translate3d(0, 0, 0) scale(0.92) !important; }
+        #splash-screen.splash-content-out .splash-title, #splash-screen.splash-content-out .splash-tagline, #splash-screen.splash-content-out .splash-progress { opacity: 0 !important; transform: translate3d(0, -6px, 0) !important; }
+        #tab-dashboard.dashboard-reveal { animation: solloDashReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        @keyframes solloSmoothZoom { 0% { opacity: 0.15; transform: translate3d(0, 0, 0) scale(2.8); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+        @keyframes solloTextReveal { 0% { opacity: 0; transform: translate3d(0, 8px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+        @keyframes solloProgressSlide { 0% { transform: translate3d(-110%, 0, 0); } 100% { transform: translate3d(240%, 0, 0); } }
+        @keyframes solloDashReveal { 0% { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.99); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
     </style>
     <link rel="stylesheet" href="style.css">
 
@@ -204,6 +208,7 @@
         </div>
         <h1 class="splash-title">SOLLO ERP</h1>
         <p class="splash-tagline">GST • INVENTORY • KHATA</p>
+        <div class="splash-progress"><span></span></div>
     </div>
     <div id="app-shell">
         <div id="offline-banner" class="offline-banner">
@@ -500,7 +505,7 @@
                 <div class="search-bar">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                     <input type="text" id="search-reports-input" placeholder="Search reports" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="window.filterReportsList(this.value)" style="flex: 1; min-width: 0;">
-                    <span id="clear-reports-search" class="material-symbols-outlined" onclick="const inp=document.getElementById('search-reports-input'); inp.value=''; window.filterReportsList('');" style="display: none; color: var(--md-text-muted); font-size: 20px; cursor: pointer; padding: 4px;">close</span>
+                    <span id="clear-reports-search" class="material-symbols-outlined" onclick="const inp=document.getElementById('search-reports-input'); if(inp){inp.value=''; inp.blur();} window.filterReportsList('');" style="display: none; color: var(--md-text-muted); font-size: 20px; cursor: pointer; padding: 4px;">close</span>
                 </div>
                 <script>
                     window.filterReportsList = function(query) {
@@ -798,7 +803,7 @@
                         <div class="search-bar ws-trans-search-bar">
                             <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                             <input type="text" id="search-sales" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
-                            <span id="clear-search-sales" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-sales'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('sales');">close</span>
+                            <span id="clear-search-sales" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-sales'); if(el){el.value=''; el.blur();} if(window.UI) window.UI.applyFilters('sales');">close</span>
                             <div id="sum-sales" class="ws-trans-sum-badge">&#8377;0.00</div>
                             <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-sales-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-sales" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
                         </div>
@@ -810,7 +815,7 @@
                         <div class="search-bar ws-trans-search-bar">
                             <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                             <input type="text" id="search-purchases" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
-                            <span id="clear-search-purchases" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-purchases'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('purchases');">close</span>
+                            <span id="clear-search-purchases" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-purchases'); if(el){el.value=''; el.blur();} if(window.UI) window.UI.applyFilters('purchases');">close</span>
                             <div id="sum-purchases" class="ws-trans-sum-badge">&#8377;0.00</div>
                             <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-purchases-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-purchases" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
                         </div>
@@ -822,7 +827,7 @@
                         <div class="search-bar ws-trans-search-bar">
                             <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
                             <input type="text" id="search-cashbook" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
-                            <span id="clear-search-cashbook" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-cashbook'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('cashbook');">close</span>
+                            <span id="clear-search-cashbook" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-cashbook'); if(el){el.value=''; el.blur();} if(window.UI) window.UI.applyFilters('cashbook');">close</span>
                             <span id="cashbook-count-badge" style="font-size: 11px; font-weight: 700; color: var(--md-text-muted); white-space: nowrap; padding: 0 4px;">0</span>
                             <div style="width: 1px; height: 20px; background: var(--md-outline-variant); margin: 0 4px;"></div>
                             <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="if(window.UI) window.UI.openBottomSheet('sheet-cashbook-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-cashbook" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
@@ -1868,7 +1873,7 @@ Data & Security</strong>
                 <div class="search-bar" style="margin-bottom: 0; padding-right: 8px;">
                     <span class="material-symbols-outlined" style="color: var(--md-outline);">search</span>
                     <input type="text" id="search-master-view" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
-                    <span id="clear-search-masters" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-master-view'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('masters');">close</span>
+                    <span id="clear-search-masters" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-master-view'); if(el){el.value=''; el.blur();} if(window.UI) window.UI.applyFilters('masters');">close</span>
                     
                     <div id="sum-masters" style="background: var(--md-surface-variant); color: var(--md-on-surface-variant); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; white-space: nowrap; margin-right: 4px; display: none;">&#8377;0.00</div>
                     
@@ -1982,7 +1987,7 @@ Data & Security</strong>
             <div class="search-container" style="position: relative; margin-bottom: 12px; flex-shrink: 0;">
                 <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
                 <input type="text" id="smart-search-input" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window.UI) window.UI.executeSmartSearch()" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 16px; background: transparent; outline: none; box-sizing: border-box;">
-                <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window.UI) window.UI.executeSmartSearch();">close</span>
+                <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');if(window.UI) window.UI.executeSmartSearch();">close</span>
             </div>
             
             <div id="smart-search-tabs" style="display: none; background: var(--md-surface-variant); padding: 4px; border-radius: 8px; margin-bottom: 12px; flex-shrink: 0; border: 1px solid var(--md-outline-variant);">
@@ -2913,7 +2918,7 @@ Data & Security</strong>
                 <div class="search-bar" style="margin-bottom: 0; padding-right: 8px;">
                     <span class="material-symbols-outlined" style="color: var(--md-outline);">search</span>
                     <input type="text" id="search-expenses" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
-                    <span id="clear-search-expenses" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-expenses'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('expenses');">close</span>
+                    <span id="clear-search-expenses" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-expenses'); if(el){el.value=''; el.blur();} if(window.UI) window.UI.applyFilters('expenses');">close</span>
                     <div id="sum-expenses" style="background: rgba(186, 26, 26, 0.12); color: var(--md-error); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; white-space: nowrap; margin-right: 4px;">&#8377;0.00</div>
                     
                     <div style="width: 1px; height: 20px; background: var(--md-outline-variant); margin: 0 4px;"></div>
@@ -3098,7 +3103,7 @@ Data & Security</strong>
             <div class="search-bar" style="margin-bottom: 0; padding-right: 8px;">
                 <span class="material-symbols-outlined" style="color: var(--md-outline);">search</span>
                 <input type="text" id="search-timeline" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" style="flex: 1; min-width: 0;">
-                <span id="clear-search-timeline" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-timeline'); if(el){el.value='';} if(window.UI) window.UI.applyFilters('timeline');">close</span>
+                <span id="clear-search-timeline" class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const el=document.getElementById('search-timeline'); if(el){el.value=''; el.blur();} if(window.UI) window.UI.applyFilters('timeline');">close</span>
                 <div style="width: 1px; height: 20px; background: var(--md-outline-variant); margin: 0 4px;"></div>
                 <span class="tap-target" style="position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--md-primary); padding: 6px; border-radius: 50%;" onclick="UI.openBottomSheet('sheet-timeline-filter')"><span class="material-symbols-outlined">tune</span><span id="ws-filter-dot-timeline" class="hidden" style="position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--md-error); border: 1.5px solid var(--md-surface);"></span></span>
             </div>
@@ -3865,8 +3870,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
                     <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
-                    <input type="text" id="bs-breakdown-search" enterkeyhint="search" placeholder="Search party or item..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsBreakdown) window._filterBsBreakdown(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; box-sizing: border-box;">
-                    <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window._filterBsBreakdown) window._filterBsBreakdown('');">close</span>
+                    <input type="text" id="bs-breakdown-search" enterkeyhint="search" placeholder="Search party or item..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsBreakdown) window._filterBsBreakdown(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; box-sizing: border-box; padding-right: 36px;">
+                    <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');if(window._filterBsBreakdown) window._filterBsBreakdown('');">close</span>
                 </div>
             </div>
             <div id="bs-breakdown-list" style="display: flex; flex-direction: column; gap: 0; padding-bottom: 18px;"></div>
@@ -4797,9 +4802,15 @@ Data & Security</strong>
                         <div class="premium-input-container">
                             <span id="pay-in-bills-display" style="font-size: 15px; color: var(--md-text-muted); font-weight: 600;">Advance / On Account</span>
                             <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 20px; margin-left: 8px;">chevron_right</span>
-                            <!-- Hidden elements to keep app.js math working perfectly -->
                             <select id="pay-in-bill-filter" style="display:none;"><option value="All">All</option><option value="GST">GST</option><option value="Non-GST">Non-GST</option></select>
                             <select id="pay-in-invoice-ref" multiple style="display:none;"><option value="">Advance</option></select>
+                        </div>
+                    </div>
+                    <div class="premium-row" id="pay-in-adv-pool-row" style="min-height: 48px;">
+                        <div class="premium-label" style="color: var(--md-text-muted);">Advance Pool</div>
+                        <div class="premium-input-container" style="display: flex; justify-content: flex-end; gap: 6px;">
+                            <button type="button" id="pay-in-pool-gst" class="tap-target" onclick="window.setAdvanceTaxPool('in','GST')" style="width: auto !important; min-height: 30px; height: 30px; padding: 0 12px; margin: 0; border-radius: 15px; font-size: 12px; font-weight: 800; border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-text-muted);">GST</button>
+                            <button type="button" id="pay-in-pool-nongst" class="tap-target" onclick="window.setAdvanceTaxPool('in','Non-GST')" style="width: auto !important; min-height: 30px; height: 30px; padding: 0 12px; margin: 0; border-radius: 15px; font-size: 12px; font-weight: 800; border: 1px solid #ea580c; background: rgba(234, 88, 12, 0.12); color: #ea580c;">Non-GST</button>
                         </div>
                     </div>
                 </div>
@@ -4941,9 +4952,15 @@ Data & Security</strong>
                         <div class="premium-input-container">
                             <span id="pay-out-bills-display" style="font-size: 15px; color: var(--md-text-muted); font-weight: 600;">Advance / On Account</span>
                             <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 20px; margin-left: 8px;">chevron_right</span>
-                            <!-- Hidden elements to keep app.js math working perfectly -->
                             <select id="pay-out-bill-filter" style="display:none;"><option value="All">All</option><option value="GST">GST</option><option value="Non-GST">Non-GST</option></select>
                             <select id="pay-out-invoice-ref" multiple style="display:none;"><option value="">Advance</option></select>
+                        </div>
+                    </div>
+                    <div class="premium-row" id="pay-out-adv-pool-row" style="min-height: 48px;">
+                        <div class="premium-label" style="color: var(--md-text-muted);">Advance Pool</div>
+                        <div class="premium-input-container" style="display: flex; justify-content: flex-end; gap: 6px;">
+                            <button type="button" id="pay-out-pool-gst" class="tap-target" onclick="window.setAdvanceTaxPool('out','GST')" style="width: auto !important; min-height: 30px; height: 30px; padding: 0 12px; margin: 0; border-radius: 15px; font-size: 12px; font-weight: 800; border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-text-muted);">GST</button>
+                            <button type="button" id="pay-out-pool-nongst" class="tap-target" onclick="window.setAdvanceTaxPool('out','Non-GST')" style="width: auto !important; min-height: 30px; height: 30px; padding: 0 12px; margin: 0; border-radius: 15px; font-size: 12px; font-weight: 800; border: 1px solid #ea580c; background: rgba(234, 88, 12, 0.12); color: #ea580c;">Non-GST</button>
                         </div>
                     </div>
                 </div>
@@ -4985,7 +5002,7 @@ Data & Security</strong>
             <div class="search-container" style="position: relative; margin-bottom: 12px; flex-shrink: 0;">
                 <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 12px; color: var(--md-outline);">search</span>
                 <input type="text" id="search-products" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);" style="width: 100%; padding: 12px 38px 12px 12px; border: none; font-size: 16px; background: transparent; outline: none; box-sizing: border-box;">
-                <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));}this.classList.add('hidden');">close</span>
+                <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();i.dispatchEvent(new Event('input',{bubbles:true}));}this.classList.add('hidden');">close</span>
             </div>
         </div>
         
@@ -5011,7 +5028,11 @@ Data & Security</strong>
                 <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-linked-docs')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
             </div>
         </div>
-                <input type="search" id="search-linked-docs" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.filterLinkedDocs(this.value)" style="width: 100%; border: 1px solid var(--md-outline-variant, #e2e8f0); background: transparent; padding: 12px; border-radius: 8px; font-size: 16px; color: var(--md-on-surface, #1e293b); outline: none; margin-bottom: 12px; box-sizing: border-box;">
+                <div style="position: relative; margin-bottom: 12px;">
+                    <span class="material-symbols-outlined" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--md-outline); pointer-events: none;">search</span>
+                    <input type="text" id="search-linked-docs" placeholder="Search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window.app) window.app.filterLinkedDocs(this.value)" style="width: 100%; border: 1px solid var(--md-outline-variant, #e2e8f0); background: transparent; padding: 12px 38px 12px 40px; border-radius: 8px; font-size: 16px; color: var(--md-on-surface, #1e293b); outline: none; box-sizing: border-box;">
+                    <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');if(window.app) window.app.filterLinkedDocs('');">close</span>
+                </div>
 
         <!-- 🚀 ENTERPRISE UX: SMART TAB SWITCHER -->
         <div style="display: flex; background: var(--md-surface-variant); padding: 4px; border-radius: 8px; margin-bottom: 12px;">
@@ -5066,7 +5087,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                    <input type="search" id="search-expense-report" enterkeyhint="search" placeholder="Search expense category..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('expense-report-list', this.value)">
+                    <input type="text" id="search-expense-report" enterkeyhint="search" placeholder="Search expense category..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);app.filterDedReportList('expense-report-list', this.value)" style="flex: 1; min-width: 0;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');app.filterDedReportList('expense-report-list', '');">close</span>
                     <div id="exp-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openDedReportFilter('expense')">This Month</div>
                     <span id="exp-tune-btn" class="material-symbols-outlined tap-target ded-tune-btn" onclick="app.openDedReportFilter('expense')">tune</span>
                 </div>
@@ -5095,7 +5117,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                    <input type="search" id="search-reorder-report" enterkeyhint="search" placeholder="Search item to reorder..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('reorder-report-list', this.value)">
+                    <input type="text" id="search-reorder-report" enterkeyhint="search" placeholder="Search item to reorder..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);app.filterDedReportList('reorder-report-list', this.value)" style="flex: 1; min-width: 0;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');app.filterDedReportList('reorder-report-list', '');">close</span>
                 </div>
             </div>
             <div class="ded-kpi-strip">
@@ -5119,7 +5142,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                    <input type="search" id="search-dead-stock" enterkeyhint="search" placeholder="Search unsold item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('dead-stock-list', this.value)">
+                    <input type="text" id="search-dead-stock" enterkeyhint="search" placeholder="Search unsold item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);app.filterDedReportList('dead-stock-list', this.value)" style="flex: 1; min-width: 0;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');app.filterDedReportList('dead-stock-list', '');">close</span>
                 </div>
             </div>
             <div class="ded-kpi-strip">
@@ -5144,7 +5168,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                    <input type="search" id="search-profit-leakage" enterkeyhint="search" placeholder="Search item, customer or bill..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('profit-leakage-list', this.value)">
+                    <input type="text" id="search-profit-leakage" enterkeyhint="search" placeholder="Search item, customer or bill..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);app.filterDedReportList('profit-leakage-list', this.value)" style="flex: 1; min-width: 0;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');app.filterDedReportList('profit-leakage-list', '');">close</span>
                 </div>
             </div>
             <div class="ded-kpi-strip">
@@ -5189,7 +5214,8 @@ Data & Security</strong>
             </div>
             <div id="rc-product-search-wrap" class="search-bar ws-trans-search-bar ded-edge-searchbar rc-edge-product-filter" style="display: none;">
                 <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">filter_list</span>
-                <input type="search" id="search-rc-products" enterkeyhint="search" placeholder="Filter products..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.filterRateCardProducts(this.value)">
+                <input type="text" id="search-rc-products" enterkeyhint="search" placeholder="Filter products..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window.app) window.app.filterRateCardProducts(this.value)" style="flex: 1; min-width: 0;">
+                <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');if(window.app) window.app.filterRateCardProducts('');">close</span>
             </div>
             <div class="ded-section-title">Product Rate Summary (Tap Row for Full History)</div>
             <div id="rate-card-report-list" class="ded-ledger-host">
@@ -5207,7 +5233,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                    <input type="search" id="search-rc-history" enterkeyhint="search" placeholder="Search bill no, date, or rate..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.renderRateCardHistory()">
+                    <input type="text" id="search-rc-history" enterkeyhint="search" placeholder="Search bill no, date, or rate..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window.app) window.app.renderRateCardHistory()" style="flex: 1; min-width: 0;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');if(window.app) window.app.renderRateCardHistory();">close</span>
                     <div id="rc-hist-changes-btn" class="ws-trans-sum-badge tap-target" onclick="if(window.app) window.app.toggleRateCardChangesOnly()" style="cursor: pointer;">Changes Only</div>
                 </div>
             </div>
@@ -5240,7 +5267,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-bar" style="margin-bottom: 0; padding-right: 8px;">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                    <input type="search" id="search-silent-customers" enterkeyhint="search" placeholder="Search customer or missed item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.app) window.app.renderSilentCustomersReport()">
+                    <input type="text" id="search-silent-customers" enterkeyhint="search" placeholder="Search customer or missed item..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window.app) window.app.renderSilentCustomersReport()" style="flex: 1; min-width: 0;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');if(window.app) window.app.renderSilentCustomersReport();">close</span>
                 </div>
             </div>
             <div class="ded-kpi-strip">
@@ -5313,7 +5341,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                    <input type="search" id="search-item-profit" enterkeyhint="search" placeholder="Search product..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="app.filterDedReportList('item-profit-list', this.value)">
+                    <input type="text" id="search-item-profit" enterkeyhint="search" placeholder="Search product..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);app.filterDedReportList('item-profit-list', this.value)" style="flex: 1; min-width: 0;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');app.filterDedReportList('item-profit-list', '');">close</span>
                     <div id="item-profit-period-badge" class="ws-trans-sum-badge tap-target" onclick="app.openDedReportFilter('itemprofit')">This Month</div>
                     <span id="item-profit-tune-btn" class="material-symbols-outlined tap-target ded-tune-btn" onclick="app.openDedReportFilter('itemprofit')">tune</span>
                 </div>
@@ -5424,7 +5453,8 @@ Data & Security</strong>
                 </div>
                 <div class="search-bar ws-trans-search-bar ded-edge-searchbar">
                     <span class="material-symbols-outlined" style="color: var(--md-outline); margin-right: 4px;">search</span>
-                    <input type="search" id="adv-report-search" enterkeyhint="search" placeholder="Search Day Book..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window.filterAdvReportView) window.filterAdvReportView(this.value)">
+                    <input type="text" id="adv-report-search" enterkeyhint="search" placeholder="Search Day Book..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window.filterAdvReportView) window.filterAdvReportView(this.value)" style="flex: 1; min-width: 0;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 18px; padding: 4px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');if(window.filterAdvReportView) window.filterAdvReportView('');">close</span>
                     <span id="adv-report-period-badge" class="tap-target" onclick="if(window.openAdvReportFilter) window.openAdvReportFilter()" style="font-size:11px;font-weight:700;color:var(--md-primary);background:rgba(0,97,164,0.12);padding:4px 10px;border-radius:999px;white-space:nowrap;flex-shrink:0;cursor:pointer;">Today</span>
                     <span class="material-symbols-outlined tap-target ded-tune-btn" onclick="if(window.openAdvReportFilter) window.openAdvReportFilter()">tune</span>
                 </div>
@@ -5914,6 +5944,8 @@ Data & Security</strong>
                 sp.style.opacity = '0';
                 sp.style.pointerEvents = 'none';
                 sp.classList.add('fade-out', 'hidden');
+                var mt = document.getElementById('meta-theme-color');
+                if (mt) mt.setAttribute('content', document.body.classList.contains('dark-mode') ? '#000000' : '#F7F9FC');
             }
         }, 6000);
         (function() {
@@ -6753,7 +6785,8 @@ Data & Security</strong>
             <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
                 <div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--md-surface-variant); border-radius: 8px; padding: 0 10px; height: 38px;">
                     <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-outline); flex-shrink: 0;">search</span>
-                    <input type="search" id="settle-bills-search" placeholder="Search bill no..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="window.renderSettleSheet()" style="flex: 1; min-width: 0; border: none; background: transparent; color: var(--md-on-surface); font-size: 13px; font-weight: 600; outline: none; padding: 0; box-shadow: none;">
+                    <input type="text" id="settle-bills-search" placeholder="Search bill no..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);window.renderSettleSheet()" style="flex: 1; min-width: 0; border: none; background: transparent; color: var(--md-on-surface); font-size: 13px; font-weight: 600; outline: none; padding: 0; box-shadow: none;">
+                    <span class="material-symbols-outlined tap-target hidden" style="color: var(--md-outline); font-size: 17px; padding: 4px; cursor: pointer; flex-shrink: 0;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');window.renderSettleSheet();">close</span>
                 </div>
                 <button type="button" id="btn-settle-select-all" class="tap-target" onclick="window.toggleSelectAllSettleBills()" style="width: auto !important; height: 38px; min-height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--md-outline-variant); background: var(--md-surface); color: var(--md-primary); font-size: 12px; font-weight: 800; white-space: nowrap; flex-shrink: 0; margin: 0;">Select All</button>
             </div>
@@ -7116,21 +7149,22 @@ Data & Security</strong>
                 o.removeAttribute('data-allocated');
             });
         } else {
-            let remGst = parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0;
-            let remNon = parseFloat(hiddenSelect.getAttribute('data-adv-nongst')) || 0;
+            const r2 = (v) => { const n = Math.round((Number(v) || 0) * 100) / 100; return Object.is(n, -0) ? 0 : n; };
+            let remGst = r2(parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0);
+            let remNon = r2(parseFloat(hiddenSelect.getAttribute('data-adv-nongst')) || 0);
             if (window.isUsingAdvancePool) {
                 Array.from(hiddenSelect.options).forEach(o => {
                     if (o.selected && o.value && !visibleOpts.includes(o)) {
                         const rawA = parseFloat(o.getAttribute('data-allocated'));
-                        const a = Number.isFinite(rawA) ? rawA : (parseFloat(o.getAttribute('data-bal')) || 0);
+                        const a = r2(Number.isFinite(rawA) ? rawA : (parseFloat(o.getAttribute('data-bal')) || 0));
                         const d = window.UI?.state?.rawData[store]?.find(x => x.id === o.value || x.invoiceNo === o.value || x.poNo === o.value || x.orderNo === o.value);
-                        if (d && d.invoiceType === 'Non-GST') remNon = Math.max(0, remNon - a);
-                        else remGst = Math.max(0, remGst - a);
+                        if (d && d.invoiceType === 'Non-GST') remNon = Math.max(0, r2(remNon - a));
+                        else remGst = Math.max(0, r2(remGst - a));
                     }
                 });
             }
             visibleOpts.forEach(o => {
-                const bal = parseFloat(o.getAttribute('data-bal')) || 0;
+                const bal = r2(parseFloat(o.getAttribute('data-bal')) || 0);
                 if (window.isUsingAdvancePool) {
                     const d = window.UI?.state?.rawData[store]?.find(x => x.id === o.value || x.invoiceNo === o.value || x.poNo === o.value || x.orderNo === o.value);
                     const isNon = d && d.invoiceType === 'Non-GST';
@@ -7141,12 +7175,12 @@ Data & Security</strong>
                         o.removeAttribute('data-allocated');
                         return;
                     }
-                    const alloc = Math.min(bal, avail);
+                    const alloc = r2(Math.min(bal, avail));
                     o.selected = true;
                     o.setAttribute('selected', 'selected');
                     o.setAttribute('data-allocated', alloc.toFixed(2));
-                    if (isNon) remNon = Math.max(0, remNon - alloc);
-                    else remGst = Math.max(0, remGst - alloc);
+                    if (isNon) remNon = Math.max(0, r2(remNon - alloc));
+                    else remGst = Math.max(0, r2(remGst - alloc));
                 } else {
                     o.selected = true;
                     o.setAttribute('selected', 'selected');
@@ -7157,35 +7191,55 @@ Data & Security</strong>
         hiddenSelect.dispatchEvent(new Event('change', { bubbles: true }));
         window.renderSettleSheet();
     };
-
     window.updateSettleTotalUI = (type) => {
+        const r2 = (v) => { const n = Math.round((Number(v) || 0) * 100) / 100; return Object.is(n, -0) ? 0 : n; };
         const hiddenSelect = document.getElementById(`pay-${type}-invoice-ref`);
         const themeColor = type === 'in' ? 'var(--md-primary)' : 'var(--md-error)';
         let totalAllocated = 0;
         let count = 0;
-        
         if (hiddenSelect) {
             Array.from(hiddenSelect.options).forEach(o => {
                 if (o.selected && o.value) {
                     let allocated = parseFloat(o.getAttribute('data-allocated'));
                     if (isNaN(allocated)) allocated = parseFloat(o.getAttribute('data-bal')) || 0;
-                    
-                    // Fallback for Edit Mode UI bugs
                     if (isNaN(allocated)) {
                         const match = o.text.match(/(?:₹|Rs\.?)\s*([\d,.]+)/i);
                         if (match) allocated = parseFloat(match[1].replace(/,/g, ''));
                     }
-
-                    totalAllocated += (allocated || 0);
+                    totalAllocated = r2(totalAllocated + (allocated || 0));
                     count++;
                 }
             });
         }
-
         const totalDisplay = document.getElementById('settle-bills-total');
         if (totalDisplay && currentSettleType === type) {
             totalDisplay.innerText = `₹${totalAllocated.toFixed(2)}`;
             totalDisplay.style.color = themeColor;
+        }
+        const filterVal = document.getElementById(`pay-${type}-bill-filter`)?.value || 'All';
+        const storeForPool = resolveSettleStore(type);
+        let resolvedPool = 'Non-GST';
+        if (filterVal === 'GST') resolvedPool = 'GST';
+        else if (filterVal === 'Non-GST') resolvedPool = 'Non-GST';
+        else if (hiddenSelect) {
+            const firstSel = Array.from(hiddenSelect.options).find(o => o.selected && o.value);
+            if (firstSel) {
+                const fDoc = window.UI?.state?.rawData[storeForPool]?.find(x => x.id === firstSel.value || x.invoiceNo === firstSel.value || x.poNo === firstSel.value || x.orderNo === firstSel.value);
+                if (fDoc && fDoc.invoiceType !== 'Non-GST') resolvedPool = 'GST';
+            }
+        }
+        const isGstPool = resolvedPool === 'GST';
+        const poolColor = isGstPool ? '#0284c7' : '#ea580c';
+        const poolBg = isGstPool ? 'rgba(2, 132, 199, 0.12)' : 'rgba(234, 88, 12, 0.12)';
+        const gstBtn = document.getElementById(`pay-${type}-pool-gst`);
+        const nonBtn = document.getElementById(`pay-${type}-pool-nongst`);
+        if (gstBtn && nonBtn) {
+            gstBtn.style.background = isGstPool ? 'rgba(2, 132, 199, 0.12)' : 'transparent';
+            gstBtn.style.color = isGstPool ? '#0284c7' : 'var(--md-text-muted)';
+            gstBtn.style.borderColor = isGstPool ? '#0284c7' : 'var(--md-outline-variant)';
+            nonBtn.style.background = !isGstPool ? 'rgba(234, 88, 12, 0.12)' : 'transparent';
+            nonBtn.style.color = !isGstPool ? '#ea580c' : 'var(--md-text-muted)';
+            nonBtn.style.borderColor = !isGstPool ? '#ea580c' : 'var(--md-outline-variant)';
         }
         const activeAdvBar = document.getElementById('active-receipt-adv-bar');
         if (activeAdvBar && currentSettleType === type) {
@@ -7193,35 +7247,36 @@ Data & Security</strong>
             const splitSec = document.getElementById(`pay-${type}-split-section`);
             const splitEl = document.getElementById(`pay-${type}-amount-2`);
             const splitAmt = (splitSec && !splitSec.classList.contains('hidden')) ? (parseFloat(splitEl ? splitEl.value : 0) || 0) : 0;
-            const recTotal = (parseFloat(amtEl ? amtEl.value : 0) || 0) + splitAmt;
-            const diffAmt = recTotal - totalAllocated;
-            const statusLabel = diffAmt < -0.01 ? `Exceeds Receipt: <strong style="color:var(--md-error);">+₹${Math.abs(diffAmt).toFixed(2)}</strong>` : `Unlinked Advance: <strong style="color:${diffAmt > 0.01 ? 'var(--md-error)' : 'var(--md-success)'};">₹${Math.max(0, diffAmt).toFixed(2)}</strong>`;
+            const recTotal = r2((parseFloat(amtEl ? amtEl.value : 0) || 0) + splitAmt);
+            const diffAmt = r2(recTotal - totalAllocated);
+            const poolPill = `<span style="display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:800; background:${poolBg}; color:${poolColor}; margin-left:4px;">${resolvedPool}</span>`;
+            const statusLabel = diffAmt < -0.01 ? `Exceeds Receipt: <strong style="color:var(--md-error);">+₹${Math.abs(diffAmt).toFixed(2)}</strong>` : `Unlinked Advance: <strong style="color:${diffAmt > 0.01 ? 'var(--md-error)' : 'var(--md-success)'};">₹${Math.max(0, diffAmt).toFixed(2)}</strong>${diffAmt > 0.01 ? poolPill : ''}`;
             activeAdvBar.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;"><span>Receipt: <strong>₹${recTotal.toFixed(2)}</strong></span><span>Linked: <strong style="color:var(--md-success);">₹${totalAllocated.toFixed(2)}</strong></span><span>${statusLabel}</span></div>`;
         }
         if (hiddenSelect && currentSettleType === type) {
-            const advG = parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0;
-            const advN = parseFloat(hiddenSelect.getAttribute('data-adv-nongst')) || 0;
+            const advG = r2(parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0);
+            const advN = r2(parseFloat(hiddenSelect.getAttribute('data-adv-nongst')) || 0);
             if (count === 0 && window.isUsingAdvancePool) window.isUsingAdvancePool = false;
-            const store = resolveSettleStore(type);
+            const store = storeForPool;
             let usedG = 0, usedN = 0;
             if (window.isUsingAdvancePool) {
                 Array.from(hiddenSelect.options).forEach(o => {
                     if (o.selected && o.value) {
                         const rawA = parseFloat(o.getAttribute('data-allocated'));
-                        const a = Number.isFinite(rawA) ? rawA : (parseFloat(o.getAttribute('data-bal')) || 0);
+                        const a = r2(Number.isFinite(rawA) ? rawA : (parseFloat(o.getAttribute('data-bal')) || 0));
                         const d = window.UI?.state?.rawData[store]?.find(x => x.id === o.value || x.invoiceNo === o.value || x.poNo === o.value || x.orderNo === o.value);
-                        if (d && d.invoiceType === 'Non-GST') usedN += a;
-                        else usedG += a;
+                        if (d && d.invoiceType === 'Non-GST') usedN = r2(usedN + a);
+                        else usedG = r2(usedG + a);
                     }
                 });
             }
-            const remG = Math.max(0, advG - usedG);
-            const remN = Math.max(0, advN - usedN);
+            const remG = Math.max(0, r2(advG - usedG));
+            const remN = Math.max(0, r2(advN - usedN));
             const valEl = document.getElementById('settle-adv-pool-values');
             if (valEl) valEl.innerHTML = `GST: <strong style="color:#0284c7;">₹${remG.toFixed(2)}</strong> &nbsp;•&nbsp; Non-GST: <strong style="color:#ea580c;">₹${remN.toFixed(2)}</strong>`;
             const titleEl = document.getElementById('settle-adv-pool-title');
             if (titleEl) {
-                const totUsed = usedG + usedN;
+                const totUsed = r2(usedG + usedN);
                 titleEl.style.color = window.isUsingAdvancePool ? '#16a34a' : 'var(--md-text-muted)';
                 titleEl.innerText = (window.isUsingAdvancePool && totUsed > 0.01) ? `Advance Pool • Deducted ₹${totUsed.toFixed(2)}` : (window.isUsingAdvancePool ? 'Advance Pool • Active' : 'Advance Pool');
             }
@@ -7233,10 +7288,15 @@ Data & Security</strong>
                 const labelCol = window.isUsingAdvancePool ? '#16a34a' : themeColor;
                 mainDisplay.innerHTML = `<span style="color:${labelCol}; font-weight:700;">${labelTxt}</span>`;
             } else {
-                mainDisplay.innerText = 'Advance / On Account';
+                mainDisplay.innerHTML = `Advance / On Account <span style="font-size:11px; font-weight:800; color:${poolColor};">(${resolvedPool})</span>`;
                 mainDisplay.style.color = 'var(--md-text-muted)';
             }
         }
+    };
+    window.setAdvanceTaxPool = (type, pool) => {
+        const filterEl = document.getElementById(`pay-${type}-bill-filter`);
+        if (filterEl) filterEl.value = pool;
+        window.updateSettleTotalUI(type);
     };
 
     window.confirmBillSelection = () => {
@@ -7339,28 +7399,29 @@ Data & Security</strong>
                 const oldMap = c.allocationMap || {};
                 const cleanRefs = [];
                 const newAllocMap = {};
-                let rem = impact;
+                const r2 = (v) => { const n = Math.round((Number(v) || 0) * 100) / 100; return Object.is(n, -0) ? 0 : n; };
+                let rem = r2(impact);
                 rawRefs.forEach(ref => {
                     const lDoc = allDocs.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || (ref.length >= 6 && String(d.id).endsWith(ref)));
                     const key = lDoc ? String(lDoc.id) : ref;
                     const uniqueRetKeys = [...new Set([lDoc?.orderNo, lDoc?.invoiceNo, lDoc?.poNo, lDoc?.id, ref].filter(Boolean).map(String))];
-                    const retAmt = uniqueRetKeys.reduce((sum, r) => sum + (returnMap[r] || 0), 0);
-                    let appAmt = (oldMap[ref] !== undefined) ? (parseFloat(oldMap[ref]) || 0) : ((lDoc && oldMap[lDoc.id] !== undefined) ? (parseFloat(oldMap[lDoc.id]) || 0) : Math.min(lDoc ? Math.max(0, (parseFloat(lDoc.grandTotal) || 0) - retAmt) : (impact / rawRefs.length), rem));
+                    const retAmt = r2(uniqueRetKeys.reduce((sum, r) => sum + (returnMap[r] || 0), 0));
+                    let appAmt = r2((oldMap[ref] !== undefined) ? (parseFloat(oldMap[ref]) || 0) : ((lDoc && oldMap[lDoc.id] !== undefined) ? (parseFloat(oldMap[lDoc.id]) || 0) : Math.min(lDoc ? Math.max(0, r2((parseFloat(lDoc.grandTotal) || 0) - retAmt)) : (impact / rawRefs.length), rem)));
                     if (!cleanRefs.includes(key)) cleanRefs.push(key);
-                    newAllocMap[key] = (newAllocMap[key] || 0) + appAmt;
-                    if (appAmt > 0) rem -= appAmt;
+                    newAllocMap[key] = r2((newAllocMap[key] || 0) + appAmt);
+                    if (appAmt > 0) rem = r2(rem - appAmt);
                 });
                 if (rem > 0.01) {
-                    const take = Math.min(needToSettle, rem);
+                    const take = r2(Math.min(needToSettle, rem));
                     const docIdStr = String(targetDoc.id);
                     if (!cleanRefs.includes(docIdStr)) cleanRefs.push(docIdStr);
-                    newAllocMap[docIdStr] = (parseFloat(newAllocMap[docIdStr]) || 0) + take;
+                    newAllocMap[docIdStr] = r2((parseFloat(newAllocMap[docIdStr]) || 0) + take);
                     c.invoiceRef = cleanRefs.join(', ');
                     c.allocationMap = newAllocMap;
                     c.taxPool = targetIsNonGST ? 'Non-GST' : 'GST';
                     await window.saveRecord('receipts', c);
-                    needToSettle -= take;
-                    totalApplied += take;
+                    needToSettle = r2(needToSettle - take);
+                    totalApplied = r2(totalApplied + take);
                 }
             }
             return totalApplied;

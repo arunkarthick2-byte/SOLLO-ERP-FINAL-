@@ -477,17 +477,8 @@ const Cloud = {
         let puts = [];
         let deletes = []; // <-- Added to track items that must die!
         
-        // 🚨 ENTERPRISE FIX: Restore LocalStorage AppSettings safely (skip device/session keys)!
-        if (cloudData.appSettings && cloudData.appSettings.length > 0) {
-            const settings = cloudData.appSettings[0];
-            const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_pin_fails', 'sollo_pin_cooldown', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
-            Object.keys(settings).forEach(key => {
-                if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
-                    localStorage.setItem(key, settings[key]);
-                }
-            });
-            console.log("⚙️ App Settings & Themes Restored via Smart Merge!");
-        }
+        const maxAllowedIso = new Date(Date.now() + 300000).toISOString();
+        const clampIso = (ts) => (ts && ts > maxAllowedIso) ? maxAllowedIso : (ts || '');
 
         // 🚨 CRITICAL BUG FIX: The "Zombie Data" Shield!
         // Process the Cloud's Recycle Bin first. If an item was deleted on another device, 
@@ -552,21 +543,15 @@ const Cloud = {
                 if (!key || trashedKeys.has(compositeKey)) continue;
                 if (localTrashMap.has(compositeKey)) {
                     const localTr = localTrashMap.get(compositeKey);
-                    const cloudMod = cloudRecord._lastModified || '';
-                    if (!cloudMod || !localTr.deletedAt || cloudMod <= localTr.deletedAt) continue;
+                    const cloudMod = clampIso(cloudRecord._lastModified || '');
+                    const localDel = clampIso(localTr.deletedAt || '');
+                    if (!cloudMod || !localDel || cloudMod <= localDel) continue;
                     deletes.push({ store: 'trash', id: localTr.id });
                 }
-                
                 const localRecord = localMap[key];
-                
                 if (!localRecord) {
-                    // Record is new in the cloud, add it to phone safely
                     puts.push({ store: storeName, data: cloudRecord });
                 } else {
-                    // Record exists in both! Compare strict timestamps to keep the newest edit!
-                    // 🚨 PERFORMANCE FIX: Direct string comparison for ISO dates is 100x faster than 'new Date()' on massive databases!
-                    const maxAllowedIso = new Date(Date.now() + 300000).toISOString();
-                    const clampIso = (ts) => (ts && ts > maxAllowedIso) ? maxAllowedIso : (ts || '');
                     const cloudTime = clampIso(cloudRecord._lastModified || '');
                     const localTime = clampIso(localRecord._lastModified || '');
                     if (cloudTime > localTime) {
@@ -575,17 +560,30 @@ const Cloud = {
                 }
             }
         }
-        
-        // Execute the atomic batch save!
         if ((puts.length > 0 || deletes.length > 0) && window.executeAtomicBatch) {
             console.log(`Merging ${puts.length} updates and ${deletes.length} deletions from the cloud...`);
             await window.executeAtomicBatch(puts, deletes, true);
+            if (window.AppCache) {
+                window.AppCache.items = null;
+                window.AppCache.ledgers = null;
+                window.AppCache.accounts = null;
+            }
             const stockTouched = puts.some(p => ['sales', 'purchases', 'expenses', 'adjustments', 'items'].includes(p.store)) || deletes.some(d => ['sales', 'purchases', 'expenses', 'adjustments', 'items'].includes(d.store));
             if (stockTouched && window.app && typeof window.app.recalculateAllStock === 'function') {
                 await window.app.recalculateAllStock(true);
             }
         } else {
             console.log("Local database is already perfectly up to date!");
+        }
+        if (cloudData.appSettings && cloudData.appSettings.length > 0 && cloudData.appSettings[0] && typeof cloudData.appSettings[0] === 'object') {
+            const settings = cloudData.appSettings[0];
+            const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_pin_fails', 'sollo_pin_cooldown', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
+            Object.keys(settings).forEach(key => {
+                if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
+                    try { localStorage.setItem(key, settings[key]); } catch (e) {}
+                }
+            });
+            console.log("⚙️ App Settings & Themes Restored via Smart Merge!");
         }
     },
 

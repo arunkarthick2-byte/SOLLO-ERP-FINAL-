@@ -1,7 +1,7 @@
 // ==========================================
 // SOLLO ERP - SMART OFFLINE ENGINE (v6.5 Auto-Fresh)
 // ==========================================
-const CACHE_NAME = 'sollo-erp-v7-56';
+const CACHE_NAME = 'sollo-erp-v7-58';
 const CDN_CACHE_NAME = 'sollo-erp-cdn-v3';
 const LOCAL_APP_ASSETS = [
     './',
@@ -109,7 +109,7 @@ self.addEventListener('fetch', (event) => {
                     const networkFetch = fetch(event.request).then((networkResponse) => {
                         if (networkResponse && networkResponse.status === 200) {
                             const copy = networkResponse.clone();
-                            cache.put(event.request, copy);
+                            cache.put(event.request, copy).catch(() => {});
                         }
                         return networkResponse;
                     }).catch(() => cachedResponse || new Response('', { status: 408, statusText: 'Offline' }));
@@ -119,8 +119,6 @@ self.addEventListener('fetch', (event) => {
         );
         return;
     }
-
-    // 3. All Local App Files (HTML, CSS, JS): Strict Atomic Cache-First (Version-Locked to CACHE_NAME)
     if (event.request.mode === 'navigate' || isLocalAsset) {
         event.respondWith(
             caches.open(CACHE_NAME).then((cache) => {
@@ -132,7 +130,7 @@ self.addEventListener('fetch', (event) => {
                             return fetchWithTimeout(event.request, 5000, { cache: 'no-cache' }).then((netRes) => {
                                 if (netRes && netRes.status === 200) {
                                     const copy = netRes.clone();
-                                    return cache.put(event.request, copy).then(() => netRes);
+                                    return cache.put(event.request, copy).catch(() => {}).then(() => netRes);
                                 }
                                 return netRes;
                             }).catch(() => new Response('', { status: 408, statusText: 'Offline' }));
@@ -141,7 +139,7 @@ self.addEventListener('fetch', (event) => {
                     return fetchWithTimeout(event.request, 5000, { cache: 'no-cache' }).then((netRes) => {
                         if (netRes && netRes.status === 200) {
                             const copy = netRes.clone();
-                            return cache.put(event.request, copy).then(() => netRes);
+                            return cache.put(event.request, copy).catch(() => {}).then(() => netRes);
                         }
                         return netRes;
                     }).catch(() => new Response('', { status: 408, statusText: 'Offline' }));
@@ -150,7 +148,6 @@ self.addEventListener('fetch', (event) => {
         );
         return;
     }
-
     const shouldIgnoreSearch = !url.includes('fonts.googleapis.com');
     event.respondWith(
         caches.open(CDN_CACHE_NAME).then((cache) => {
@@ -159,7 +156,7 @@ self.addEventListener('fetch', (event) => {
                 return fetchWithTimeout(event.request, 8000).then((networkResponse) => {
                     if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
                         const copy = networkResponse.clone();
-                        cache.put(event.request, copy);
+                        cache.put(event.request, copy).catch(() => {});
                     }
                     return networkResponse;
                 }).catch(() => {

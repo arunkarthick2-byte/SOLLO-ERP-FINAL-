@@ -353,7 +353,7 @@ const app = {
     // ==========================================
     // ENTERPRISE UX: DASHBOARD QUICK LINKS
     // ==========================================
-    viewFilteredSales: (status, targetView = 'sales') => {
+    viewFilteredSales: (status, targetView = 'sales', opts = {}) => {
         if (window.UI && typeof window.UI.switchTab === 'function') {
             const viewKey = targetView === 'purchases' ? 'purchases' : 'sales';
             const mc = document.querySelector('.main-content');
@@ -361,10 +361,30 @@ const app = {
                 window._savedDashScroll = mc.scrollTop;
             }
             window.history.pushState({ internalRoute: true }, '');
-            const navBtn = document.getElementById('nav-workspace');
-            window.UI.switchTab('tab-workspace', 'Workspace', navBtn);
-            if (typeof switchWorkspaceTab === 'function') switchWorkspaceTab('trans');
-            if (typeof switchTransView === 'function') switchTransView(viewKey);
+            window.UI.state.applyDashboardDateToDocuments = false;
+            const filter = document.getElementById('dashboard-date-filter') ? document.getElementById('dashboard-date-filter').value : 'all';
+            const today = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+            let s = today, e = today;
+            const y = parseInt(today.split('-')[0], 10);
+            const m = parseInt(today.split('-')[1], 10) - 1;
+            if (filter === 'month') { s = `${y}-${String(m + 1).padStart(2, '0')}-01`; }
+            else if (filter === 'last_month') { let tm = m - 1, ty = y; if (tm < 0) { tm = 11; ty--; } s = `${ty}-${String(tm + 1).padStart(2, '0')}-01`; const endDt = new Date(ty, tm + 1, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`; }
+            else if (filter === 'year') { s = `${m < 3 ? y - 1 : y}-04-01`; }
+            else if (filter === 'all') { s = ''; e = ''; }
+            else if (filter === 'custom') { const cv = document.getElementById('dashboard-custom-month')?.value; if (cv) { s = `${cv}-01`; const [cy, cm] = cv.split('-'); const endDt = new Date(cy, cm, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`; } }
+            if (status === 'Overdue' || status === 'Open') {
+                s = '';
+                e = '';
+            }
+            const startDateInput = document.getElementById(`${viewKey}-start-date`);
+            const endDateInput = document.getElementById(`${viewKey}-end-date`);
+            if (startDateInput) {
+                startDateInput.value = s;
+                startDateInput.setAttribute('data-fy-set', 'true');
+            }
+            if (endDateInput) endDateInput.value = e;
+            window.UI.state.activeFilters = window.UI.state.activeFilters || {};
+            window.UI.state.activeFilters[viewKey] = status;
             let banner = document.getElementById('return-to-dash-banner');
             if (!banner) {
                 banner = document.createElement('div');
@@ -390,9 +410,8 @@ const app = {
                 }
             };
             banner.style.display = 'flex';
-            document.getElementById('return-dash-filter-text').innerText = `${viewKey === 'purchases' ? 'Purchases' : 'Sales'}: ${status}`;
-            
-            // Hide the banner permanently if they manually tap any other tab on the bottom menu
+            const filterTxtEl = document.getElementById('return-dash-filter-text');
+            if (filterTxtEl) filterTxtEl.innerText = `${viewKey === 'purchases' ? 'Purchases' : 'Sales'}: ${status}`;
             if (!window._solloDashBannerNavBound) {
                 window._solloDashBannerNavBound = true;
                 document.querySelectorAll('.bottom-nav .nav-item').forEach(item => {
@@ -402,43 +421,15 @@ const app = {
                     });
                 });
             }
-
-            setTimeout(() => {
-                if (window.UI) {
-                    // 🚨 CRITICAL FIX: The Dashboard Date Filter Trap!
-                    // Pass the active dashboard dates directly into the Sales list!
-                    window.UI.state.applyDashboardDateToDocuments = false; 
-                    
-                    const filter = document.getElementById('dashboard-date-filter') ? document.getElementById('dashboard-date-filter').value : 'all';
-                    const today = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
-                    let s = today, e = today;
-                    const y = parseInt(today.split('-')[0]);
-                    const m = parseInt(today.split('-')[1]) - 1;
-                    
-                    if(filter === 'month') { s = `${y}-${String(m+1).padStart(2,'0')}-01`; }
-                    else if(filter === 'last_month') { let tm = m-1, ty = y; if(tm<0){tm=11; ty--;} s = `${ty}-${String(tm+1).padStart(2,'0')}-01`; let endDt = new Date(ty, tm+1, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth()+1).padStart(2,'0')}-${String(endDt.getDate()).padStart(2,'0')}`; }
-                    else if(filter === 'year') { s = `${m<3 ? y-1 : y}-04-01`; }
-                    else if(filter === 'all') { s = ''; e = ''; }
-                    else if(filter === 'custom') { const cv = document.getElementById('dashboard-custom-month').value; if(cv) { s = `${cv}-01`; const [cy, cm] = cv.split('-'); let endDt = new Date(cy, cm, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth()+1).padStart(2,'0')}-${String(endDt.getDate()).padStart(2,'0')}`; } }
-                    
-                    // 🚨 THE LOGIC FIX: Overdue and Open orders should ALWAYS show all-time data so nothing is missed!
-                    if (status === 'Overdue' || status === 'Open') {
-                        s = ''; 
-                        e = ''; 
-                    }
-
-                    const startDateInput = document.getElementById(`${viewKey}-start-date`);
-                    const endDateInput = document.getElementById(`${viewKey}-end-date`);
-                    if (startDateInput) {
-                        startDateInput.value = s;
-                        startDateInput.setAttribute('data-fy-set', 'true');
-                    }
-                    if (endDateInput) endDateInput.value = e;
-                    window.UI.state.activeFilters = window.UI.state.activeFilters || {};
-                    window.UI.state.activeFilters[viewKey] = status;
-                    if (typeof window.UI.applyFilters === 'function') window.UI.applyFilters(viewKey);
-                }
-            }, 150);
+            try { localStorage.setItem('sollo_last_trans_view', viewKey); } catch (err) {}
+            if (typeof switchWorkspaceTab === 'function') switchWorkspaceTab('trans');
+            if (typeof switchTransView === 'function') switchTransView(viewKey);
+            ['ws-view-trans', 'doc-sales-view', 'doc-purchase-view'].forEach(id => {
+                const panel = document.getElementById(id);
+                if (panel) panel.classList.remove('ws-slide-in-right', 'ws-slide-in-left');
+            });
+            const navBtn = document.getElementById('nav-workspace');
+            window.UI.switchTab('tab-workspace', 'Workspace', navBtn, opts && opts.direction ? opts.direction : null);
         }
     },
 
@@ -689,51 +680,49 @@ const app = {
         // ENTERPRISE FIX: Prevent massive Out-of-Memory (OOM) crashes by securely deleting Base64 images from RAM!
         const safeStrip = (arr) => Array.isArray(arr) ? arr.map(i => { const c = {...i}; delete c.image; delete c.attachment; return c; }) : [];
 
-        // 1. Dynamic Data (Always fetch fresh from Database)
-        // ENTERPRISE FIX: Appended || [] to everything so .filter() NEVER crashes!
-        UI.state.rawData.sales = (await getAllRecords('sales', 'firmId', safeFirm).catch(() => [])) || [];
-        UI.state.rawData.purchases = (await getAllRecords('purchases', 'firmId', safeFirm).catch(() => [])) || [];
-        
-        // 🚨 NEW FIX: Fetch and sort expenses in descending alphanumeric order based on expenseNo
-        let rawExpenses = safeStrip((await getAllRecords('expenses', 'firmId', safeFirm).catch(() => [])) || []);
+        const [
+            rawSales,
+            rawPurchases,
+            rawExpensesRes,
+            rawCashbook,
+            rawTime,
+            rawAdjustments,
+            cachedItems,
+            cachedLedgers,
+            cachedAccounts,
+            safeTrash
+        ] = await Promise.all([
+            getAllRecords('sales', 'firmId', safeFirm).catch(() => []),
+            getAllRecords('purchases', 'firmId', safeFirm).catch(() => []),
+            getAllRecords('expenses', 'firmId', safeFirm).catch(() => []),
+            getAllRecords('receipts', 'firmId', safeFirm).catch(() => []),
+            (typeof getGlobalTimeline === 'function' ? getGlobalTimeline(safeFirm).catch(() => []) : Promise.resolve([])),
+            getAllRecords('adjustments', 'firmId', safeFirm).catch(() => []),
+            window.AppCache.items ? Promise.resolve(window.AppCache.items) : getAllRecords('items', 'firmId', safeFirm).catch(() => []).then(r => safeStrip(r || [])),
+            window.AppCache.ledgers ? Promise.resolve(window.AppCache.ledgers) : getAllRecords('ledgers', 'firmId', safeFirm).catch(() => []),
+            window.AppCache.accounts ? Promise.resolve(window.AppCache.accounts) : getAllRecords('accounts').catch(() => []).then(a => (a || []).filter(r => r.firmId === safeFirm)),
+            getAllRecords('trash').catch(() => [])
+        ]);
+        UI.state.rawData.sales = rawSales || [];
+        UI.state.rawData.purchases = rawPurchases || [];
+        let rawExpenses = safeStrip(rawExpensesRes || []);
         rawExpenses.sort((a, b) => String(b.expenseNo || b.id).localeCompare(String(a.expenseNo || a.id), undefined, {numeric: true, sensitivity: 'base'}));
         UI.state.rawData.expenses = rawExpenses;
-        
-        UI.state.rawData.cashbook = (await getAllRecords('receipts', 'firmId', safeFirm).catch(() => [])) || [];
-        
-        try {
-            const rawTime = typeof getGlobalTimeline === 'function' ? await getGlobalTimeline(safeFirm) : [];
-            UI.state.rawData.globalTimeline = rawTime || [];
-            const reportViewerEl = document.getElementById('activity-report-viewer');
-            const isStatementOpen = Boolean(reportViewerEl && reportViewerEl.classList.contains('open'));
-            if (!isStatementOpen) {
-                UI.state.rawData.timeline = rawTime || [];
-            }
-        } catch(e) {
-            UI.state.rawData.globalTimeline = [];
-            const reportViewerEl = document.getElementById('activity-report-viewer');
-            if (!reportViewerEl || !reportViewerEl.classList.contains('open')) {
-                UI.state.rawData.timeline = [];
-            }
+        UI.state.rawData.cashbook = rawCashbook || [];
+        UI.state.rawData.globalTimeline = rawTime || [];
+        const reportViewerEl = document.getElementById('activity-report-viewer');
+        const isStatementOpen = Boolean(reportViewerEl && reportViewerEl.classList.contains('open'));
+        if (!isStatementOpen) {
+            UI.state.rawData.timeline = rawTime || [];
         }
-        
-        UI.state.rawData.adjustments = (await getAllRecords('adjustments', 'firmId', safeFirm).catch(() => [])) || [];
-        
-        // 2. RAM CACHE: Static Master Data (Instant Load 0ms)
-        if (!window.AppCache.items) window.AppCache.items = safeStrip((await getAllRecords('items', 'firmId', safeFirm).catch(() => [])) || []);
+        UI.state.rawData.adjustments = rawAdjustments || [];
+        window.AppCache.items = cachedItems || [];
         UI.state.rawData.items = window.AppCache.items;
-
-        if (!window.AppCache.ledgers) window.AppCache.ledgers = (await getAllRecords('ledgers', 'firmId', safeFirm).catch(() => [])) || [];
+        window.AppCache.ledgers = cachedLedgers || [];
         UI.state.rawData.ledgers = window.AppCache.ledgers;
-
-        if (!window.AppCache.accounts) {
-            const safeAccs = (await getAllRecords('accounts').catch(() => [])) || [];
-            window.AppCache.accounts = safeAccs.filter(r => r.firmId === safeFirm);
-        }
+        window.AppCache.accounts = cachedAccounts || [];
         UI.state.rawData.accounts = window.AppCache.accounts;
-
-        const safeTrash = (await getAllRecords('trash').catch(() => [])) || [];
-        UI.state.rawData.trash = safeTrash.filter(t => !t.firmId || String(t.firmId) === String(safeFirm));
+        UI.state.rawData.trash = (safeTrash || []).filter(t => !t.firmId || String(t.firmId) === String(safeFirm));
 
         // Refresh our new dynamic dropdowns
         await app.loadDropdowns();
@@ -1111,31 +1100,29 @@ const app = {
                         </div>`}
                     </div>
                 </li>`).join('');
+        const matchAgingQuery = (x, term) => {
+            const dDisp = (window.Utils && window.Utils.formatDateDisplay && x.date) ? window.Utils.formatDateDisplay(x.date) : (x.date || '');
+            const hay = `${x.customerName || ''} ${x.invoiceNo || ''} ${dDisp} ${x.date || ''} ${x.balance || ''} ${window.fmtINR ? window.fmtINR(x.balance || 0) : ''} ${x.days || 0}d`;
+            return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+        };
         window._filterAgingBucketList = (q) => {
             const ul = document.getElementById('aging-bucket-results');
             if (!ul) return;
-            const term = String(q || '').trim().toLowerCase();
-            const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || ''} ${x.invoiceNo || ''}`));
+            const rawQ = String(q || '');
+            const clrBtn = document.getElementById('aging-bucket-search-clear');
+            if (clrBtn) clrBtn.style.display = rawQ.length > 0 ? 'inline-flex' : 'none';
+            const term = rawQ.trim().toLowerCase();
+            const filtered = !term ? list : list.filter(x => matchAgingQuery(x, term));
             ul.innerHTML = renderRows(filtered);
+            const fTotal = filtered.reduce((s, x) => s + (parseFloat(x.balance) || 0), 0);
+            const cntEl = document.getElementById('aging-bucket-count');
+            const totEl = document.getElementById('aging-bucket-total');
+            if (cntEl) cntEl.textContent = `${filtered.length} Pending Bill${filtered.length === 1 ? '' : 's'}`;
+            if (totEl) totEl.textContent = fmt(fTotal);
         };
-        const initList = prevSearch ? list.filter(x => window.fuzzyMatch(prevSearch.trim().toLowerCase(), `${x.customerName || ''} ${x.invoiceNo || ''}`)) : list;
-        const innerHtml = `<div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
-                    <div class="sheet-sticky-glass sheet-sticky-flush">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                            <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-aging-bucket')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
-                            <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Pending Bill${list.length === 1 ? '' : 's'}</span>
-                            <strong style="font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
-                        </div>
-                        <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
-                            <input type="text" value="${esc(prevSearch)}" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterAgingBucketList) window._filterAgingBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
-                        </div>
-                    </div>
-                    <ul id="aging-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(initList)}</ul>
-                </div>`;
+        const initList = prevSearch ? list.filter(x => matchAgingQuery(x, prevSearch.trim().toLowerCase())) : list;
+        const initTotal = initList.reduce((s, x) => s + (parseFloat(x.balance) || 0), 0);
+        const innerHtml = `<div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;"><strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-aging-bucket')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><span id="aging-bucket-count" style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${initList.length} Pending Bill${initList.length === 1 ? '' : 's'}</span><strong id="aging-bucket-total" style="font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(initTotal)}</strong></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input id="aging-bucket-search" type="text" value="${esc(prevSearch)}" placeholder="Search party, invoice, or amount..." autocomplete="off" oninput="if(window._filterAgingBucketList) window._filterAgingBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;"><span id="aging-bucket-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('aging-bucket-search'); if(i){i.value=''; i.blur();} if(window._filterAgingBucketList) window._filterAgingBucketList('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: ${prevSearch ? 'inline-flex' : 'none'};">close</span></div></div><ul id="aging-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(initList)}</ul></div>`;
         if (isAlreadyOpen && existingSheet) {
             existingSheet.innerHTML = innerHtml;
             if (existingSheet.firstElementChild) existingSheet.firstElementChild.scrollTop = prevScrollTop;
@@ -2499,7 +2486,9 @@ const app = {
                 if (activeBucket === '60' && (x.days <= 30 || x.days > 60)) return false;
                 if (activeBucket === '90' && x.days <= 60) return false;
                 if (activeTerm) {
-                    return window.fuzzyMatch(activeTerm, `${x.partyName || ''} ${x.docLabel || ''}`);
+                    const dDisp = (window.Utils && window.Utils.formatDateDisplay && x.date) ? window.Utils.formatDateDisplay(x.date) : (x.date || '');
+                    const hay = `${x.partyName || ''} ${x.docLabel || ''} ${dDisp} ${x.date || ''} ${x.balance || ''} ${window.fmtINR ? window.fmtINR(x.balance || 0) : ''} ${x.days || 0}d`;
+                    return window.fuzzyMatch ? window.fuzzyMatch(activeTerm, hay) : hay.toLowerCase().includes(activeTerm.toLowerCase());
                 }
                 return true;
             });
@@ -2552,34 +2541,21 @@ const app = {
         window._closePartyDueAging = () => {
             if (window.UI) window.UI.closeBottomSheet('sheet-party-due-aging');
         };
-        window._setPartyDueBucket = (b) => { activeBucket = b; refreshUI(); };
-        window._filterPartyDueAging = (val) => { activeTerm = String(val || '').trim(); refreshUI(); };
+        window._setPartyDueBucket = (b) => {
+            activeBucket = b;
+            refreshUI();
+            const sc = document.getElementById('sheet-party-due-aging')?.firstElementChild;
+            if (sc) sc.scrollTop = 0;
+        };
+        window._filterPartyDueAging = (val) => {
+            const rawQ = String(val || '');
+            const clrBtn = document.getElementById('party-due-aging-search-clear');
+            if (clrBtn) clrBtn.style.display = rawQ.length > 0 ? 'inline-flex' : 'none';
+            activeTerm = rawQ.trim();
+            refreshUI();
+        };
         const initTotal = pendingEntries.reduce((s, x) => s + x.balance, 0);
-        const html = `<div id="sheet-party-due-aging" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
-                <div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;">
-                    <div class="sheet-sticky-glass sheet-sticky-flush">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                            <strong style="font-size:17px;font-weight:700;color:var(--md-on-surface);flex:1;padding-right:12px;">${esc(title)}</strong>
-                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window._closePartyDueAging) window._closePartyDueAging()"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button>
-                        </div>
-                        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 10px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);">
-                            <span id="party-due-aging-count" style="font-size:12px;font-weight:600;color:var(--md-text-muted);">${pendingEntries.length} Pending Bill${pendingEntries.length === 1 ? '' : 's'}</span>
-                            <strong id="party-due-aging-total" style="font-size:15px;font-weight:800;color:${isRec ? '#ef4444' : '#f59e0b'};font-variant-numeric:tabular-nums;">${fmt(initTotal)}</strong>
-                        </div>
-                        <div id="party-due-aging-tabs" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:${bgVar};padding:4px;border-radius:8px;border:1px solid ${borderCol};margin-bottom:10px;">
-                            <button type="button" data-b="all" onclick="window._setPartyDueBucket('all')" style="padding:7px 4px;border-radius:6px;border:none;background:${primaryCol};color:${isDark ? '#000000' : '#ffffff'};font-size:11px;font-weight:700;cursor:pointer;">All</button>
-                            <button type="button" data-b="30" onclick="window._setPartyDueBucket('30')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">0–30d</button>
-                            <button type="button" data-b="60" onclick="window._setPartyDueBucket('60')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">31–60d</button>
-                            <button type="button" data-b="90" onclick="window._setPartyDueBucket('90')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">60+d</button>
-                        </div>
-                        <div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;">
-                            <span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span>
-                            <input type="text" placeholder="Search party, bill or order no..." autocomplete="off" oninput="if(window._filterPartyDueAging) window._filterPartyDueAging(this.value)" style="width:100%;border:none;font-size:15.5px;background:transparent;color:${fgMain};outline:none;">
-                        </div>
-                    </div>
-                    <ul id="party-due-aging-results" style="margin:0;padding:0 0 16px 0;border:none;list-style:none;display:flex;flex-direction:column;">${renderRows(pendingEntries)}</ul>
-                </div>
-            </div>`;
+        const html = `<div id="sheet-party-due-aging" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><strong style="font-size:17px;font-weight:700;color:var(--md-on-surface);flex:1;padding-right:12px;">${esc(title)}</strong><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window._closePartyDueAging) window._closePartyDueAging()"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button></div><div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 10px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);"><span id="party-due-aging-count" style="font-size:12px;font-weight:600;color:var(--md-text-muted);">${pendingEntries.length} Pending Bill${pendingEntries.length === 1 ? '' : 's'}</span><strong id="party-due-aging-total" style="font-size:15px;font-weight:800;color:${isRec ? '#ef4444' : '#f59e0b'};font-variant-numeric:tabular-nums;">${fmt(initTotal)}</strong></div><div id="party-due-aging-tabs" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:${bgVar};padding:4px;border-radius:8px;border:1px solid ${borderCol};margin-bottom:10px;"><button type="button" data-b="all" onclick="window._setPartyDueBucket('all')" style="padding:7px 4px;border-radius:6px;border:none;background:${primaryCol};color:${isDark ? '#000000' : '#ffffff'};font-size:11px;font-weight:700;cursor:pointer;">All</button><button type="button" data-b="30" onclick="window._setPartyDueBucket('30')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">0–30d</button><button type="button" data-b="60" onclick="window._setPartyDueBucket('60')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">31–60d</button><button type="button" data-b="90" onclick="window._setPartyDueBucket('90')" style="padding:7px 4px;border-radius:6px;border:none;background:transparent;color:${fgMuted};font-size:11px;font-weight:600;cursor:pointer;">60+d</button></div><div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;"><span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span><input id="party-due-aging-search" type="text" placeholder="Search party, bill, or amount..." autocomplete="off" oninput="if(window._filterPartyDueAging) window._filterPartyDueAging(this.value)" style="width:100%;border:none;font-size:15.5px;background:transparent;color:${fgMain};outline:none;padding-right:36px;"><span id="party-due-aging-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('party-due-aging-search'); if(i){i.value=''; i.blur();} if(window._filterPartyDueAging) window._filterPartyDueAging('');" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--md-outline);cursor:pointer;display:none;">close</span></div></div><ul id="party-due-aging-results" style="margin:0;padding:0 0 16px 0;border:none;list-style:none;display:flex;flex-direction:column;">${renderRows(pendingEntries)}</ul></div></div>`;
         document.body.insertAdjacentHTML('beforeend', html);
         if (window.UI) window.UI.openBottomSheet('sheet-party-due-aging');
     },
@@ -2593,14 +2569,16 @@ const app = {
                 ? [...(buckets.Open || []), ...(buckets.Shipped || []), ...(buckets.Completed || [])]
                 : (buckets[statusKey] || []));
         const list = rawList.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (parseFloat(b.grandTotal) || 0) - (parseFloat(a.grandTotal) || 0));
+        const prevKey = window._activeFulfillmentBucket ? window._activeFulfillmentBucket.statusKey : null;
         window._activeFulfillmentBucket = { statusKey, title: resolvedTitle };
         const existingSheet = document.getElementById('sheet-fulfillment-bucket');
         const existingOverlay = document.getElementById('fulfillment-bucket-overlay');
         if (existingOverlay) existingOverlay.remove();
         const isAlreadyOpen = Boolean(existingSheet && (existingSheet.classList.contains('open') || inPlaceRefresh));
+        const isSameTab = isAlreadyOpen && prevKey === statusKey;
         const prevSearchEl = isAlreadyOpen ? document.getElementById('fulfillment-bucket-search') : null;
         const prevQuery = prevSearchEl ? prevSearchEl.value : '';
-        const prevScrollBox = isAlreadyOpen ? existingSheet.firstElementChild : null;
+        const prevScrollBox = isSameTab ? existingSheet.firstElementChild : null;
         const prevScrollTop = prevScrollBox ? prevScrollBox.scrollTop : 0;
         const fmt = (n) => '₹' + (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2609,38 +2587,65 @@ const app = {
         const accent = getColor(statusKey);
         const allCash = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.cashbook) ? window.UI.state.rawData.cashbook : [];
         const allSales = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.sales) ? window.UI.state.rawData.sales : [];
+        const cashPayMap = {};
+        const retPayMap = {};
+        allCash.forEach(c => {
+            const rawRef = c.invoiceRef || c.linkedInvoice;
+            if (c.type !== 'in' || !rawRef || !c.ledgerId) return;
+            const prefix = `${c.firmId || ''}_${c.ledgerId}_`;
+            if (c.allocationMap && Object.keys(c.allocationMap).length > 0) {
+                Object.keys(c.allocationMap).forEach(r => {
+                    const p = toPaise(c.allocationMap[r]);
+                    if (p) cashPayMap[prefix + r] = (cashPayMap[prefix + r] || 0) + p;
+                });
+            } else {
+                const cRefs = String(rawRef).split(',').map(x => x.trim()).filter(Boolean);
+                const share = Math.round(toPaise(c.amount) / (cRefs.length || 1));
+                cRefs.forEach(r => { cashPayMap[prefix + r] = (cashPayMap[prefix + r] || 0) + share; });
+            }
+        });
+        allSales.forEach(d => {
+            if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
+                const rk = `${d.firmId || ''}_${d.orderNo}`;
+                retPayMap[rk] = (retPayMap[rk] || 0) + Math.abs(toPaise(d.grandTotal));
+            }
+        });
         const calcSettled = (item) => {
             const refs = [...new Set([item.invoiceNo, item.orderNo, item.id].filter(Boolean))];
+            const prefix = `${item.firmId || ''}_${item.customerId}_`;
             let settledPaise = 0;
-            allCash.forEach(c => {
-                const rawRef = c.invoiceRef || c.linkedInvoice;
-                if (c.firmId === item.firmId && String(c.ledgerId) === String(item.customerId) && c.type === 'in' && rawRef) {
-                    if (c.allocationMap && Object.keys(c.allocationMap).length > 0) {
-                        refs.forEach(r => { if (c.allocationMap[r] !== undefined) settledPaise += toPaise(c.allocationMap[r]); });
-                    } else {
-                        const cRefs = String(rawRef).split(',').map(x => x.trim()).filter(Boolean);
-                        if (cRefs.some(r => refs.includes(r))) settledPaise += Math.round(toPaise(c.amount) / (cRefs.length || 1));
-                    }
-                }
-            });
-            allSales.forEach(d => {
-                if (d.firmId === item.firmId && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && refs.includes(d.orderNo)) {
-                    settledPaise += Math.abs(toPaise(d.grandTotal));
-                }
+            refs.forEach(r => {
+                settledPaise += (cashPayMap[prefix + r] || 0) + (retPayMap[`${item.firmId || ''}_${r}`] || 0);
             });
             return fromPaise(settledPaise);
         };
+        const showPending = statusKey === 'Shipped' || statusKey === 'Open' || statusKey === 'All';
         const computeSummary = (items) => {
             const sumTotal = fromPaise(items.reduce((sum, s) => sum + (toPaise(s.grandTotal) * (s.documentType === 'return' ? -1 : 1)), 0));
             const cnt = items.filter(s => s.documentType !== 'return').length;
+            const retCnt = items.filter(s => s.documentType === 'return').length;
+            const draftCnt = items.filter(s => s.documentType !== 'return' && s.status === 'Open').length;
+            const unshippedCnt = items.filter(s => s.documentType !== 'return' && s.status === 'Unpaid').length;
             let pendPaise = 0;
-            if (statusKey === 'Shipped') {
+            if (showPending) {
                 items.forEach(item => {
-                    if (item.documentType === 'return') return;
+                    if (item.documentType === 'return' || item.status === 'Completed') return;
                     pendPaise += Math.max(0, toPaise(item.grandTotal) - toPaise(calcSettled(item)));
                 });
             }
-            return { sumTotal, cnt, pend: fromPaise(pendPaise) };
+            return { sumTotal, cnt, retCnt, draftCnt, unshippedCnt, pend: fromPaise(pendPaise) };
+        };
+        const formatSummaryMeta = (sum) => {
+            const base = `${sum.cnt} ${statusKey === 'Revenue' ? 'Invoice' : 'Order'}${sum.cnt === 1 ? '' : 's'}`;
+            if (statusKey === 'Open' && (sum.draftCnt > 0 || sum.unshippedCnt > 0)) return `${base} • ${sum.draftCnt} Draft, ${sum.unshippedCnt} Not Shipped`;
+            if (sum.retCnt > 0) return `${base} • ${sum.retCnt} CR Note${sum.retCnt === 1 ? '' : 's'}`;
+            return base;
+        };
+        const matchOrderQuery = (x, term) => {
+            const dDisp = (window.Utils && window.Utils.formatDateDisplay && x.date) ? window.Utils.formatDateDisplay(x.date) : (x.date || '');
+            const itemTxt = Array.isArray(x.items) ? x.items.map(it => it.name || '').join(' ') : '';
+            const hay = `${x.customerName || x.partyName || ''} ${x.orderNo || ''} ${x.invoiceNo || ''} ${dDisp} ${x.grandTotal || ''} ${window.fmtINR ? window.fmtINR(x.grandTotal || 0) : ''} ${itemTxt}`;
+            return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
         };
         const renderRows = (items) => items.length === 0
             ? '<li style="padding: 36px 16px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No orders in this fulfillment stage.</li>'
@@ -2653,7 +2658,6 @@ const app = {
                 const smartOrd = /^ord\b/i.test(sOrd) ? sOrd : (sOrd ? `Ord: ${sOrd}` : '');
                 const invNo = (sBill && sOrd && sBill !== sOrd) ? `${sBill} • ${smartOrd}` : (sBill || sOrd || 'Draft');
                 const st = item.status || 'Open';
-                const safeId = String(item.id).replace(/'/g, "\\'");
                 let badgeHTML = `<span style="display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${getTint(st)}; color: ${getColor(st)};">${esc(isRet ? 'Credit Note' : st)}</span>`;
                 if (!isRet && (st === 'Unpaid' || st === 'Shipped')) {
                     const settled = calcSettled(item);
@@ -2675,31 +2679,8 @@ const app = {
                         badgeHTML = `<div style="display: inline-flex; align-items: center; gap: 4px;">${payPill}${shipPill}</div>`;
                     }
                 }
-                const quickActionBtn = '';
                 const fmtDate = (window.Utils && window.Utils.formatDateDisplay && item.date) ? window.Utils.formatDateDisplay(item.date) : (item.date || '-');
-                return `
-                <li class="tap-target" data-sollo-action="invoice-overview" data-type="sales" data-id="${window.escAttr(item.id)}" style="display: flex; flex-direction: column; gap: 6px; padding: 13px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;">
-                    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
-                        <div style="flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(partyName)}</div>
-                        <div style="flex-shrink: 0; font-size: 15px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(amt)}</div>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                        <div style="flex: 1; min-width: 0; font-size: 12px; font-weight: 600; color: var(--md-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(invNo)}</div>
-                        <div style="flex-shrink: 0;">${badgeHTML}</div>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;">
-                        <span style="font-size: 11.5px; font-weight: 600; color: var(--md-text-muted); opacity: 0.9; white-space: nowrap;">${esc(fmtDate)}</span>
-                        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                            ${quickActionBtn}
-                            <div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" data-sollo-action="share-doc-wa" data-type="sales" data-id="${window.escAttr(item.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg>
-                            </div>
-                            <div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" data-sollo-action="gen-doc-pdf" data-type="sales" data-id="${window.escAttr(item.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;">
-                                <span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span>
-                            </div>
-                        </div>
-                    </div>
-                </li>`;
+                return `<li class="tap-target" data-sollo-action="invoice-overview" data-type="sales" data-id="${window.escAttr(item.id)}" style="display: flex; flex-direction: column; gap: 6px; padding: 13px 16px; margin: 0; border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;"><div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;"><div style="flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(partyName)}</div><div style="flex-shrink: 0; font-size: 15px; font-weight: 800; color: var(--md-on-surface); font-variant-numeric: tabular-nums;">${fmt(amt)}</div></div><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;"><div style="flex: 1; min-width: 0; font-size: 12px; font-weight: 600; color: var(--md-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(invNo)}</div><div style="flex-shrink: 0;">${badgeHTML}</div></div><div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px;"><span style="font-size: 11.5px; font-weight: 600; color: var(--md-text-muted); opacity: 0.9; white-space: nowrap;">${esc(fmtDate)}</span><div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;"><div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" data-sollo-action="share-doc-wa" data-type="sales" data-id="${window.escAttr(item.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: inline-flex; align-items: center; justify-content: center; padding: 0;"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div><div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" data-sollo-action="gen-doc-pdf" data-type="sales" data-id="${window.escAttr(item.id)}" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(186, 26, 26, 0.09); color: var(--md-error); display: inline-flex; align-items: center; justify-content: center; padding: 0;"><span class="material-symbols-outlined" style="font-size: 18px;">picture_as_pdf</span></div></div></div></li>`;
             }).join('');
         window._filterFulfillmentBucketList = (q) => {
             const ul = document.getElementById('fulfillment-bucket-results');
@@ -2707,53 +2688,27 @@ const app = {
             const term = String(q || '').trim().toLowerCase();
             const clrBtn = document.getElementById('fulfillment-search-clear');
             if (clrBtn) clrBtn.style.display = term ? 'inline-flex' : 'none';
-            const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || x.partyName || ''} ${x.orderNo || ''} ${x.invoiceNo || ''}`));
+            const filtered = !term ? list : list.filter(x => matchOrderQuery(x, term));
             ul.innerHTML = renderRows(filtered);
             const sum = computeSummary(filtered);
             const cntEl = document.getElementById('fulfillment-summary-count');
             const totEl = document.getElementById('fulfillment-summary-total');
             const pendEl = document.getElementById('fulfillment-summary-pending');
-            if (cntEl) cntEl.textContent = `${sum.cnt} ${statusKey === 'Revenue' ? 'Invoice' : 'Order'}${sum.cnt === 1 ? '' : 's'}`;
+            if (cntEl) cntEl.textContent = formatSummaryMeta(sum);
             if (totEl) totEl.textContent = fmt(sum.sumTotal);
             if (pendEl) {
                 pendEl.textContent = `Pending: ${fmt(sum.pend)}`;
                 pendEl.style.color = sum.pend > 0.5 ? 'var(--md-error)' : 'var(--md-success)';
             }
         };
-        const initFiltered = prevQuery ? list.filter(x => window.fuzzyMatch(prevQuery.trim().toLowerCase(), `${x.customerName || x.partyName || ''} ${x.orderNo || ''} ${x.invoiceNo || ''}`)) : list;
+        const initFiltered = prevQuery ? list.filter(x => matchOrderQuery(x, prevQuery.trim().toLowerCase())) : list;
         const initSum = computeSummary(initFiltered);
         const openCnt = (buckets.Open || []).filter(s => s.documentType !== 'return').length;
         const shipCnt = (buckets.Shipped || []).filter(s => s.documentType !== 'return').length;
         const compCnt = (buckets.Completed || []).filter(s => s.documentType !== 'return').length;
         const allCnt = openCnt + shipCnt + compCnt;
-        const stageTabsHTML = statusKey === 'Revenue' ? '' : `<div class="fulfill-stage-tabs">
-            <button type="button" class="fulfill-stage-pill${statusKey === 'All' ? ' active' : ''}" onclick="window.app.openFulfillmentBucketModal('All', 'All Orders', true)">All (${allCnt})</button>
-            <button type="button" class="fulfill-stage-pill${statusKey === 'Open' ? ' active' : ''}" onclick="window.app.openFulfillmentBucketModal('Open', 'Open Orders', true)">Open (${openCnt})</button>
-            <button type="button" class="fulfill-stage-pill${statusKey === 'Shipped' ? ' active' : ''}" onclick="window.app.openFulfillmentBucketModal('Shipped', 'Shipped / In Transit', true)">Shipped (${shipCnt})</button>
-            <button type="button" class="fulfill-stage-pill${statusKey === 'Completed' ? ' active' : ''}" onclick="window.app.openFulfillmentBucketModal('Completed', 'Completed Orders', true)">Completed (${compCnt})</button>
-        </div>`;
-        const innerHtml = `<div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
-                <div class="sheet-sticky-glass sheet-sticky-flush">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                        <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(resolvedTitle)}</strong>
-                        <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-fulfillment-bucket')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
-                    </div>
-                    ${stageTabsHTML}
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
-                        <span id="fulfillment-summary-count" style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${initSum.cnt} ${statusKey === 'Revenue' ? 'Invoice' : 'Order'}${initSum.cnt === 1 ? '' : 's'}</span>
-                        <div style="text-align: right;">
-                            <strong id="fulfillment-summary-total" style="display: block; font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(initSum.sumTotal)}</strong>
-                            ${statusKey === 'Shipped' ? `<small id="fulfillment-summary-pending" style="display: block; font-size: 11px; font-weight: 700; color: ${initSum.pend > 0.5 ? 'var(--md-error)' : 'var(--md-success)'}; margin-top: 2px; font-variant-numeric: tabular-nums;">Pending: ${fmt(initSum.pend)}</small>` : ''}
-                        </div>
-                    </div>
-                    <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
-                        <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
-                        <input id="fulfillment-bucket-search" type="text" value="${esc(prevQuery)}" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterFulfillmentBucketList) window._filterFulfillmentBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;">
-                        <span id="fulfillment-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('fulfillment-bucket-search'); if(i){i.value=''; i.focus();} if(window._filterFulfillmentBucketList) window._filterFulfillmentBucketList('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: ${prevQuery ? 'inline-flex' : 'none'};">close</span>
-                    </div>
-                </div>
-                <ul id="fulfillment-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(initFiltered)}</ul>
-            </div>`;
+        const stageTabsHTML = statusKey === 'Revenue' ? '' : `<div class="fulfill-stage-tabs"><button type="button" class="fulfill-stage-pill${statusKey === 'All' ? ' active' : ''}" onclick="window.app.openFulfillmentBucketModal('All', 'All Orders', true)">All (${allCnt})</button><button type="button" class="fulfill-stage-pill${statusKey === 'Open' ? ' active' : ''}" onclick="window.app.openFulfillmentBucketModal('Open', 'Open Orders', true)">Open (${openCnt})</button><button type="button" class="fulfill-stage-pill${statusKey === 'Shipped' ? ' active' : ''}" onclick="window.app.openFulfillmentBucketModal('Shipped', 'Shipped / In Transit', true)">Shipped (${shipCnt})</button><button type="button" class="fulfill-stage-pill${statusKey === 'Completed' ? ' active' : ''}" onclick="window.app.openFulfillmentBucketModal('Completed', 'Completed Orders', true)">Completed (${compCnt})</button></div>`;
+        const innerHtml = `<div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;"><strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(resolvedTitle)}</strong><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-fulfillment-bucket')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div>${stageTabsHTML}<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><span id="fulfillment-summary-count" style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${formatSummaryMeta(initSum)}</span><div style="text-align: right;"><strong id="fulfillment-summary-total" style="display: block; font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(initSum.sumTotal)}</strong>${showPending ? `<small id="fulfillment-summary-pending" style="display: block; font-size: 11px; font-weight: 700; color: ${initSum.pend > 0.5 ? 'var(--md-error)' : 'var(--md-success)'}; margin-top: 2px; font-variant-numeric: tabular-nums;">Pending: ${fmt(initSum.pend)}</small>` : ''}</div></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input id="fulfillment-bucket-search" type="text" value="${esc(prevQuery)}" placeholder="Search party, bill, or item..." autocomplete="off" oninput="if(window._filterFulfillmentBucketList) window._filterFulfillmentBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;"><span id="fulfillment-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('fulfillment-bucket-search'); if(i){i.value=''; i.blur();} if(window._filterFulfillmentBucketList) window._filterFulfillmentBucketList('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: ${prevQuery ? 'inline-flex' : 'none'};">close</span></div></div><ul id="fulfillment-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(initFiltered)}</ul></div>`;
         if (isAlreadyOpen && existingSheet) {
             existingSheet.innerHTML = innerHtml;
             if (existingSheet.firstElementChild) existingSheet.firstElementChild.scrollTop = prevScrollTop;
@@ -2811,31 +2766,30 @@ const app = {
                     </div>
                 </li>`;
             }).join('');
+        const matchAwaitingQuery = (x, term) => {
+            const dDisp = (window.Utils && window.Utils.formatDateDisplay && x.date) ? window.Utils.formatDateDisplay(x.date) : (x.date || '');
+            const itemTxt = Array.isArray(x.items) ? x.items.map(it => it.name || '').join(' ') : '';
+            const hay = `${x.supplierName || ''} ${x.orderNo || ''} ${x.poNo || ''} ${x.invoiceNo || ''} ${dDisp} ${x.grandTotal || ''} ${window.fmtINR ? window.fmtINR(x.grandTotal || 0) : ''} ${itemTxt}`;
+            return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+        };
         window._filterAwaitingDeliveryList = (q) => {
             const ul = document.getElementById('awaiting-delivery-results');
             if (!ul) return;
-            const term = String(q || '').trim().toLowerCase();
-            const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.supplierName || ''} ${x.orderNo || ''} ${x.poNo || ''} ${x.invoiceNo || ''}`));
+            const rawQ = String(q || '');
+            const clrBtn = document.getElementById('awaiting-delivery-search-clear');
+            if (clrBtn) clrBtn.style.display = rawQ.length > 0 ? 'inline-flex' : 'none';
+            const term = rawQ.trim().toLowerCase();
+            const filtered = !term ? list : list.filter(x => matchAwaitingQuery(x, term));
             ul.innerHTML = renderRows(filtered);
+            const fTotal = filtered.reduce((sum, p) => sum + (parseFloat(p.grandTotal) || 0), 0);
+            const cntEl = document.getElementById('awaiting-delivery-count');
+            const totEl = document.getElementById('awaiting-delivery-total');
+            if (cntEl) cntEl.textContent = `${filtered.length} Bill${filtered.length === 1 ? '' : 's'} Pending Receipt`;
+            if (totEl) totEl.textContent = fmt(fTotal);
         };
-        const initList = prevSearch ? list.filter(x => window.fuzzyMatch(prevSearch.trim().toLowerCase(), `${x.supplierName || ''} ${x.orderNo || ''} ${x.poNo || ''} ${x.invoiceNo || ''}`)) : list;
-        const innerHtml = `<div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;">
-                    <div class="sheet-sticky-glass sheet-sticky-flush">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                            <strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong>
-                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-awaiting-delivery')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);">
-                            <span style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${list.length} Bill${list.length === 1 ? '' : 's'} Pending Receipt</span>
-                            <strong style="font-size: 15px; font-weight: 800; color: #f57f17; font-variant-numeric: tabular-nums;">${fmt(total)}</strong>
-                        </div>
-                        <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
-                            <input type="text" value="${esc(prevSearch)}" placeholder="Search supplier or bill..." autocomplete="off" oninput="if(window._filterAwaitingDeliveryList) window._filterAwaitingDeliveryList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none;">
-                        </div>
-                    </div>
-                    <ul id="awaiting-delivery-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(initList)}</ul>
-                </div>`;
+        const initList = prevSearch ? list.filter(x => matchAwaitingQuery(x, prevSearch.trim().toLowerCase())) : list;
+        const initTotal = initList.reduce((sum, p) => sum + (parseFloat(p.grandTotal) || 0), 0);
+        const innerHtml = `<div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;"><strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; padding-right: 12px;">${esc(title)}</strong><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-awaiting-delivery')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; border-radius: 0; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><span id="awaiting-delivery-count" style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${initList.length} Bill${initList.length === 1 ? '' : 's'} Pending Receipt</span><strong id="awaiting-delivery-total" style="font-size: 15px; font-weight: 800; color: #f57f17; font-variant-numeric: tabular-nums;">${fmt(initTotal)}</strong></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input id="awaiting-delivery-search" type="text" value="${esc(prevSearch)}" placeholder="Search supplier, bill, or item..." autocomplete="off" oninput="if(window._filterAwaitingDeliveryList) window._filterAwaitingDeliveryList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;"><span id="awaiting-delivery-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('awaiting-delivery-search'); if(i){i.value=''; i.blur();} if(window._filterAwaitingDeliveryList) window._filterAwaitingDeliveryList('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: ${prevSearch ? 'inline-flex' : 'none'};">close</span></div></div><ul id="awaiting-delivery-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(initList)}</ul></div>`;
         if (isAlreadyOpen && existingSheet) {
             existingSheet.innerHTML = innerHtml;
             if (existingSheet.firstElementChild) existingSheet.firstElementChild.scrollTop = prevScrollTop;
@@ -2918,7 +2872,10 @@ const app = {
             const clearBtn = document.getElementById('overdue-bucket-search-clear');
             if (clearBtn) clearBtn.style.display = rawQ.length > 0 ? 'inline-flex' : 'none';
             const term = rawQ.trim().toLowerCase();
-            const filtered = !term ? list : list.filter(x => window.fuzzyMatch(term, `${x.customerName || ''} ${x.docNo || ''}`));
+            const filtered = !term ? list : list.filter(x => {
+                const hay = `${x.customerName || ''} ${x.docNo || ''} ${x.dateDisplay || ''} ${x.date || ''} ${x.balance || ''} ${window.fmtINR ? window.fmtINR(x.balance || 0) : ''} ${x.diffDays || 0}d`;
+                return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+            });
             ul.innerHTML = renderRows(filtered);
             const filteredTotal = filtered.reduce((sum, x) => sum + (parseFloat(x.balance) || 0), 0);
             const countEl = document.getElementById('overdue-bucket-count');
@@ -2949,7 +2906,7 @@ const app = {
                         <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
                             <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
                             <input id="overdue-bucket-search" type="text" placeholder="Search party or invoice..." autocomplete="off" oninput="if(window._filterOverdueBucketList) window._filterOverdueBucketList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 34px;">
-                            <span id="overdue-bucket-search-clear" role="button" tabindex="0" aria-label="Clear search" onclick="const inp=document.getElementById('overdue-bucket-search'); if(inp){ inp.value=''; inp.focus(); } if(window._filterOverdueBucketList) window._filterOverdueBucketList('');" style="display: none; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 999px; align-items: center; justify-content: center; color: var(--md-text-muted); cursor: pointer;"><span class="material-symbols-outlined" style="font-size: 18px;">close</span></span>
+                            <span id="overdue-bucket-search-clear" role="button" tabindex="0" aria-label="Clear search" onclick="const inp=document.getElementById('overdue-bucket-search'); if(inp){ inp.value=''; inp.blur(); } if(window._filterOverdueBucketList) window._filterOverdueBucketList('');" style="display: none; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 999px; align-items: center; justify-content: center; color: var(--md-text-muted); cursor: pointer;"><span class="material-symbols-outlined" style="font-size: 18px;">close</span></span>
                         </div>
                     </div>
                     <ul id="overdue-bucket-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(list)}</ul>
@@ -3063,6 +3020,8 @@ const app = {
             if (btnStock) btnStock.classList.toggle('is-active', activeTab === 'stock');
             if (btnImb) btnImb.classList.toggle('is-active-err', activeTab === 'imbalance');
             updateModalList();
+            const sc = document.getElementById('sheet-warehouse-capital')?.firstElementChild;
+            if (sc) sc.scrollTop = 0;
         };
         window._cycleWarehouseCapitalSort = () => {
             const order = ['value', 'qty', 'name'];
@@ -3098,7 +3057,7 @@ const app = {
                     <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
                         <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
                         <input type="text" id="warehouse-capital-search" value="${esc(prevSearch)}" placeholder="Search product..." autocomplete="off" oninput="if(window._filterWarehouseCapitalList) window._filterWarehouseCapitalList(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;">
-                        <span id="wc-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('warehouse-capital-search'); if(i){i.value=''; i.focus();} if(window._filterWarehouseCapitalList) window._filterWarehouseCapitalList('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: ${prevSearch ? 'inline-flex' : 'none'};">close</span>
+                        <span id="wc-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('warehouse-capital-search'); if(i){i.value=''; i.blur();} if(window._filterWarehouseCapitalList) window._filterWarehouseCapitalList('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: ${prevSearch ? 'inline-flex' : 'none'};">close</span>
                     </div>
                 </div>
                 <ul id="warehouse-capital-results" style="margin: 0; padding: 0 0 16px 0; border: none; list-style: none; display: flex; flex-direction: column;">${renderRows(initFiltered, initIsImb)}</ul>
@@ -3187,7 +3146,7 @@ const app = {
                     <ul style="margin: 0; padding: 0; border: none; list-style: none;">${rowsHtml}</ul>
                 </div>
                 <div style="padding: 12px 16px; border-top: 1px solid var(--md-outline-variant); background: var(--md-surface); flex-shrink: 0;">
-                    <button type="button" class="btn-primary tap-target" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-profit-breakdown'); if(window._openFullPnLFromModal) window._openFullPnLFromModal();" style="width: 100%; height: 44px; border-radius: 10px; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                    <button type="button" class="btn-primary tap-target" onclick="if(window._openFullPnLFromModal) window._openFullPnLFromModal();" style="width: 100%; height: 44px; border-radius: 10px; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px;">
                         <span class="material-symbols-outlined" style="font-size: 19px;">monitoring</span> Open Full P&amp;L Report
                     </button>
                 </div>
@@ -3244,15 +3203,30 @@ const app = {
             const lastBackup = parseInt(localStorage.getItem(`sollo_last_backup_${syncFirmId}`) || localStorage.getItem('sollo_last_backup')) || 0;
             let pendingCount = 0;
             
-            const stores = ['sales', 'purchases', 'receipts', 'expenses', 'items', 'ledgers', 'adjustments', 'trash'];
-            
-            for (const store of stores) {
-                const records = await window.getAllRecords(store, 'firmId', syncFirmId).catch(() => []);
-                pendingCount += records.filter(r => {
-                    if (!r._lastModified) return lastBackup === 0;
-                    return new Date(r._lastModified).getTime() > lastBackup;
-                }).length;
-            }
+            const raw = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : {};
+            const storeMap = [
+                ['sales', raw.sales],
+                ['purchases', raw.purchases],
+                ['receipts', raw.cashbook],
+                ['expenses', raw.expenses],
+                ['items', raw.items],
+                ['ledgers', raw.ledgers],
+                ['adjustments', raw.adjustments],
+                ['trash', raw.trash]
+            ];
+            const lists = await Promise.all(storeMap.map(([store, cached]) =>
+                Array.isArray(cached) ? Promise.resolve(cached) : window.getAllRecords(store, 'firmId', syncFirmId).catch(() => [])
+            ));
+            lists.forEach(records => {
+                for (let i = 0; i < records.length; i++) {
+                    const r = records[i];
+                    if (!r._lastModified) {
+                        if (lastBackup === 0) pendingCount++;
+                    } else if (new Date(r._lastModified).getTime() > lastBackup) {
+                        pendingCount++;
+                    }
+                }
+            });
 
             const statusEl = document.getElementById('cloud-status-tab');
             if (statusEl) {
@@ -3301,11 +3275,13 @@ const app = {
             
             // ENTERPRISE FIX: Prevent RAM crashes by making IndexedDB filter the active firm BEFORE it hits memory!
             const activeFirmId = app.state.firmId;
-            const allItems = await window.getAllRecords('items', 'firmId', activeFirmId);
-            const allSales = await window.getAllRecords('sales', 'firmId', activeFirmId);
-            const allPurchases = await window.getAllRecords('purchases', 'firmId', activeFirmId);
-            const allExpenses = await window.getAllRecords('expenses', 'firmId', activeFirmId);
-            const allAdjustments = await window.getAllRecords('adjustments', 'firmId', activeFirmId);
+            const [allItems, allSales, allPurchases, allExpenses, allAdjustments] = await Promise.all([
+                window.getAllRecords('items', 'firmId', activeFirmId),
+                window.getAllRecords('sales', 'firmId', activeFirmId),
+                window.getAllRecords('purchases', 'firmId', activeFirmId),
+                window.getAllRecords('expenses', 'firmId', activeFirmId),
+                window.getAllRecords('adjustments', 'firmId', activeFirmId)
+            ]);
             const origSnapMap = {};
             for (let i of allItems) {
                 origSnapMap[i.id] = { s: safeMoney(i.stock), g: safeMoney(i.stockGst), n: safeMoney(i.stockNonGst), b: safeMoney(i.buyPrice) };
@@ -3436,13 +3412,15 @@ const app = {
         try {
             let cleaned = false;
             const activeFirmId = app.state.firmId;
-            const ledgers = (await getAllRecords('ledgers', 'firmId', activeFirmId).catch(() => [])) || [];
-            const allAccounts = (await getAllRecords('accounts').catch(() => [])) || [];
-            const accounts = allAccounts.filter(a => a.firmId === activeFirmId);
-            const sales = (await getAllRecords('sales', 'firmId', activeFirmId).catch(() => [])) || [];
-            const purchases = (await getAllRecords('purchases', 'firmId', activeFirmId).catch(() => [])) || [];
-            const receipts = (await getAllRecords('receipts', 'firmId', activeFirmId).catch(() => [])) || [];
-            const expenses = (await getAllRecords('expenses', 'firmId', activeFirmId).catch(() => [])) || [];
+            const [ledgers, allAccounts, sales, purchases, receipts, expenses] = await Promise.all([
+                getAllRecords('ledgers', 'firmId', activeFirmId).catch(() => []),
+                getAllRecords('accounts').catch(() => []),
+                getAllRecords('sales', 'firmId', activeFirmId).catch(() => []),
+                getAllRecords('purchases', 'firmId', activeFirmId).catch(() => []),
+                getAllRecords('receipts', 'firmId', activeFirmId).catch(() => []),
+                getAllRecords('expenses', 'firmId', activeFirmId).catch(() => [])
+            ]);
+            const accounts = (allAccounts || []).filter(a => a.firmId === activeFirmId);
 
             let batchPuts = [];
             let batchDeletes = [];
@@ -8858,7 +8836,7 @@ if (data.id && splitConfirmed) {
                 const clr = document.getElementById('da-rec-search-clear');
                 if (clr) clr.style.display = term ? 'inline-flex' : 'none';
                 const filtered = !term ? recs : recs.filter(r => {
-                    const hay = `${r.title} ${r.docNo} ${r.sub} ${r.date} ${fmtDate(r.date)}`;
+                    const hay = `${r.title} ${r.docNo} ${r.sub} ${r.date} ${fmtDate(r.date)} ${r.amount} ${fmt(Math.abs(r.amount))}`;
                     return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
                 });
                 host.innerHTML = renderRecRows(filtered);
@@ -8868,7 +8846,7 @@ if (data.id && splitConfirmed) {
                 if (cntEl) cntEl.textContent = `${filtered.length} Record${filtered.length === 1 ? '' : 's'} • ${badgeTxt}`;
                 if (totEl) totEl.textContent = fmt(fTotal);
             };
-            const recHtml = `<div id="sheet-deep-analytics-records" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;"><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 16.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(entry.name)}</strong><small id="da-rec-sub-count" style="display: block; font-size: 11.5px; color: var(--md-text-muted); margin-top: 2px;">${recs.length} Record${recs.length === 1 ? '' : 's'} • ${esc(badgeTxt)}</small></div><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-deep-analytics-records')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; margin: 0 -16px 12px -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><strong id="da-rec-summary-total" style="font-size: 15px; font-weight: 800; color: ${sec.color}; font-variant-numeric: tabular-nums;">${fmt(entry.total)}</strong><button type="button" class="da-pill-btn" onclick="${ledgerClick}">Full Ledger</button></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input id="da-rec-search-input" type="text" placeholder="Search records..." autocomplete="off" oninput="if(window._filterDeepAnalyticsRecords) window._filterDeepAnalyticsRecords(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;"><span id="da-rec-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('da-rec-search-input'); if(i){i.value=''; i.focus();} if(window._filterDeepAnalyticsRecords) window._filterDeepAnalyticsRecords('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: none;">close</span></div></div><div id="deep-analytics-records-list" style="padding-bottom: 18px;">${renderRecRows(recs)}</div></div></div>`;
+            const recHtml = `<div id="sheet-deep-analytics-records" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;"><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 16.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(entry.name)}</strong><small id="da-rec-sub-count" style="display: block; font-size: 11.5px; color: var(--md-text-muted); margin-top: 2px;">${recs.length} Record${recs.length === 1 ? '' : 's'} • ${esc(badgeTxt)}</small></div><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-deep-analytics-records')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; margin: 0 -16px 12px -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><strong id="da-rec-summary-total" style="font-size: 15px; font-weight: 800; color: ${sec.color}; font-variant-numeric: tabular-nums;">${fmt(entry.total)}</strong><button type="button" class="da-pill-btn" onclick="${ledgerClick}">Full Ledger</button></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input id="da-rec-search-input" type="text" placeholder="Search records..." autocomplete="off" oninput="if(window._filterDeepAnalyticsRecords) window._filterDeepAnalyticsRecords(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;"><span id="da-rec-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('da-rec-search-input'); if(i){i.value=''; i.blur();} if(window._filterDeepAnalyticsRecords) window._filterDeepAnalyticsRecords('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: none;">close</span></div></div><div id="deep-analytics-records-list" style="padding-bottom: 18px;">${renderRecRows(recs)}</div></div></div>`;
             document.body.insertAdjacentHTML('beforeend', recHtml);
             if (window.UI) window.UI.openBottomSheet('sheet-deep-analytics-records', triggerEl);
         };
@@ -8908,7 +8886,10 @@ if (data.id && splitConfirmed) {
                 const term = String(q || '').trim().toLowerCase();
                 const clr = document.getElementById('da-all-search-clear');
                 if (clr) clr.style.display = term ? 'inline-flex' : 'none';
-                const filtered = !term ? sec.items : sec.items.filter(r => window.fuzzyMatch ? window.fuzzyMatch(term, r.name) : String(r.name || '').toLowerCase().includes(term));
+                const filtered = !term ? sec.items : sec.items.filter(r => {
+                    const hay = `${r.name || ''} ${r.uom || ''} ${r.total || ''} ${fmt(r.total)}`;
+                    return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+                });
                 host.innerHTML = renderRankRows(secKey, filtered, true);
                 const fTotal = filtered.reduce((sum, r) => sum + (parseFloat(r.total) || 0), 0);
                 const cntEl = document.getElementById('da-all-summary-count');
@@ -8916,7 +8897,7 @@ if (data.id && splitConfirmed) {
                 if (cntEl) cntEl.textContent = `${filtered.length} Item${filtered.length === 1 ? '' : 's'} • ${badgeTxt}`;
                 if (totEl) totEl.textContent = fmt(fTotal);
             };
-            const allHtml = `<div id="sheet-deep-analytics-all" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;"><strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(sec.allTitle)}</strong><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-deep-analytics-all')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><span id="da-all-summary-count" style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${sec.items.length} Item${sec.items.length === 1 ? '' : 's'} • ${esc(badgeTxt)}</span><strong id="da-all-summary-total" style="font-size: 15px; font-weight: 800; color: ${sec.color}; font-variant-numeric: tabular-nums;">${fmt(secTotal)}</strong></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input id="da-all-search-input" type="text" placeholder="Search..." autocomplete="off" oninput="if(window._filterDeepAnalyticsAll) window._filterDeepAnalyticsAll(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;"><span id="da-all-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('da-all-search-input'); if(i){i.value=''; i.focus();} if(window._filterDeepAnalyticsAll) window._filterDeepAnalyticsAll('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: none;">close</span></div></div><div id="deep-analytics-all-list" style="padding-bottom: 18px;">${renderRankRows(secKey, sec.items, true)}</div></div></div>`;
+            const allHtml = `<div id="sheet-deep-analytics-all" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;"><strong style="font-size: 17px; font-weight: 700; color: var(--md-on-surface); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(sec.allTitle)}</strong><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-deep-analytics-all')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; margin: 0 -16px 12px -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><span id="da-all-summary-count" style="font-size: 12px; font-weight: 600; color: var(--md-text-muted);">${sec.items.length} Item${sec.items.length === 1 ? '' : 's'} • ${esc(badgeTxt)}</span><strong id="da-all-summary-total" style="font-size: 15px; font-weight: 800; color: ${sec.color}; font-variant-numeric: tabular-nums;">${fmt(secTotal)}</strong></div><div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;"><span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span><input id="da-all-search-input" type="text" placeholder="Search..." autocomplete="off" oninput="if(window._filterDeepAnalyticsAll) window._filterDeepAnalyticsAll(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; padding-right: 36px;"><span id="da-all-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('da-all-search-input'); if(i){i.value=''; i.blur();} if(window._filterDeepAnalyticsAll) window._filterDeepAnalyticsAll('');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--md-outline); cursor: pointer; display: none;">close</span></div></div><div id="deep-analytics-all-list" style="padding-bottom: 18px;">${renderRankRows(secKey, sec.items, true)}</div></div></div>`;
             document.body.insertAdjacentHTML('beforeend', allHtml);
             if (window.UI) window.UI.openBottomSheet('sheet-deep-analytics-all', triggerEl);
         };
@@ -8965,32 +8946,41 @@ if (data.id && splitConfirmed) {
         const docType = String(record.documentType || '').toLowerCase();
         const docName = isSale
             ? (docType === 'return' ? 'Credit Note' : (docType === 'quotation' || docType === 'estimate' ? 'Quotation' : (docType === 'proforma' ? 'Proforma Invoice' : (record.status === 'Open' ? 'Sales Order' : 'Invoice'))))
-            : (docType === 'return' ? 'Debit Note' : 'Purchase Order');
+            : (docType === 'return' ? 'Debit Note' : (record.status === 'Open' ? 'Purchase Order' : 'Purchase Bill'));
         const docNo = record.invoiceNo || record.orderNo || record.poNo || 'Draft';
         const docDate = record.date ? ` (${window.Utils && window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(record.date) : record.date})` : '';
         const grandNum = Math.abs(parseFloat(record.grandTotal) || 0);
         const sharePartyId = isSale ? record.customerId : record.supplierId;
         const shareRefs = [...new Set([record.orderNo, record.invoiceNo, record.poNo, record.id].filter(Boolean).map(String))];
+        const [shareReceiptsRes, shareDocsRes, firmData] = await Promise.all([
+            window.getAllRecords('receipts', 'firmId', app.state.firmId).catch(() => []),
+            docType !== 'return' ? window.getAllRecords(storeName, 'firmId', app.state.firmId).catch(() => []) : Promise.resolve([]),
+            window.getRecordById('businessProfile', app.state.firmId).catch(() => null)
+        ]);
         let paidNum = 0;
-        const shareReceipts = (await window.getAllRecords('receipts', 'firmId', app.state.firmId).catch(() => [])) || [];
-        shareReceipts.forEach(c => {
+        (shareReceiptsRes || []).forEach(c => {
             if (sharePartyId && c.ledgerId && String(c.ledgerId) !== String(sharePartyId)) return;
             const legacyRef = c.invoiceRef || c.linkedInvoice;
             if (!legacyRef) return;
             const refs = String(legacyRef).split(',').map(r => r.trim()).filter(Boolean);
             if (refs.some(r => shareRefs.includes(r))) {
                 let allocAmt = 0;
+                let hasExplicitAlloc = false;
                 if (c.allocationMap) {
-                    shareRefs.forEach(uRef => { if (c.allocationMap[uRef] !== undefined) allocAmt += parseFloat(c.allocationMap[uRef]) || 0; });
+                    shareRefs.forEach(uRef => {
+                        if (c.allocationMap[uRef] !== undefined) {
+                            hasExplicitAlloc = true;
+                            allocAmt += parseFloat(c.allocationMap[uRef]) || 0;
+                        }
+                    });
                 }
-                if (allocAmt === 0) allocAmt = (parseFloat(c.amount) || 0) / (refs.length || 1);
+                if (!hasExplicitAlloc) allocAmt = (parseFloat(c.amount) || 0) / (refs.length || 1);
                 const sign = isSale ? (c.type === 'in' ? 1 : -1) : (c.type === 'out' ? 1 : -1);
                 paidNum += (allocAmt * sign);
             }
         });
         if (docType !== 'return') {
-            const shareDocs = (await window.getAllRecords(storeName, 'firmId', app.state.firmId).catch(() => [])) || [];
-            shareDocs.forEach(d => {
+            (shareDocsRes || []).forEach(d => {
                 if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo && shareRefs.includes(String(d.orderNo))) {
                     paidNum += Math.abs(parseFloat(d.grandTotal) || 0);
                 }
@@ -8998,7 +8988,6 @@ if (data.id && splitConfirmed) {
         }
         const dueNum = Math.max(0, grandNum - paidNum);
         const amt = grandNum.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        const firmData = await window.getRecordById('businessProfile', app.state.firmId);
         const firmName = (firmData && firmData.name) ? firmData.name.trim() : 'Our Team';
         
         const isBillOfSupply = record.invoiceType === 'Non-GST';
@@ -9085,20 +9074,20 @@ if (data.id && splitConfirmed) {
 
         // NEW: Calculate true total paid (Instant + Manual) to link it to the PDF
         // ENTERPRISE FIX: Stop the PDF Generator from freezing by scoping the database lookup!
-        const receipts = await getAllRecords('receipts', 'firmId', app.state.firmId);
-        // FIX: Match against ALL references so the printed PDF never misses a cross-linked payment!
+        const [receiptsRes, allDocsRes] = await Promise.all([
+            getAllRecords('receipts', 'firmId', app.state.firmId).catch(() => []),
+            getAllRecords(storeName, 'firmId', app.state.firmId).catch(() => [])
+        ]);
+        const receipts = receiptsRes || [];
+        const allDocs = allDocsRes || [];
         const uniqueRefs = [...new Set([record.orderNo, record.invoiceNo, record.poNo, record.id].filter(Boolean).map(String))];
         const partyId = type === 'sales' ? record.customerId : record.supplierId;
-        
         let totalPaid = 0;
-        let linkedReceipts = []; // NEW: Array to hold the detailed receipts
-        
+        let linkedReceipts = [];
         receipts.forEach(r => {
-            if (r.ledgerId === partyId && r.firmId === app.state.firmId) {
-                const refs = String(r.invoiceRef || '').split(',').map(x => x.trim());
+            if (String(r.ledgerId || '') === String(partyId || '') && String(r.firmId || '') === String(app.state.firmId || '')) {
+                const refs = String(r.invoiceRef || r.linkedInvoice || '').split(',').map(x => x.trim()).filter(Boolean);
                 if (refs.some(ref => uniqueRefs.includes(ref))) {
-                    
-                    // 🚨 ENTERPRISE FIX: Read exact Database Allocation Map for PDFs!
                     let splitAmt = 0;
                     let hasExplicitAlloc = false;
                     if (r.allocationMap) {
@@ -9110,34 +9099,28 @@ if (data.id && splitConfirmed) {
                         });
                     }
                     if (!hasExplicitAlloc) {
-                        splitAmt = (parseFloat(r.amount) || 0) / (refs.length || 1); // Legacy Fallback
+                        splitAmt = (parseFloat(r.amount) || 0) / (refs.length || 1);
                     }
-
                     const isRefund = type === 'sales' ? r.type === 'out' : r.type === 'in';
                     const signedSplit = isRefund ? -splitAmt : splitAmt;
                     totalPaid += signedSplit;
-                    
-                    // Clone the receipt so we can safely alter the displayed amount on the PDF
                     const clonedReceipt = { ...r, amount: signedSplit, trueSplitAmt: signedSplit };
                     linkedReceipts.push(clonedReceipt);
                 }
             }
         });
-
-        // STRICT ERP LOGIC: Add Returns/Credit Notes so the printed PDF doesn't demand fake money!
-        const allDocs = await getAllRecords(storeName, 'firmId', app.state.firmId);
         let totalReturned = 0;
+        const isSalesPdf = type === 'sales';
         allDocs.forEach(d => {
-            const retPartyId = type === 'sales' ? d.customerId : d.supplierId;
-            if (d.firmId === app.state.firmId && String(retPartyId) === String(partyId) && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled') {
+            const retPartyId = isSalesPdf ? d.customerId : d.supplierId;
+            if (String(d.firmId || '') === String(app.state.firmId || '') && String(retPartyId || '') === String(partyId || '') && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled') {
                 if (uniqueRefs.includes(String(d.orderNo || ''))) {
                     const retAmt = Math.abs(parseFloat(d.grandTotal) || 0);
                     totalReturned += retAmt;
-                    // Push the return into the receipts array so it prints on the PDF as an offset payment!
                     linkedReceipts.push({
-                        receiptNo: d.orderNo ? 'CN-' + d.orderNo : 'Credit Note',
+                        receiptNo: d.orderNo ? (isSalesPdf ? 'CN-' : 'DN-') + d.orderNo : (isSalesPdf ? 'Credit Note' : 'Debit Note'),
                         date: d.date,
-                        mode: 'Return / Credit',
+                        mode: isSalesPdf ? 'Return / Credit' : 'Return / Debit',
                         amount: retAmt
                     });
                 }
@@ -10581,19 +10564,25 @@ if (data.id && splitConfirmed) {
         const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
         const isSale = docType === 'sales';
-        const netTotal = list.reduce((acc, d) => {
-            if (d.status === 'Cancelled') return acc;
-            const mult = d.documentType === 'return' ? -1 : 1;
-            return acc + (Math.abs(parseFloat(d.grandTotal) || 0) * mult);
-        }, 0);
-        const netTax = list.reduce((acc, d) => {
-            if (d.status === 'Cancelled') return acc;
-            const mult = d.documentType === 'return' ? -1 : 1;
-            return acc + (getTax(d) * mult);
-        }, 0);
+        const gstSheet = document.getElementById('sheet-gst-drilldown');
+        if (gstSheet && gstSheet.firstElementChild) gstSheet.firstElementChild.scrollTop = 0;
+        const updateSummary = (rows) => {
+            const netTotal = rows.reduce((acc, d) => {
+                if (d.status === 'Cancelled') return acc;
+                const mult = d.documentType === 'return' ? -1 : 1;
+                return acc + (Math.abs(parseFloat(d.grandTotal) || 0) * mult);
+            }, 0);
+            const netTax = rows.reduce((acc, d) => {
+                if (d.status === 'Cancelled') return acc;
+                const mult = d.documentType === 'return' ? -1 : 1;
+                return acc + (getTax(d) * mult);
+            }, 0);
+            const sumEl = document.getElementById('gst-drill-summary');
+            if (sumEl) sumEl.innerHTML = `<span style="font-weight:600;color:var(--md-text-muted);">${rows.length} ${rows.length === 1 ? 'Bill' : 'Bills'} &middot; ${esc(report.periodLabel || report.month)}</span><strong style="color:var(--md-primary);font-variant-numeric:tabular-nums;">Tax: ${fmt(netTax)} &middot; ${fmt(netTotal)}</strong>`;
+        };
         document.getElementById('gst-drill-title').textContent = title;
-        document.getElementById('gst-drill-summary').innerHTML = `<span style="font-weight:600;color:var(--md-text-muted);">${list.length} ${list.length === 1 ? 'Bill' : 'Bills'} &middot; ${esc(report.periodLabel || report.month)}</span><strong style="color:var(--md-primary);font-variant-numeric:tabular-nums;">Tax: ${fmt(netTax)} &middot; ${fmt(netTotal)}</strong>`;
         const renderRows = (rows) => {
+            updateSummary(rows);
             const ul = document.getElementById('gst-drill-results');
             if (!ul) return;
             if (!rows.length) {
@@ -10632,7 +10621,7 @@ if (data.id && splitConfirmed) {
                 const q = sIn.value.trim();
                 if (cBtn) cBtn.classList.toggle('hidden', !q);
                 const filtered = !q ? list : list.filter(d => {
-                    const hay = `${isSale ? d.customerName : d.supplierName} ${d.invoiceNo || ''} ${d.poNo || ''} ${d.orderNo || ''} ${getGst(d, isSale)} ${fmtDate(d.date)}`;
+                    const hay = `${isSale ? d.customerName : d.supplierName} ${d.invoiceNo || ''} ${d.poNo || ''} ${d.orderNo || ''} ${getGst(d, isSale)} ${fmtDate(d.date)} ${d.grandTotal || ''} ${fmt(Math.abs(parseFloat(d.grandTotal) || 0))} ${fmt(getTax(d))}`;
                     return window.fuzzyMatch ? window.fuzzyMatch(q, hay) : hay.toLowerCase().includes(q.toLowerCase());
                 });
                 renderRows(filtered);
@@ -10640,7 +10629,7 @@ if (data.id && splitConfirmed) {
         }
         if (cBtn) {
             cBtn.onclick = () => {
-                if (sIn) sIn.value = '';
+                if (sIn) { sIn.value = ''; sIn.blur(); }
                 cBtn.classList.add('hidden');
                 renderRows(list);
             };
@@ -11419,10 +11408,13 @@ if (data.id && splitConfirmed) {
             const rankedCats = Object.entries(catMap).sort((a, b) => b[1].amt - a[1].amt);
             if (rankedCats.length === 0) return window.Utils ? window.Utils.showToast("⚠️ No expenses found in this date range.") : null;
             if (window.Utils) window.Utils.showToast("Generating Document Preview... ⏳");
-            const biz = await window.getRecordById('businessProfile', app.state.firmId) || {};
-            const allAccounts = (await window.getAllRecords('accounts').catch(() => [])) || [];
-            const allSales = (await window.getAllRecords('sales', 'firmId', app.state.firmId).catch(() => [])) || [];
-            const allPurchases = (await window.getAllRecords('purchases', 'firmId', app.state.firmId).catch(() => [])) || [];
+            const [bizRes, allAccounts, allSales, allPurchases] = await Promise.all([
+                window.getRecordById('businessProfile', app.state.firmId).catch(() => null),
+                window.getAllRecords('accounts').catch(() => []),
+                window.getAllRecords('sales', 'firmId', app.state.firmId).catch(() => []),
+                window.getAllRecords('purchases', 'firmId', app.state.firmId).catch(() => [])
+            ]);
+            const biz = bizRes || {};
             const brandColor = localStorage.getItem('sollo_brand_color') && localStorage.getItem('sollo_brand_color') !== '#000000' ? localStorage.getItem('sollo_brand_color') : '#0061a4';
             const bizLoc = [biz.address, biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
             const fmt = (n) => '₹' + (parseFloat(n) || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -12513,11 +12505,13 @@ if (data.id && splitConfirmed) {
         
         if (window.Utils) window.Utils.showToast("Reversing Timeline... ⏳");
         
-        const items = await window.getAllRecords('items', 'firmId', app.state.firmId);
-        const sales = await window.getAllRecords('sales', 'firmId', app.state.firmId);
-        const purchases = await window.getAllRecords('purchases', 'firmId', app.state.firmId);
-        const adjustments = await window.getAllRecords('adjustments', 'firmId', app.state.firmId);
-        const expenses = await window.getAllRecords('expenses', 'firmId', app.state.firmId);
+        const [items, sales, purchases, adjustments, expenses] = await Promise.all([
+            window.getAllRecords('items', 'firmId', app.state.firmId),
+            window.getAllRecords('sales', 'firmId', app.state.firmId),
+            window.getAllRecords('purchases', 'firmId', app.state.firmId),
+            window.getAllRecords('adjustments', 'firmId', app.state.firmId),
+            window.getAllRecords('expenses', 'firmId', app.state.firmId)
+        ]);
         
         let totalValuation = 0;
         let csvContent = `SOLLO ERP - HISTORICAL STOCK VALUATION AS OF ${targetDateStr}\n\nItem Name,Historical Stock,Buy Price,Total Value\n`;
@@ -13560,30 +13554,39 @@ if (data.id && splitConfirmed) {
                         <div id="pnl-sub-summary" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;margin:0 -16px 12px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);"></div>
                         <div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;">
                             <span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span>
-                            <input type="text" id="pnl-sub-search" placeholder="Search..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window._filterPnlSubList) window._filterPnlSubList(this.value)" style="width:100%;border:none;font-size:15.5px;background:transparent;outline:none;">
+                            <input type="text" id="pnl-sub-search" placeholder="Search..." autocomplete="off" autocorrect="off" spellcheck="false" oninput="if(window._filterPnlSubList) window._filterPnlSubList(this.value)" style="width:100%;border:none;font-size:15.5px;background:transparent;outline:none;padding-right:36px;">
+                            <span id="pnl-sub-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('pnl-sub-search'); if(i){i.value=''; i.blur();} if(window._filterPnlSubList) window._filterPnlSubList('');" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--md-outline);cursor:pointer;display:none;">close</span>
                         </div>
                     </div>
                     <ul id="pnl-sub-list" style="margin:0;padding:0 0 16px 0;border:none;list-style:none;display:flex;flex-direction:column;"></ul>
                 </div>
             </div>`;
             document.body.insertAdjacentHTML('beforeend', shell);
+            sheet = document.getElementById('sheet-pnl-subdetail');
         }
+        if (sheet && sheet.firstElementChild) sheet.firstElementChild.scrollTop = 0;
         const titleEl = document.getElementById('pnl-sub-title');
         const subEl = document.getElementById('pnl-sub-subtitle');
         const sumEl = document.getElementById('pnl-sub-summary');
         const listEl = document.getElementById('pnl-sub-list');
         const searchEl = document.getElementById('pnl-sub-search');
+        const clearEl = document.getElementById('pnl-sub-search-clear');
         if (searchEl) searchEl.value = '';
+        if (clearEl) clearEl.style.display = 'none';
         if (kind === 'customer') {
             const c = m.customers[key];
             if (!c) return;
             const bills = (c.billList || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
             titleEl.textContent = c.name;
-            subEl.textContent = `${m.label} • ${bills.length} ${bills.length === 1 ? 'Bill' : 'Bills'}`;
-            if (searchEl) searchEl.placeholder = 'Search bill no or date...';
-            const isLoss = c.profit < 0;
-            const pClr = isLoss ? 'var(--md-error)' : 'var(--md-success)';
-            sumEl.innerHTML = `<span style="font-size:12px;color:var(--md-text-muted);font-weight:600;">Sales ${fmt(c.revenue)}</span><strong style="font-size:14px;font-weight:800;color:${pClr};font-variant-numeric:tabular-nums;">Profit ${isLoss ? '' : '+'}${fmt(c.profit)}</strong>`;
+            if (searchEl) searchEl.placeholder = 'Search bill no, date or amount...';
+            const updateCustHeader = (rows) => {
+                const fRev = rows.reduce((s, b) => s + (parseFloat(b.revenue) || 0), 0);
+                const fProf = rows.reduce((s, b) => s + (parseFloat(b.profit) || 0), 0);
+                const isLoss = fProf < 0;
+                const pClr = isLoss ? 'var(--md-error)' : 'var(--md-success)';
+                subEl.textContent = `${m.label} • ${rows.length} ${rows.length === 1 ? 'Bill' : 'Bills'}`;
+                sumEl.innerHTML = `<span style="font-size:12px;color:var(--md-text-muted);font-weight:600;">Sales ${fmt(fRev)}</span><strong style="font-size:14px;font-weight:800;color:${pClr};font-variant-numeric:tabular-nums;">Profit ${isLoss ? '' : '+'}${fmt(fProf)}</strong>`;
+            };
             const renderBills = (rows) => !rows.length
                 ? '<li style="padding:36px 16px;text-align:center;color:var(--md-text-muted);font-size:13px;">No matching bills found.</li>'
                 : rows.map(b => {
@@ -13602,10 +13605,16 @@ if (data.id && splitConfirmed) {
                         </div>
                     </li>`;
                 }).join('');
+            updateCustHeader(bills);
             listEl.innerHTML = renderBills(bills);
             window._filterPnlSubList = (q) => {
                 const t = String(q || '').trim().toLowerCase();
-                const filtered = !t ? bills : bills.filter(b => (window.fuzzyMatch ? window.fuzzyMatch(t, `${b.billNo} ${b.orderNo || ''} ${fmtDate(b.date)} ${b.invoiceType}`) : `${b.billNo} ${b.orderNo || ''} ${fmtDate(b.date)}`.toLowerCase().includes(t)));
+                if (clearEl) clearEl.style.display = t ? 'inline-flex' : 'none';
+                const filtered = !t ? bills : bills.filter(b => {
+                    const hay = `${b.billNo} ${b.orderNo || ''} ${fmtDate(b.date)} ${b.invoiceType} ${b.revenue} ${fmt(b.revenue)} ${b.profit} ${fmt(b.profit)}`;
+                    return window.fuzzyMatch ? window.fuzzyMatch(t, hay) : hay.toLowerCase().includes(t);
+                });
+                updateCustHeader(filtered);
                 listEl.innerHTML = renderBills(filtered);
             };
         } else {
@@ -13613,9 +13622,12 @@ if (data.id && splitConfirmed) {
             if (!e) return;
             const entries = (e.entries || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
             titleEl.textContent = e.name;
-            subEl.textContent = `${m.label} • ${entries.length} ${entries.length === 1 ? 'Entry' : 'Entries'}`;
-            if (searchEl) searchEl.placeholder = 'Search note, bill/order no or party...';
-            sumEl.innerHTML = `<span style="font-size:12px;color:var(--md-text-muted);font-weight:600;">Category Total</span><strong style="font-size:14px;font-weight:800;color:var(--md-error);font-variant-numeric:tabular-nums;">${fmt(e.amt)}</strong>`;
+            if (searchEl) searchEl.placeholder = 'Search note, bill/order no or amount...';
+            const updateExpHeader = (rows) => {
+                const fAmt = rows.reduce((s, en) => s + (parseFloat(en.amt) || 0), 0);
+                subEl.textContent = `${m.label} • ${rows.length} ${rows.length === 1 ? 'Entry' : 'Entries'}`;
+                sumEl.innerHTML = `<span style="font-size:12px;color:var(--md-text-muted);font-weight:600;">Category Total</span><strong style="font-size:14px;font-weight:800;color:var(--md-error);font-variant-numeric:tabular-nums;">${fmt(fAmt)}</strong>`;
+            };
             const renderEntries = (rows) => !rows.length
                 ? '<li style="padding:36px 16px;text-align:center;color:var(--md-text-muted);font-size:13px;">No matching entries found.</li>'
                 : rows.map(en => {
@@ -13647,14 +13659,17 @@ if (data.id && splitConfirmed) {
                         <strong style="font-size:14px;font-weight:800;color:var(--md-error);flex-shrink:0;font-variant-numeric:tabular-nums;">${fmt(en.amt)}</strong>
                     </li>`;
                 }).join('');
+            updateExpHeader(entries);
             listEl.innerHTML = renderEntries(entries);
             window._filterPnlSubList = (q) => {
                 const t = String(q || '').trim().toLowerCase();
+                if (clearEl) clearEl.style.display = t ? 'inline-flex' : 'none';
                 const filtered = !t ? entries : entries.filter(en => {
                     const linkTxt = (en.linkedDocs || []).map(ld => typeof ld === 'string' ? ld : (ld.label || '')).join(' ');
-                    const hay = `${en.label || ''} ${en.note || ''} ${en.expNo || ''} ${en.mode || ''} ${linkTxt} ${fmtDate(en.date)}`;
+                    const hay = `${en.label || ''} ${en.note || ''} ${en.expNo || ''} ${en.mode || ''} ${linkTxt} ${fmtDate(en.date)} ${en.amt} ${fmt(en.amt)}`;
                     return window.fuzzyMatch ? window.fuzzyMatch(t, hay) : hay.toLowerCase().includes(t);
                 });
+                updateExpHeader(filtered);
                 listEl.innerHTML = renderEntries(filtered);
             };
         }
@@ -14881,10 +14896,13 @@ if (data.id && splitConfirmed) {
             else if (reportType === 'cashbook_summary') {
                 tableHeaders = ['Date', 'Voucher No.', 'Party / Description', 'Account', 'Money In', 'Money Out'];
                 
-                const receipts = (await window.getAllRecords('receipts', 'firmId', firmId) || []).filter(r => r.date >= fromDate && r.date <= toDate);
-                const cbSales = await window.getAllRecords('sales', 'firmId', firmId) || [];
-                const cbPurch = await window.getAllRecords('purchases', 'firmId', firmId) || [];
-                const cbExpenses = await window.getAllRecords('expenses', 'firmId', firmId) || [];
+                const [rawCbReceipts, cbSales, cbPurch, cbExpenses] = await Promise.all([
+                    window.getAllRecords('receipts', 'firmId', firmId).catch(() => []),
+                    window.getAllRecords('sales', 'firmId', firmId).catch(() => []),
+                    window.getAllRecords('purchases', 'firmId', firmId).catch(() => []),
+                    window.getAllRecords('expenses', 'firmId', firmId).catch(() => [])
+                ]);
+                const receipts = (rawCbReceipts || []).filter(r => r.date >= fromDate && r.date <= toDate);
                 receipts.sort((a,b) => window.Utils.safeDate(b.date) - window.Utils.safeDate(a.date));
                 let tIn = 0, tOut = 0;
                 receipts.forEach(r => {
@@ -15355,7 +15373,8 @@ window.triggerKhataReport = async () => {
                 </div>
                 <div class="search-container" style="position:relative; margin-bottom:0; flex-shrink:0;">
                     <span class="material-symbols-outlined" style="position:absolute; left:16px; top:50%; transform:translateY(-50%); color:var(--md-outline);">search</span>
-                    <input type="text" id="khata-party-search" placeholder="Search customer or supplier..." autocomplete="off" oninput="const t=this.value.trim().toLowerCase(); document.querySelectorAll('#khata-party-list > div').forEach(r=>{ const hit=!t||(window.fuzzyMatch?window.fuzzyMatch(t,r.textContent):r.textContent.toLowerCase().includes(t)); r.style.display=hit?'flex':'none'; });" style="width:100%; border:none; font-size:15.5px; background:transparent; outline:none;">
+                    <input type="text" id="khata-party-search" placeholder="Search customer or supplier..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.style.display=this.value?'inline-flex':'none';const t=this.value.trim().toLowerCase();let vis=0;document.querySelectorAll('#khata-party-list > div:not(#khata-party-empty)').forEach(r=>{const hit=!t||(window.fuzzyMatch?window.fuzzyMatch(t,r.textContent):r.textContent.toLowerCase().includes(t));r.style.display=hit?'flex':'none';if(hit)vis++;});const em=document.getElementById('khata-party-empty');if(em)em.style.display=vis===0?'block':'none';" style="width:100%; border:none; font-size:15.5px; background:transparent; outline:none; padding-right:36px;">
+                    <span id="khata-party-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('khata-party-search');if(i){i.value='';i.blur();i.oninput();}" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); font-size:18px; color:var(--md-outline); cursor:pointer; display:none;">close</span>
                 </div>
             </div>
             <div id="khata-party-list">
@@ -15371,6 +15390,7 @@ window.triggerKhataReport = async () => {
                         <span class="material-symbols-outlined" style="color:var(--md-text-muted); flex-shrink:0;">print</span>
                     </div>
                 `).join('')}
+                <div id="khata-party-empty" style="display:none; padding:28px 16px; text-align:center; font-size:13px; color:var(--md-text-muted);">No matching parties found.</div>
             </div>
         </div>
     </div>`;
@@ -16490,7 +16510,7 @@ window.app.showBSBreakdown = function(type, title, color, customAsOf) {
             }
             const escBs = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             html += `
-                <div class="m3-card ${rowClick ? 'tap-target' : ''}" ${rowClick} style="padding: 14px 16px; margin: 0; display: flex; justify-content: space-between; align-items: center; border-radius: 0; border: none; border-bottom: 1px solid var(--md-outline-variant); box-shadow: none; background: var(--md-surface); ${rowClick ? 'cursor: pointer;' : ''}">
+                <div class="m3-card ${rowClick ? 'tap-target' : ''}" data-amt="${parseFloat(item.amount) || 0}" ${rowClick} style="padding: 14px 16px; margin: 0; display: flex; justify-content: space-between; align-items: center; border-radius: 0; border: none; border-bottom: 1px solid var(--md-outline-variant); box-shadow: none; background: var(--md-surface); ${rowClick ? 'cursor: pointer;' : ''}">
                     <div style="flex: 1; min-width: 0; padding-right: 12px;">
                         <strong style="display: block; font-size: 15px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escBs(item.name)}</strong>
                         <small style="color: var(--md-text-muted);">${escBs(item.desc)}</small>
@@ -16499,8 +16519,11 @@ window.app.showBSBreakdown = function(type, title, color, customAsOf) {
                 </div>
             `;
         });
+        html += '<div id="bs-breakdown-empty" style="display: none; padding: 28px 16px; text-align: center; font-size: 13px; color: var(--md-text-muted);">No matching records found.</div>';
     }
     listEl.innerHTML = html;
+    const bsSheet = document.getElementById('sheet-bs-breakdown');
+    if (bsSheet && bsSheet.firstElementChild) bsSheet.firstElementChild.scrollTop = 0;
     const countEl = document.getElementById('bs-breakdown-count');
     if (countEl) countEl.innerText = `${data.length} ${data.length === 1 ? 'Record' : 'Records'}`;
     totalEl.innerText = '₹' + total.toLocaleString('en-IN', {minimumFractionDigits: 2});
@@ -16512,11 +16535,22 @@ window.app.showBSBreakdown = function(type, title, color, customAsOf) {
     }
     window._filterBsBreakdown = (q) => {
         const t = String(q || '').trim().toLowerCase();
+        let visCount = 0;
+        let visTotal = 0;
         Array.from(listEl.children).forEach(row => {
+            if (row.id === 'bs-breakdown-empty') return;
             const txt = (row.textContent || '').toLowerCase();
             const hit = !t || (window.fuzzyMatch ? window.fuzzyMatch(t, txt) : txt.includes(t));
             row.style.display = hit ? 'flex' : 'none';
+            if (hit && data.length > 0) {
+                visCount++;
+                visTotal += parseFloat(row.getAttribute('data-amt')) || 0;
+            }
         });
+        const emptyEl = document.getElementById('bs-breakdown-empty');
+        if (emptyEl) emptyEl.style.display = (data.length > 0 && visCount === 0) ? 'block' : 'none';
+        if (countEl) countEl.innerText = `${visCount} ${visCount === 1 ? 'Record' : 'Records'}`;
+        if (totalEl) totalEl.innerText = '₹' + visTotal.toLocaleString('en-IN', {minimumFractionDigits: 2});
     };
     if(window.UI) window.UI.openBottomSheet('sheet-bs-breakdown');
 };
@@ -16683,7 +16717,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;">
                         <div style="min-width: 0; flex: 1;">
                             <strong style="display: block; font-size: 16.5px; font-weight: 700; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(sheetTitle)}</strong>
-                            <small style="display: block; color: var(--md-text-muted); font-size: 11.5px; margin-top: 2px;">${esc(subMeta)} • ${rows.length} ${rows.length === 1 ? 'Entry' : 'Entries'}</small>
+                            <small id="bs-detail-subtitle" style="display: block; color: var(--md-text-muted); font-size: 11.5px; margin-top: 2px;">${esc(subMeta)} • ${rows.length} ${rows.length === 1 ? 'Entry' : 'Entries'}</small>
                         </div>
                         <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bs-detail')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
                     </div>
@@ -16696,11 +16730,11 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
                     </div>
                     <div class="search-container" style="position: relative; margin-bottom: 0; flex-shrink: 0;">
                         <span class="material-symbols-outlined" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--md-outline);">search</span>
-                        <input type="text" id="bs-detail-search" enterkeyhint="search" placeholder="Search bill, date, amount..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsDetail) window._filterBsDetail(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; box-sizing: border-box;">
-                        <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';}this.classList.add('hidden');if(window._filterBsDetail) window._filterBsDetail('');">close</span>
+                        <input type="text" id="bs-detail-search" enterkeyhint="search" placeholder="Search bill, date, amount..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.classList.toggle('hidden',!this.value);if(window._filterBsDetail) window._filterBsDetail(this.value)" style="width: 100%; border: none; font-size: 15.5px; background: transparent; outline: none; box-sizing: border-box; padding-right: 36px;">
+                        <span class="material-symbols-outlined tap-target hidden" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--md-outline); font-size: 18px; padding: 6px; cursor: pointer;" onclick="const i=this.previousElementSibling;if(i){i.value='';i.blur();}this.classList.add('hidden');if(window._filterBsDetail) window._filterBsDetail('');">close</span>
                     </div>
                 </div>
-                <div id="bs-detail-list" style="display: flex; flex-direction: column; gap: 0; padding-bottom: 18px;">${listHtml}</div>
+                <div id="bs-detail-list" style="display: flex; flex-direction: column; gap: 0; padding-bottom: 18px;">${listHtml}${rows.length > 0 ? '<div id="bs-detail-empty" style="display: none; padding: 28px 16px; text-align: center; font-size: 13px; color: var(--md-text-muted);">No matching transactions.</div>' : ''}</div>
             </div>
         </div>
     `;
@@ -16709,11 +16743,18 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
         const t = String(q || '').trim().toLowerCase();
         const listEl = document.getElementById('bs-detail-list');
         if (!listEl) return;
+        let visCount = 0;
         Array.from(listEl.children).forEach(row => {
+            if (row.id === 'bs-detail-empty') return;
             const txt = (row.textContent || '').toLowerCase();
             const hit = !t || (window.fuzzyMatch ? window.fuzzyMatch(t, txt) : txt.includes(t));
             row.style.display = hit ? 'flex' : 'none';
+            if (hit && rows.length > 0) visCount++;
         });
+        const emptyEl = document.getElementById('bs-detail-empty');
+        if (emptyEl) emptyEl.style.display = (rows.length > 0 && visCount === 0) ? 'block' : 'none';
+        const subEl = document.getElementById('bs-detail-subtitle');
+        if (subEl) subEl.textContent = `${subMeta} • ${visCount} ${visCount === 1 ? 'Entry' : 'Entries'}`;
     };
     if (window.UI) window.UI.openBottomSheet('sheet-bs-detail');
 };

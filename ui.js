@@ -371,12 +371,14 @@ const UI = {
         const systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
 
         // 🚨 BUG FIX: Respect the user's manual choice FIRST. If none exists, fallback to the OS!
+        const spEl = document.getElementById('splash-screen');
+        const splashActive = !!(spEl && !spEl.classList.contains('hidden') && !spEl.classList.contains('fade-out'));
         if (savedTheme === 'dark' || (!savedTheme && systemPrefersDark)) {
             document.body.classList.add('dark-mode');
-            if (metaTheme) metaTheme.setAttribute('content', '#000000');
+            if (metaTheme && !splashActive) metaTheme.setAttribute('content', '#000000');
         } else {
             document.body.classList.remove('dark-mode');
-            if (metaTheme) metaTheme.setAttribute('content', '#F7F9FC');
+            if (metaTheme && !splashActive) metaTheme.setAttribute('content', '#F7F9FC');
         }
 
         // The Live OS Listener: Only auto-switch if the user HAS NOT manually locked a preference
@@ -517,20 +519,23 @@ const UI = {
         if (!displayAccounts.find(a => String(a.id) === defaultCashId || isCashIdFn(a.id))) {
             displayAccounts.unshift({ id: defaultCashId, name: 'Cash Drawer', type: 'Cash', openingBalance: 0 });
         }
+        const toP = (v) => Math.round((parseFloat(v) || 0) * 100);
+        const fromP = (p) => { const n = Math.round(p) / 100; return Object.is(n, -0) ? 0 : n; };
         const balanceMap = {};
         receipts.forEach(r => {
             const targetId = isCashIdFn(r.accountId) ? defaultCashId : String(r.accountId);
             if (!balanceMap[targetId]) balanceMap[targetId] = 0;
-            const amt = Math.abs(parseFloat(r.amount) || 0);
-            if (r.type === 'in') balanceMap[targetId] += amt;
-            else if (r.type === 'out') balanceMap[targetId] -= amt;
+            const amtP = Math.abs(toP(r.amount));
+            if (r.type === 'in') balanceMap[targetId] += amtP;
+            else if (r.type === 'out') balanceMap[targetId] -= amtP;
         });
         let html = '';
-        let totalLiquid = 0;
+        let totalLiquidPaise = 0;
         displayAccounts.forEach(acc => {
             const accKey = String(acc.id);
-            let balance = (parseFloat(acc.openingBalance) || 0) + (balanceMap[accKey] || 0);
-            totalLiquid += balance;
+            const balPaise = toP(acc.openingBalance) + (balanceMap[accKey] || 0);
+            let balance = fromP(balPaise);
+            totalLiquidPaise += balPaise;
             const color = balance >= 0 ? 'var(--md-success)' : 'var(--md-error)';
             const clickAction = `app.openAccountLedger('${accKey}')`;
             const isCash = isCashIdFn(accKey) || String(acc.type || '').toLowerCase() === 'cash';
@@ -559,6 +564,7 @@ const UI = {
             `;
         });
         container.innerHTML = html;
+        const totalLiquid = fromP(totalLiquidPaise);
         const totalBadge = document.getElementById('ws-bank-total-badge');
         if (totalBadge) {
             totalBadge.textContent = `${totalLiquid < 0 ? '-' : ''}\u20B9${Math.abs(totalLiquid).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -724,18 +730,25 @@ const UI = {
         const splash = document.getElementById('splash-screen');
         if (splash && !splash.dataset.hiding) {
             splash.dataset.hiding = '1';
-            const elapsed = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 1300;
-            const waitMs = Math.max(0, Math.round(1320 - elapsed));
+            const elapsed = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 700;
+            const waitMs = Math.max(0, Math.round(700 - elapsed));
             setTimeout(() => {
                 if (UI.safeResizeChart) {
                     try { UI.safeResizeChart(false); } catch (e) {}
                 }
                 splash.classList.add('splash-content-out');
                 setTimeout(() => {
+                    const metaTheme = document.getElementById('meta-theme-color');
+                    if (metaTheme) metaTheme.setAttribute('content', document.body.classList.contains('dark-mode') ? '#000000' : '#F7F9FC');
+                    const dash = document.getElementById('tab-dashboard');
+                    if (dash) {
+                        dash.classList.add('dashboard-reveal');
+                        setTimeout(() => dash.classList.remove('dashboard-reveal'), 420);
+                    }
                     splash.style.pointerEvents = 'none';
                     splash.classList.add('fade-out');
-                    setTimeout(() => splash.classList.add('hidden'), 340);
-                }, 160);
+                    setTimeout(() => splash.classList.add('hidden'), 300);
+                }, 120);
             }, waitMs);
         }
     },
@@ -788,8 +801,10 @@ const UI = {
         const activeSection = document.getElementById(tabId);
         if (activeSection) {
             activeSection.classList.remove('compose-tab-left', 'compose-tab-right', 'compose-tab-fade');
-            void activeSection.offsetWidth;
-            activeSection.classList.add(direction === 'left' ? 'compose-tab-left' : (direction === 'right' ? 'compose-tab-right' : 'compose-tab-fade'));
+            if (direction !== 'none') {
+                void activeSection.offsetWidth;
+                activeSection.classList.add(direction === 'left' ? 'compose-tab-left' : (direction === 'right' ? 'compose-tab-right' : 'compose-tab-fade'));
+            }
         }
         const bNav = document.querySelector('.bottom-nav');
         if (bNav) bNav.classList.remove('nav-hidden');
@@ -816,10 +831,20 @@ const UI = {
                 if (z > highestOtherZ) highestOtherZ = z;
             });
             if (highestOtherZ >= currentZ) {
+                if (window.pushSolloHistoryState) window.pushSolloHistoryState();
+                const bttBtn = document.getElementById('sollo-back-to-top');
+                if (bttBtn) bttBtn.classList.remove('visible');
                 a.style.zIndex = Math.max(4000, highestOtherZ) + 10;
                 document.body.style.overflow = 'hidden';
                 const scrollArea = a.querySelector('.activity-content');
                 if (scrollArea) scrollArea.scrollTop = 0;
+                a.style.transition = 'none';
+                a.classList.remove('open');
+                void a.offsetWidth;
+                a.style.transition = '';
+                requestAnimationFrame(() => {
+                    a.classList.add('open');
+                });
             }
             return;
         }
@@ -1496,19 +1521,20 @@ const UI = {
             return;
         }
 
-        let totalPaid = 0;
-        
+        let paidPaise = 0;
         Array.from(historyList.children).forEach(row => {
             const match = row.innerText.match(/(?:\+|-)?\s*(?:₹|Rs\.?)\s*([\d,.]+)/i);
             if (match) {
-                const amt = parseFloat(match[1].replace(/,/g, ''));
-                if (row.innerText.includes('-₹')) totalPaid -= amt;
-                else totalPaid += amt;
+                const amtP = Math.round((parseFloat(match[1].replace(/,/g, '')) || 0) * 100);
+                if (row.innerText.includes('-₹')) paidPaise -= amtP;
+                else paidPaise += amtP;
             }
         });
-        
-        const grandTotal = parseFloat(grandTotalEl.innerText.replace(/[^\d.-]/g, '')) || 0;
-        const balanceDue = Math.max(0, grandTotal - totalPaid);
+        const totalPaid = Math.round(paidPaise) / 100;
+        const grandTotal = (grandTotalEl && grandTotalEl.dataset.rawValue !== undefined)
+            ? (parseFloat(grandTotalEl.dataset.rawValue) || 0)
+            : (parseFloat((grandTotalEl ? grandTotalEl.innerText : '0').replace(/[^\d.-]/g, '')) || 0);
+        const balanceDue = Math.max(0, Math.round((grandTotal - totalPaid) * 100) / 100);
         const percent = grandTotal > 0 ? Math.min(100, (totalPaid / grandTotal) * 100) : 0;
         
         document.getElementById(`${prefix}-tracker-paid`).innerText = '₹' + window.fmtINR(totalPaid);
@@ -3367,6 +3393,7 @@ const UI = {
     // 5. TRUE PROFIT DASHBOARD & DATE FILTERS
     // ==========================================
     renderDashboard: (force = true) => {
+        if (force && typeof window._refreshChartFullList === 'function' && document.getElementById('sheet-chart-full-list')?.classList.contains('open')) window._refreshChartFullList();
         const filterEl = document.getElementById('dashboard-date-filter');
         const customMonthEl = document.getElementById('dashboard-custom-month');
         const dateFilter = filterEl ? filterEl.value : 'all';
@@ -3685,53 +3712,214 @@ const UI = {
         const aiCard = document.getElementById('dash-ai-insights');
         const aiText = document.getElementById('ai-insight-text');
         if (aiCard && aiText) {
-            // Only show insights if the user is looking at Monthly or Today's data
-            if (dateFilter === 'month' || dateFilter === 'today') {
-                aiCard.style.display = 'block';
-                let prevSales = 0;
-                const isTodayView = dateFilter === 'today';
-                const prevLabel = isTodayView ? 'yesterday' : 'last month';
-                if (isTodayView) {
-                    const tParts = todayStr.split('-');
-                    const yDate = new Date(parseInt(tParts[0], 10), parseInt(tParts[1], 10) - 1, parseInt(tParts[2], 10) - 1);
-                    const yStr = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, '0')}-${String(yDate.getDate()).padStart(2, '0')}`;
-                    sales.forEach(s => {
-                        const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
-                        if (s.status !== 'Open' && s.status !== 'Cancelled' && pDate === yStr) {
-                            prevSales += (s.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
-                        }
-                    });
-                } else {
-                    let prevTargetMonth = currentMonth - 1;
-                    let prevTargetYear = currentYear;
-                    if (prevTargetMonth < 0) { prevTargetMonth = 11; prevTargetYear -= 1; }
-                    sales.forEach(s => {
-                        const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
-                        if (s.status !== 'Open' && s.status !== 'Cancelled' && pDate) {
-                            const [sY, sM] = String(pDate).split('-');
-                            if ((parseInt(sM, 10) - 1) === prevTargetMonth && parseInt(sY, 10) === prevTargetYear) {
-                                prevSales += (s.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
-                            }
-                        }
-                    });
-                }
-                if (prevSales > 0 && totalSales > 0) {
-                    const growth = ((totalSales - prevSales) / prevSales) * 100;
-                    if (growth >= 0) {
-                        aiText.innerHTML = `Great job! Sales are up <strong style="background: rgba(22, 163, 74, 0.12); color: #15803d; padding: 2px 7px; border-radius: 6px; font-weight: 800;">+${growth.toFixed(1)}%</strong> compared to ${prevLabel}. Keep up the momentum! 🚀`;
-                    } else {
-                        aiText.innerHTML = `Heads up! Sales are down <strong style="background: rgba(220, 38, 38, 0.12); color: #dc2626; padding: 2px 7px; border-radius: 6px; font-weight: 800;">${growth.toFixed(1)}%</strong> compared to ${prevLabel}. Follow up on open quotes! 📉`;
-                    }
-                } else if (totalSales > 0 && prevSales === 0) {
-                    aiText.innerHTML = `You've made <strong style="background: rgba(25, 118, 210, 0.1); color: var(--md-primary); padding: 2px 7px; border-radius: 6px; font-weight: 800;">₹${totalSales.toLocaleString('en-IN', {maximumFractionDigits: 0})}</strong> in sales ${isTodayView ? 'today' : 'this month'}! Excellent start! 🌟`;
-                } else if (prevSales > 0 && totalSales === 0) {
-                    aiText.innerHTML = `You made <strong style="background: rgba(25, 118, 210, 0.1); color: var(--md-primary); padding: 2px 7px; border-radius: 6px; font-weight: 800;">₹${prevSales.toLocaleString('en-IN', {maximumFractionDigits: 0})}</strong> ${prevLabel}. Time to log your first sale and beat your record! 🎯`;
-                } else {
-                    aiText.innerHTML = `Log your sales to unlock AI trend analysis! 📊`;
-                }
-            } else {
-                aiCard.style.display = 'none'; // Hide if looking at All Time or Yearly views
+            aiCard.style.display = 'block';
+            aiCard.style.cursor = 'pointer';
+            const pad2 = (n) => String(n).padStart(2, '0');
+            const tParts = todayStr.split('-').map(Number);
+            const todayDay = tParts[2] || 1;
+            const periodNames = { today: 'Today', month: 'This Month', last_month: 'Last Month', year: 'This Year', all: 'All Time' };
+            let aiPeriodLabel = periodNames[dateFilter] || 'All Time';
+            if (dateFilter === 'custom' && customMonthEl && customMonthEl.value) {
+                const [cy, cm] = customMonthEl.value.split('-').map(Number);
+                const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                aiPeriodLabel = `${mNames[cm - 1] || ''} ${cy}`;
             }
+            let prevSales = 0;
+            let fullPrevSales = 0;
+            let fullPrevLabel = '';
+            let prevLabel = '';
+            let elapsedDays = 1;
+            const sumSalesRange = (startIso, endIso) => {
+                let sum = 0;
+                sales.forEach(s => {
+                    const pDate = String((window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date) || '').slice(0, 10);
+                    if (s.status !== 'Open' && s.status !== 'Cancelled' && pDate && pDate >= startIso && pDate <= endIso) {
+                        sum += (s.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
+                    }
+                });
+                return sum;
+            };
+            if (dateFilter === 'today') {
+                const yDate = new Date(tParts[0], (tParts[1] || 1) - 1, todayDay - 1);
+                const yStr = `${yDate.getFullYear()}-${pad2(yDate.getMonth() + 1)}-${pad2(yDate.getDate())}`;
+                prevSales = sumSalesRange(yStr, yStr);
+                prevLabel = 'yesterday';
+                elapsedDays = 1;
+            } else if (dateFilter === 'month') {
+                let pm = currentMonth - 1, py = currentYear;
+                if (pm < 0) { pm = 11; py -= 1; }
+                const pmMaxDay = new Date(py, pm + 1, 0).getDate();
+                const fairDay = Math.min(todayDay, pmMaxDay);
+                prevSales = sumSalesRange(`${py}-${pad2(pm + 1)}-01`, `${py}-${pad2(pm + 1)}-${pad2(fairDay)}`);
+                fullPrevSales = sumSalesRange(`${py}-${pad2(pm + 1)}-01`, `${py}-${pad2(pm + 1)}-${pad2(pmMaxDay)}`);
+                fullPrevLabel = 'full last month';
+                prevLabel = 'same time last month';
+                elapsedDays = Math.max(1, todayDay);
+            } else if (dateFilter === 'last_month') {
+                let pm = currentMonth - 2, py = currentYear;
+                while (pm < 0) { pm += 12; py -= 1; }
+                const pmEnd = new Date(py, pm + 1, 0).getDate();
+                prevSales = sumSalesRange(`${py}-${pad2(pm + 1)}-01`, `${py}-${pad2(pm + 1)}-${pad2(pmEnd)}`);
+                prevLabel = 'prior month';
+                let lm = currentMonth - 1, ly = currentYear;
+                if (lm < 0) { lm = 11; ly -= 1; }
+                elapsedDays = new Date(ly, lm + 1, 0).getDate();
+            } else if (dateFilter === 'year') {
+                const fyStartY = currentMonth >= 3 ? currentYear : currentYear - 1;
+                const prevFyStart = `${fyStartY - 1}-04-01`;
+                const prevFySameDay = `${(tParts[0] - 1)}-${pad2(tParts[1])}-${pad2(Math.min(todayDay, new Date(tParts[0] - 1, tParts[1], 0).getDate()))}`;
+                prevSales = sumSalesRange(prevFyStart, prevFySameDay);
+                fullPrevSales = sumSalesRange(prevFyStart, `${fyStartY}-03-31`);
+                fullPrevLabel = 'full last FY';
+                prevLabel = 'same time last FY';
+                const fyStartDt = new Date(fyStartY, 3, 1);
+                const curDt = new Date(tParts[0], (tParts[1] || 1) - 1, todayDay);
+                elapsedDays = Math.max(1, Math.floor((curDt - fyStartDt) / 86400000) + 1);
+            } else if (dateFilter === 'custom' && customMonthEl && customMonthEl.value) {
+                const [cy, cm] = customMonthEl.value.split('-').map(Number);
+                let pm = cm - 2, py = cy;
+                if (pm < 0) { pm = 11; py -= 1; }
+                const pmEnd = new Date(py, pm + 1, 0).getDate();
+                prevSales = sumSalesRange(`${py}-${pad2(pm + 1)}-01`, `${py}-${pad2(pm + 1)}-${pad2(pmEnd)}`);
+                prevLabel = 'prior month';
+                elapsedDays = new Date(cy, cm, 0).getDate();
+            }
+            const netMarginPct = netRevenue > 0 ? (trueNetProfit / netRevenue) * 100 : 0;
+            const expRatioPct = totalSales > 0 ? (totalOperatingCosts / totalSales) * 100 : 0;
+            const dailyRunRate = totalSales / Math.max(1, elapsedDays);
+            let growthPct = null;
+            if (prevLabel && prevSales > 0 && totalSales > 0) growthPct = ((totalSales - prevSales) / prevSales) * 100;
+            let fullGrowthPct = null;
+            if (fullPrevSales > 0 && totalSales > 0) fullGrowthPct = ((totalSales - fullPrevSales) / fullPrevSales) * 100;
+            const fmtShort = (n) => `₹${Math.abs(parseFloat(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+            let headline = '';
+            if (growthPct !== null) {
+                if (growthPct >= 0) {
+                    headline = `Sales pace is up <strong style="background:rgba(22,163,74,0.12);color:#15803d;padding:2px 7px;border-radius:6px;font-weight:800;">+${growthPct.toFixed(1)}%</strong> vs ${prevLabel} • Net margin <strong style="color:${trueNetProfit >= 0 ? '#15803d' : '#dc2626'};">${netMarginPct.toFixed(1)}%</strong>.`;
+                } else {
+                    headline = `Sales pace is down <strong style="background:rgba(220,38,38,0.12);color:#dc2626;padding:2px 7px;border-radius:6px;font-weight:800;">${growthPct.toFixed(1)}%</strong> vs ${prevLabel} • Net margin <strong style="color:${trueNetProfit >= 0 ? '#15803d' : '#dc2626'};">${netMarginPct.toFixed(1)}%</strong>.`;
+                }
+            } else if (totalSales > 0) {
+                headline = `${aiPeriodLabel} sales: <strong style="background:rgba(25,118,210,0.1);color:var(--md-primary);padding:2px 7px;border-radius:6px;font-weight:800;">${fmtShort(totalSales)}</strong> • Net margin <strong style="color:${trueNetProfit >= 0 ? '#15803d' : '#dc2626'};">${netMarginPct.toFixed(1)}%</strong>.`;
+            } else if (fullPrevSales > 0) {
+                headline = `You made <strong style="background:rgba(25,118,210,0.1);color:var(--md-primary);padding:2px 7px;border-radius:6px;font-weight:800;">${fmtShort(fullPrevSales)}</strong> ${fullPrevLabel}. Log your first sale to beat your record!`;
+            } else if (prevSales > 0 && prevLabel) {
+                headline = `You made <strong style="background:rgba(25,118,210,0.1);color:var(--md-primary);padding:2px 7px;border-radius:6px;font-weight:800;">${fmtShort(prevSales)}</strong> ${prevLabel}. Log your first sale for ${aiPeriodLabel.toLowerCase()}.`;
+            } else {
+                headline = `Log your sales to unlock AI Executive Brief insights.`;
+            }
+            if (fullPrevSales > 0 && totalSales > 0) {
+                const gap = fullPrevSales - totalSales;
+                const fullLine = gap > 0
+                    ? `vs ${fullPrevLabel} (${fmtShort(fullPrevSales)}): <strong style="color:#dc2626;">${fullGrowthPct.toFixed(1)}%</strong> • <strong>${fmtShort(gap)}</strong> left to beat`
+                    : `Beat ${fullPrevLabel} (${fmtShort(fullPrevSales)}) by <strong style="color:#15803d;">+${fullGrowthPct.toFixed(1)}% (+${fmtShort(-gap)})</strong>`;
+                headline += `<span style="display:block;margin-top:5px;font-size:12px;color:var(--md-text-muted);">${fullLine}</span>`;
+            }
+            aiText.innerHTML = headline;
+            const aiRow = aiCard.querySelector('.dash-ai-row');
+            if (aiRow && !document.getElementById('ai-insight-chevron')) {
+                aiRow.insertAdjacentHTML('beforeend', '<span id="ai-insight-chevron" class="material-symbols-outlined" style="font-size:20px;color:var(--md-outline);align-self:center;flex-shrink:0;">chevron_right</span>');
+            }
+            const monthTotalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
+            window._aiBriefSnapshot = { aiPeriodLabel, totalSales, totalPurchases, totalExpenses, prevSales, prevLabel, fullPrevSales, fullPrevLabel, growthPct, fullGrowthPct, dailyRunRate, elapsedDays, monthTotalDays, dateFilter, trueNetProfit, netRevenue, grossMargin, cogs, netMarginPct, totalOperatingCosts, expRatioPct, openCount, openOrders };
+            window._openAiExecutiveBrief = () => {
+                if (!window.UI || typeof window.UI.openBottomSheet !== 'function') return;
+                const prevSheet = document.getElementById('sheet-ai-executive-brief');
+                if (prevSheet) prevSheet.remove();
+                const d = window._aiBriefSnapshot || {};
+                const escAi = (t) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(t) : String(t || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+                const fmtAi = (n) => `₹${(parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                const fmtC = (n) => `₹${Math.abs(parseFloat(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+                const custMap = {}, prodMap = {}, expMap = {};
+                let invCount = 0, gstSales = 0, nonGstSales = 0;
+                sales.forEach(s => {
+                    const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+                    if (s.status === 'Open' || s.status === 'Cancelled' || !isDateInRange(pDate)) return;
+                    const isRet = s.documentType === 'return';
+                    const mult = isRet ? -1 : 1;
+                    const amt = mult * Math.abs(parseFloat(s.grandTotal) || 0);
+                    if (!isRet) invCount += 1;
+                    if (s.invoiceType === 'Non-GST') nonGstSales += amt; else gstSales += amt;
+                    const cName = String(s.customerName || 'Walk-in Customer').trim();
+                    custMap[cName] = (custMap[cName] || 0) + amt;
+                    if (Array.isArray(s.items)) {
+                        s.items.forEach(it => {
+                            const pName = String(it.name || 'Item').trim();
+                            const unitP = parseFloat(it.rate) || parseFloat(it.price) || 0;
+                            const lineAmt = mult * Math.abs((parseFloat(it.qty) || 0) * unitP);
+                            prodMap[pName] = (prodMap[pName] || 0) + lineAmt;
+                        });
+                    }
+                });
+                expenses.forEach(e => {
+                    if (!isDateInRange(e.date)) return;
+                    const cat = String(e.category || 'Uncategorized').trim();
+                    expMap[cat] = (expMap[cat] || 0) + Math.abs(parseFloat(e.amount) || 0);
+                });
+                let cashInPeriod = 0;
+                const purchPayMap = {};
+                const purchRetMap = {};
+                purchases.forEach(p => {
+                    if (p.documentType === 'return' && p.status !== 'Open' && p.status !== 'Cancelled' && p.orderNo) {
+                        purchRetMap[p.orderNo] = (purchRetMap[p.orderNo] || 0) + Math.abs(parseFloat(p.grandTotal) || 0);
+                    }
+                });
+                cashbook.forEach(c => {
+                    const isContra = c.ledgerId === 'contra-transfer' || c.ledgerId === 'internal-expense' || c.mode === 'Contra' || c.mode === 'Expense' || String(c.id || '').startsWith('contra-') || String(c.id || '').startsWith('exp-rec-');
+                    if (isContra || !c.ledgerId) return;
+                    if (c.type === 'in' && isDateInRange(c.date)) cashInPeriod += Math.abs(parseFloat(c.amount) || 0);
+                    const pAmt = (c.type === 'out' ? 1 : -1) * (parseFloat(c.amount) || 0);
+                    if (c.allocationMap && typeof c.allocationMap === 'object') {
+                        Object.keys(c.allocationMap).forEach(k => {
+                            const v = parseFloat(c.allocationMap[k]) || 0;
+                            if (Math.abs(v) > 0) purchPayMap[`${c.ledgerId}_${k}`] = (purchPayMap[`${c.ledgerId}_${k}`] || 0) + v;
+                        });
+                    } else {
+                        const refStr = c.invoiceRef || c.linkedInvoice || '';
+                        if (refStr) {
+                            const firstRef = String(refStr).split(',')[0].trim();
+                            if (firstRef) purchPayMap[`${c.ledgerId}_${firstRef}`] = (purchPayMap[`${c.ledgerId}_${firstRef}`] || 0) + pAmt;
+                        }
+                    }
+                });
+                let pendingPayables = 0, unpaidBillCount = 0;
+                purchases.forEach(p => {
+                    if (p.status === 'Open' || p.status === 'Cancelled' || p.documentType === 'return' || p.status === 'Completed') return;
+                    const refs = [...new Set([p.orderNo, p.poNo, p.invoiceNo, p.id].filter(Boolean))];
+                    const paid = refs.reduce((s, r) => s + (purchPayMap[`${p.supplierId}_${r}`] || 0), 0) + refs.reduce((s, r) => s + (purchRetMap[r] || 0), 0);
+                    const bal = Math.max(0, Math.abs(parseFloat(p.grandTotal) || 0) - paid);
+                    if (bal > 0.01) { pendingPayables += bal; unpaidBillCount += 1; }
+                });
+                const topCusts = Object.entries(custMap).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+                const topProds = Object.entries(prodMap).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+                const topExps = Object.entries(expMap).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+                const odList = Array.isArray(window._overdueBucketList) ? window._overdueBucketList : [];
+                const odTotal = odList.reduce((s, x) => s + (parseFloat(x.balance) || 0), 0);
+                const allItems = ((window.UI.state.rawData && window.UI.state.rawData.items) || []).filter(i => (!activeFirmId || !i.firmId || String(i.firmId) === String(activeFirmId)) && !i.skipStockTracking);
+                const outStock = allItems.filter(i => (parseFloat(i.stock) || 0) <= 0);
+                const lowStock = allItems.filter(i => { const st = parseFloat(i.stock) || 0; const minSt = parseFloat(i.minStock) || 5; return st > 0 && st <= minSt; });
+                const aov = invCount > 0 ? (d.totalSales / invCount) : 0;
+                const grossMarginPct = d.netRevenue > 0 ? (d.grossMargin / d.netRevenue) * 100 : 0;
+                const collRatePct = d.totalSales > 0 ? Math.min(999, (cashInPeriod / d.totalSales) * 100) : 0;
+                const projMonthEnd = (d.dateFilter === 'month' && d.dailyRunRate > 0) ? (d.dailyRunRate * d.monthTotalDays) : 0;
+                const actions = [];
+                if (odList.length > 0) actions.push(`Follow up on ${odList.length} overdue invoice${odList.length === 1 ? '' : 's'} totaling ${fmtC(odTotal)}.`);
+                if (outStock.length > 0 || lowStock.length > 0) actions.push(`Reorder ${outStock.length + lowStock.length} stock item${(outStock.length + lowStock.length) === 1 ? '' : 's'} (${[...outStock, ...lowStock].slice(0, 2).map(x => escAi(x.name)).join(', ')}).`);
+                if (topCusts[0] && d.totalSales > 0 && ((topCusts[0][1] / d.totalSales) * 100) >= 35) actions.push(`High concentration: ${escAi(topCusts[0][0])} contributes ${((topCusts[0][1] / d.totalSales) * 100).toFixed(0)}% of period sales.`);
+                if (d.expRatioPct >= 25 && d.totalSales > 0) actions.push(`Operating costs are ${d.expRatioPct.toFixed(1)}% of sales — review ${topExps[0] ? escAi(topExps[0][0]) : 'top expenses'}.`);
+                if (actions.length === 0) actions.push(`Healthy margins (${d.netMarginPct.toFixed(1)}%) with no overdue or stock alerts.`);
+                const paceBadge = d.growthPct !== null
+                    ? `<span style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:${d.growthPct >= 0 ? 'rgba(22,163,74,0.12)' : 'rgba(220,38,38,0.12)'};color:${d.growthPct >= 0 ? '#15803d' : '#dc2626'};">${d.growthPct >= 0 ? '+' : ''}${d.growthPct.toFixed(1)}% vs ${escAi(d.prevLabel)}</span>`
+                    : `<span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--md-surface-variant);color:var(--md-text-muted);">${escAi(d.aiPeriodLabel)}</span>`;
+                const renderRank = (arr, denom, color) => arr.length === 0 ? `<div style="font-size:12px;color:var(--md-text-muted);">No records in this period</div>` : arr.map(([name, val], i) => {
+                    const pct = denom > 0 ? ((val / denom) * 100).toFixed(1) : '0.0';
+                    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;${i < arr.length - 1 ? 'border-bottom:1px solid var(--md-outline-variant);' : ''}"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--md-on-surface);">${i + 1}. ${escAi(name)}</span><strong style="flex-shrink:0;font-size:12.5px;color:${color};font-variant-numeric:tabular-nums;">${fmtC(val)} <span style="font-weight:600;color:var(--md-text-muted);">(${pct}%)</span></strong></div>`;
+                }).join('');
+                const briefHtml = `<div id="sheet-ai-executive-brief" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true"><div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><div style="flex:1;min-width:0;"><strong style="display:block;font-size:17px;font-weight:700;color:var(--md-on-surface);">AI Executive Brief</strong><small style="display:block;font-size:11.5px;color:var(--md-text-muted);margin-top:2px;">${escAi(d.aiPeriodLabel)} • Fair Pace &amp; Health Audit</small></div><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-ai-executive-brief')"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button></div></div><div style="padding:14px 16px 28px 16px;display:flex;flex-direction:column;gap:12px;"><div class="m3-card tap-target" onclick="if(window.UI){window.UI.openChartDrilldown('sales');}" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;cursor:pointer;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#16a34a;">Sales Pace &amp; Forecast</strong>${paceBadge}</div><strong style="display:block;font-size:20px;font-weight:800;color:var(--md-on-surface);font-variant-numeric:tabular-nums;">${fmtAi(d.totalSales)}</strong><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--md-outline-variant);font-size:12px;"><div><span style="color:var(--md-text-muted);display:block;">Invoices &amp; AOV</span><strong>${invCount} • ${fmtC(aov)}</strong></div><div><span style="color:var(--md-text-muted);display:block;">${projMonthEnd > 0 ? 'Month-End Est.' : 'Daily Run-Rate'}</span><strong>${projMonthEnd > 0 ? fmtC(projMonthEnd) : `${fmtC(d.dailyRunRate)}/day`}</strong></div><div><span style="color:var(--md-text-muted);display:block;">GST / Non-GST</span><strong>${fmtC(gstSales)} / ${fmtC(nonGstSales)}</strong></div><div><span style="color:var(--md-text-muted);display:block;">Prior Pace</span><strong>${d.prevSales > 0 ? fmtC(d.prevSales) : '—'}</strong></div></div>${d.fullPrevSales > 0 ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--md-outline-variant);"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;margin-bottom:6px;"><span style="color:var(--md-text-muted);">Target (${escAi(d.fullPrevLabel)}: ${fmtC(d.fullPrevSales)})</span><strong style="color:${d.totalSales >= d.fullPrevSales ? '#15803d' : '#dc2626'};">${d.totalSales >= d.fullPrevSales ? `+${fmtC(d.totalSales - d.fullPrevSales)} ahead` : `${fmtC(d.fullPrevSales - d.totalSales)} to beat`}</strong></div><div class="da-share-track"><span class="da-share-fill" style="width:${Math.min(100, Math.max(2, (d.totalSales / d.fullPrevSales) * 100)).toFixed(1)}%;background:${d.totalSales >= d.fullPrevSales ? '#16a34a' : '#6366f1'};"></span></div></div>` : ''}</div><div class="m3-card tap-target" onclick="if(window.app && window.app.openNetProfitModal){window.app.openNetProfitModal('True Net Profit');}" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;cursor:pointer;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#6366f1;">Profitability Breakdown</strong><span style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:${d.trueNetProfit >= 0 ? 'rgba(22,163,74,0.12)' : 'rgba(220,38,38,0.12)'};color:${d.trueNetProfit >= 0 ? '#15803d' : '#dc2626'};">${d.netMarginPct.toFixed(1)}% Net</span></div><strong style="display:block;font-size:20px;font-weight:800;color:${d.trueNetProfit >= 0 ? 'var(--md-success)' : 'var(--md-error)'};font-variant-numeric:tabular-nums;">${d.trueNetProfit < 0 ? '-' : ''}${fmtAi(Math.abs(d.trueNetProfit))}</strong><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--md-outline-variant);font-size:12px;"><div><span style="color:var(--md-text-muted);display:block;">Gross Margin</span><strong>${fmtC(d.grossMargin)} (${grossMarginPct.toFixed(1)}%)</strong></div><div><span style="color:var(--md-text-muted);display:block;">COGS</span><strong>${fmtC(d.cogs)}</strong></div><div><span style="color:var(--md-text-muted);display:block;">Operating Costs</span><strong>${fmtC(d.totalOperatingCosts)} (${d.expRatioPct.toFixed(1)}%)</strong></div><div><span style="color:var(--md-text-muted);display:block;">Purchases</span><strong>${fmtC(d.totalPurchases)}</strong></div></div></div><div class="m3-card tap-target" onclick="if(${odList.length} > 0 && window.app && window.app.openOverdueBucketModal){window.app.openOverdueBucketModal('Overdue Collections');}else if(window.UI){window.UI.openChartDrilldown('sales');}" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;cursor:pointer;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:${odList.length > 0 ? '#dc2626' : '#16a34a'};">Cash &amp; Collections</strong><span style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:${odList.length > 0 ? 'rgba(220,38,38,0.12)' : 'rgba(22,163,74,0.12)'};color:${odList.length > 0 ? '#dc2626' : '#15803d'};">${odList.length > 0 ? `${odList.length} Overdue` : 'All Clear'}</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;"><div><span style="color:var(--md-text-muted);display:block;">Overdue Dues</span><strong style="color:${odList.length > 0 ? 'var(--md-error)' : 'var(--md-on-surface)'};">${odList.length > 0 ? fmtC(odTotal) : '₹0'}</strong></div><div><span style="color:var(--md-text-muted);display:block;">Collection Rate</span><strong>${collRatePct.toFixed(0)}% (${fmtC(cashInPeriod)})</strong></div><div><span style="color:var(--md-text-muted);display:block;">Open Pipeline</span><strong>${d.openCount || 0} • ${fmtC(d.openOrders || 0)}</strong></div><div><span style="color:var(--md-text-muted);display:block;">Unpaid Purchases</span><strong>${unpaidBillCount} • ${fmtC(pendingPayables)}</strong></div></div></div><div class="m3-card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;"><strong style="display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#16a34a;margin-bottom:6px;">Top 3 Customers</strong>${renderRank(topCusts, d.totalSales, '#16a34a')}<strong style="display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:var(--md-primary);margin:12px 0 6px 0;">Top 3 Products</strong>${renderRank(topProds, d.totalSales, 'var(--md-primary)')}<strong style="display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#dc2626;margin:12px 0 6px 0;">Top 3 Expenses</strong>${renderRank(topExps, d.totalExpenses, '#dc2626')}</div><div class="m3-card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;"><strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#6366f1;">Actionable Recommendations</strong><span style="font-size:11px;font-weight:700;color:${(outStock.length + lowStock.length) > 0 ? '#d97706' : '#15803d'};">${outStock.length} Out • ${lowStock.length} Low Stock</span></div><div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.45;color:var(--md-on-surface);">${actions.map(a => `<div style="display:flex;gap:8px;align-items:flex-start;"><span style="color:#6366f1;font-weight:800;">•</span><span>${a}</span></div>`).join('')}</div></div></div></div></div>`;
+                document.body.insertAdjacentHTML('beforeend', briefHtml);
+                window.UI.openBottomSheet('sheet-ai-executive-brief');
+            };
+            aiCard.onclick = () => { if (window._openAiExecutiveBrief) window._openAiExecutiveBrief(); };
         }
         // ==========================================
 
@@ -3877,6 +4065,16 @@ const UI = {
                     pRetMap[d.orderNo] = (pRetMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
                 }
             });
+            const pBySuppRef = new Map();
+            const pByAnyRef = new Map();
+            purchases.forEach(d => {
+                const sid = String(d.supplierId || '');
+                const keys = [d.id, d.invoiceNo, d.poNo, d.orderNo].filter(Boolean).map(String);
+                keys.forEach(k => {
+                    if (!pBySuppRef.has(`${sid}_${k}`)) pBySuppRef.set(`${sid}_${k}`, d);
+                    if (!pByAnyRef.has(k)) pByAnyRef.set(k, d);
+                });
+            });
             const pPayMap = {};
             pReceipts.forEach(r => {
                 if (pFirmId && r.firmId !== pFirmId) return;
@@ -3887,7 +4085,7 @@ const UI = {
                     const refs = String(lRef).split(',').map(x => x.trim()).filter(Boolean);
                     let rem = imp;
                     refs.forEach(ref => {
-                        const ld = purchases.find(d => String(d.supplierId) === String(r.ledgerId) && (String(d.id) === ref || String(d.invoiceNo || '') === ref || String(d.poNo || '') === ref || String(d.orderNo || '') === ref || String(d.id).endsWith(ref))) || purchases.find(d => String(d.id) === ref || String(d.invoiceNo || '') === ref || String(d.poNo || '') === ref || String(d.orderNo || '') === ref || String(d.id).endsWith(ref));
+                        const ld = pBySuppRef.get(`${r.ledgerId || ''}_${ref}`) || pByAnyRef.get(ref) || purchases.find(d => String(d.id).endsWith(ref));
                         const uniquePRetRefs = [...new Set([ld?.orderNo, ld?.invoiceNo, ld?.poNo, ld?.id, ref].filter(Boolean).map(String))];
                         const retA = uniquePRetRefs.reduce((s, x) => s + (pRetMap[x] || 0), 0);
                         let ap = 0;
@@ -4105,36 +4303,48 @@ const UI = {
             months.push(entry);
             map[key] = entry;
         }
+        const prevDays = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+        const prevPaceCutoff = `${months[4].key}-${String(Math.min(now.getDate(), prevDays)).padStart(2, '0')}`;
+        const prevPace = { sales: 0, purchases: 0, expenses: 0, cashIn: 0, cashOut: 0 };
         const firmId = (window.app && window.app.state) ? window.app.state.firmId : null;
         const matchFirm = (r) => !firmId || !r.firmId || String(r.firmId) === String(firmId);
         ((UI.state && UI.state.rawData && UI.state.rawData.sales) || []).forEach(s => {
             const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
             if (!matchFirm(s) || s.status === 'Open' || s.status === 'Cancelled' || !pDate) return;
-            const b = map[String(pDate).slice(0, 7)];
+            const dStr = String(pDate).slice(0, 10);
+            const b = map[dStr.slice(0, 7)];
             if (b) {
                 const amt = (s.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
                 b.sales += amt;
                 if (s.invoiceType === 'Non-GST') b.salesNonGst += amt;
                 else b.salesGst += amt;
+                if (b === months[4] && dStr <= prevPaceCutoff) prevPace.sales += amt;
             }
         });
         ((UI.state && UI.state.rawData && UI.state.rawData.purchases) || []).forEach(p => {
             if (!matchFirm(p) || p.status === 'Open' || p.status === 'Cancelled' || !p.date) return;
-            const b = map[String(p.date).slice(0, 7)];
+            const dStr = String(p.date).slice(0, 10);
+            const b = map[dStr.slice(0, 7)];
             if (b) {
                 const amt = (p.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(p.grandTotal) || 0);
                 b.purchases += amt;
                 if (p.invoiceType === 'Non-GST') b.purchNonGst += amt;
                 else b.purchGst += amt;
+                if (b === months[4] && dStr <= prevPaceCutoff) prevPace.purchases += amt;
             }
         });
         ((UI.state && UI.state.rawData && UI.state.rawData.expenses) || []).forEach(e => {
             if (!matchFirm(e) || !e.date) return;
-            const b = map[String(e.date).slice(0, 7)];
+            const dStr = String(e.date).slice(0, 10);
+            const b = map[dStr.slice(0, 7)];
             if (b) {
                 const amt = Math.abs(parseFloat(e.amount) || 0);
                 b.expenses += amt;
                 b.cashOut += amt;
+                if (b === months[4] && dStr <= prevPaceCutoff) {
+                    prevPace.expenses += amt;
+                    prevPace.cashOut += amt;
+                }
             }
         });
         ((UI.state && UI.state.rawData && UI.state.rawData.cashbook) || []).forEach(r => {
@@ -4143,11 +4353,16 @@ const UI = {
             const rMode = String(r.mode || '').toLowerCase();
             if (rid.startsWith('contra-') || rMode.includes('contra')) return;
             if (r.isAutoGenerated && !rid.startsWith('split-')) return;
-            const b = map[String(r.date).slice(0, 7)];
+            const dStr = String(r.date).slice(0, 10);
+            const b = map[dStr.slice(0, 7)];
             if (b) {
                 const amt = Math.abs(parseFloat(r.amount) || 0);
                 if (r.type === 'in') b.cashIn += amt;
                 else b.cashOut += amt;
+                if (b === months[4] && dStr <= prevPaceCutoff) {
+                    if (r.type === 'in') prevPace.cashIn += amt;
+                    else prevPace.cashOut += amt;
+                }
             }
         });
         const rnd = (n) => Math.round(n * 100) / 100;
@@ -4161,7 +4376,14 @@ const UI = {
             purchNonGst: months.map(m => rnd(m.purchNonGst)),
             expenses: months.map(m => rnd(m.expenses)),
             cashIn: months.map(m => rnd(m.cashIn)),
-            cashOut: months.map(m => rnd(m.cashOut))
+            cashOut: months.map(m => rnd(m.cashOut)),
+            prevPace: {
+                sales: rnd(prevPace.sales),
+                purchases: rnd(prevPace.purchases),
+                expenses: rnd(prevPace.expenses),
+                cashIn: rnd(prevPace.cashIn),
+                cashOut: rnd(prevPace.cashOut)
+            }
         };
     },
     updateChart: (salesAmt, purchaseAmt, expenseAmt, skipAnim = false) => {
@@ -4265,10 +4487,10 @@ const UI = {
                 netVal = totalIn - totalOut;
                 marginPct = totalIn > 0 ? ((netVal / totalIn) * 100) : 0;
                 const curMoNet = (trendData.cashIn[5] || 0) - (trendData.cashOut[5] || 0);
-                const prevMoNet = (trendData.cashIn[4] || 0) - (trendData.cashOut[4] || 0);
+                const prevMoNet = trendData.prevPace ? (trendData.prevPace.cashIn - trendData.prevPace.cashOut) : ((trendData.cashIn[4] || 0) - (trendData.cashOut[4] || 0));
                 if (Math.abs(prevMoNet) > 0.01) {
                     deltaPct = ((curMoNet - prevMoNet) / Math.abs(prevMoNet)) * 100;
-                    deltaLabel = 'this mo vs last mo';
+                    deltaLabel = 'vs last mo pace';
                 }
                 if (netLabelEl) netLabelEl.textContent = '6M Net Cashflow (In − Out)';
             } else if (mode === 'trend') {
@@ -4278,10 +4500,10 @@ const UI = {
                 netVal = netSales - netPurch - netExp;
                 marginPct = netSales > 0 ? ((netVal / netSales) * 100) : 0;
                 const curMoNet = (trendData.sales[5] || 0) - (trendData.purchases[5] || 0) - (trendData.expenses[5] || 0);
-                const prevMoNet = (trendData.sales[4] || 0) - (trendData.purchases[4] || 0) - (trendData.expenses[4] || 0);
+                const prevMoNet = trendData.prevPace ? (trendData.prevPace.sales - trendData.prevPace.purchases - trendData.prevPace.expenses) : ((trendData.sales[4] || 0) - (trendData.purchases[4] || 0) - (trendData.expenses[4] || 0));
                 if (Math.abs(prevMoNet) > 0.01) {
                     deltaPct = ((curMoNet - prevMoNet) / Math.abs(prevMoNet)) * 100;
-                    deltaLabel = 'this mo vs last mo';
+                    deltaLabel = 'vs last mo pace';
                 }
                 if (netLabelEl) netLabelEl.textContent = '6M Net Flow';
             } else {
@@ -4488,6 +4710,12 @@ const UI = {
                                             return [base, `   GST ${UI._formatChartCurrency(trendData.purchGst[idx], true)} | Non-GST ${UI._formatChartCurrency(trendData.purchNonGst[idx], true)}`];
                                         }
                                         return base;
+                                    },
+                                    afterBody: (items) => {
+                                        if (!items || !items.length) return '';
+                                        const idx = items[0].dataIndex;
+                                        const netM = (trendData.sales[idx] || 0) - (trendData.purchases[idx] || 0) - (trendData.expenses[idx] || 0);
+                                        return `Net: ${UI._formatChartCurrency(netM, false)}`;
                                     }
                                 }
                             }
@@ -4580,57 +4808,8 @@ const UI = {
                         if (!hits || !hits.length) return;
                         const entry = barEntries[hits[0].index];
                         if (!entry) return;
-                        if (entry.key === 'sales' && window.app && typeof window.app.viewFilteredSales === 'function') {
-                            window.app.viewFilteredSales('All', 'sales');
-                        } else if (entry.key === 'purchases' && window.app && typeof window.app.viewFilteredSales === 'function') {
-                            window.app.viewFilteredSales('All', 'purchases');
-                        } else if (entry.key === 'expenses' && window.UI && typeof window.UI.openActivity === 'function') {
-                            const qEl = document.getElementById('search-expenses');
-                            if (qEl) qEl.value = '';
-                            if (typeof window.resetExpensesFilters === 'function') window.resetExpensesFilters();
-                            const filter = document.getElementById('dashboard-date-filter') ? document.getElementById('dashboard-date-filter').value : 'all';
-                            const today = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
-                            let s = today, e = today;
-                            const y = parseInt(today.split('-')[0], 10);
-                            const m = parseInt(today.split('-')[1], 10) - 1;
-                            if (filter === 'month') { s = `${y}-${String(m + 1).padStart(2, '0')}-01`; }
-                            else if (filter === 'last_month') { let tm = m - 1, ty = y; if (tm < 0) { tm = 11; ty--; } s = `${ty}-${String(tm + 1).padStart(2, '0')}-01`; const endDt = new Date(ty, tm + 1, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`; }
-                            else if (filter === 'year') { s = `${m < 3 ? y - 1 : y}-04-01`; }
-                            else if (filter === 'all') { s = ''; e = ''; }
-                            else if (filter === 'custom') { const cv = document.getElementById('dashboard-custom-month')?.value; if (cv) { s = `${cv}-01`; const [cy, cm] = cv.split('-'); const endDt = new Date(cy, cm, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`; } }
-                            const expS = document.getElementById('expenses-start-date');
-                            const expE = document.getElementById('expenses-end-date');
-                            if (expS) expS.value = s;
-                            if (expE) expE.value = e;
-                            if (typeof window.UI.applyFilters === 'function') window.UI.applyFilters('expenses');
-                            const expAct = document.getElementById('activity-expense-ledger');
-                            const expContent = expAct ? expAct.querySelector('.activity-content') : null;
-                            const stickyTop = expContent ? expContent.querySelector('.sticky-glass-top') : null;
-                            if (expContent) {
-                                let expBanner = document.getElementById('return-to-dash-expense-banner');
-                                if (!expBanner) {
-                                    expBanner = document.createElement('div');
-                                    expBanner.id = 'return-to-dash-expense-banner';
-                                    expBanner.className = 'm3-card tap-target';
-                                    expBanner.style.cssText = 'background: var(--md-surface); color: var(--md-on-surface); padding: 12px 16px; margin: 0 -16px 8px -16px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant); border-left: none; border-right: none; cursor: pointer; border-radius: 0; box-shadow: none;';
-                                    expBanner.innerHTML = '<div style="display:flex; align-items:center; gap:8px;"><span class="material-symbols-outlined" style="font-size: 20px;">arrow_back</span><strong style="font-size: 15px;">Back to Home</strong></div><span id="return-dash-exp-filter-text" style="font-size: 11px; font-weight: 800; opacity: 0.8; background: rgba(0,0,0,0.1); padding: 4px 8px; border-radius: 6px; text-transform: uppercase;"></span>';
-                                    expBanner.onclick = () => {
-                                        expBanner.style.display = 'none';
-                                        const es = document.getElementById('expenses-start-date');
-                                        const ee = document.getElementById('expenses-end-date');
-                                        if (es) es.value = '';
-                                        if (ee) ee.value = '';
-                                        if (typeof window.UI.applyFilters === 'function') window.UI.applyFilters('expenses');
-                                        window.UI.closeActivity('activity-expense-ledger');
-                                    };
-                                    if (stickyTop && stickyTop.nextSibling) expContent.insertBefore(expBanner, stickyTop.nextSibling);
-                                    else expContent.appendChild(expBanner);
-                                }
-                                const lbl = document.getElementById('return-dash-exp-filter-text');
-                                if (lbl) lbl.innerText = filter === 'all' ? 'Expenses: All' : `Expenses: ${filter.replace('_', ' ')}`;
-                                expBanner.style.display = 'flex';
-                            }
-                            window.UI.openActivity('activity-expense-ledger');
+                        if (window.UI && typeof window.UI.openChartDrilldown === 'function') {
+                            window.UI.openChartDrilldown(entry.key);
                         }
                     },
                     plugins: {
@@ -4682,7 +4861,335 @@ const UI = {
             console.error("Chart Rendering Error:", error);
         }
     },
+    openChartDrilldown: (metricKey) => {
+        const key = (metricKey === 'purchases' || metricKey === 'expenses') ? metricKey : 'sales';
+        const prev = document.getElementById('sheet-chart-drilldown');
+        if (prev) prev.remove();
+        const firmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+        const matchFirm = (r) => !firmId || !r.firmId || String(r.firmId) === String(firmId);
+        const filterEl = document.getElementById('dashboard-date-filter');
+        const filterVal = filterEl ? filterEl.value : 'month';
+        const customVal = document.getElementById('dashboard-custom-month') ? document.getElementById('dashboard-custom-month').value : '';
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const todayStr = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        const curMonthKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+        const pmDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const prevMonthKey = `${pmDate.getFullYear()}-${pad(pmDate.getMonth() + 1)}`;
+        const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+        const fyStart = `${fyStartYear}-04-01`;
+        const fyEnd = `${fyStartYear + 1}-03-31`;
+        const inPeriod = (d) => {
+            const ds = String(d || '').slice(0, 10);
+            if (!ds) return false;
+            if (filterVal === 'today') return ds === todayStr;
+            if (filterVal === 'month') return ds.slice(0, 7) === curMonthKey;
+            if (filterVal === 'last_month') return ds.slice(0, 7) === prevMonthKey;
+            if (filterVal === 'custom' && customVal) return ds.slice(0, 7) === customVal;
+            if (filterVal === 'year' || filterVal === 'fy') return ds >= fyStart && ds <= fyEnd;
+            return true;
+        };
+        const periodMap = { today: 'Today', month: 'This Month', last_month: 'Last Month', year: 'This Year', fy: 'This Year', all: 'All Time' };
+        let periodLabel = periodMap[filterVal] || 'All Time';
+        if (filterVal === 'custom' && customVal) {
+            const [cy, cm] = customVal.split('-').map(Number);
+            const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            periodLabel = `${mNames[cm - 1] || ''} ${cy}`;
+        }
+        const esc = (t) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(t) : String(t || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        const qEsc = (t) => String(t || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const fmt = (n) => `₹${(parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+        const cfg = key === 'sales'
+            ? { title: 'Sales Analysis', color: '#16a34a', topTitle: 'Top 5 Customers', empty: 'No sales recorded for this period.' }
+            : (key === 'purchases'
+                ? { title: 'Purchase Analysis', color: '#2563eb', topTitle: 'Top 5 Suppliers', empty: 'No purchases recorded for this period.' }
+                : { title: 'Expense Analysis', color: '#dc2626', topTitle: 'Top 5 Categories', empty: 'No expenses recorded for this period.' });
+        const raw = (UI.state && UI.state.rawData) ? UI.state.rawData : {};
+        const recs = [];
+        const groupMap = {};
+        let totalAmt = 0, gstAmt = 0, nonGstAmt = 0, pendingCount = 0;
+        if (key === 'sales') {
+            (raw.sales || []).forEach(s => {
+                const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
+                if (!matchFirm(s) || s.status === 'Open' || s.status === 'Cancelled' || !inPeriod(pDate)) return;
+                const isRet = s.documentType === 'return';
+                const amt = (isRet ? -1 : 1) * Math.abs(parseFloat(s.grandTotal) || 0);
+                totalAmt += amt;
+                if (s.invoiceType === 'Non-GST') nonGstAmt += amt; else gstAmt += amt;
+                if (!isRet && (s.status === 'Unpaid' || s.status === 'Partial')) pendingCount += 1;
+                const party = String(s.customerName || 'Walk-in Customer').trim();
+                const docNo = String(s.invoiceNo || s.orderNo || 'Invoice').trim();
+                const st = isRet ? 'Credit Note' : (s.status || 'Invoice');
+                if (!groupMap[party]) groupMap[party] = { name: party, total: 0, count: 0 };
+                groupMap[party].total += amt;
+                groupMap[party].count += 1;
+                recs.push({ id: s.id, docType: 'sales', title: party, sub: `${docNo} • ${st}`, date: pDate || '', amount: amt, isReturn: isRet, group: party });
+            });
+        } else if (key === 'purchases') {
+            (raw.purchases || []).forEach(p => {
+                if (!matchFirm(p) || p.status === 'Open' || p.status === 'Cancelled' || !inPeriod(p.date)) return;
+                const isRet = p.documentType === 'return';
+                const amt = (isRet ? -1 : 1) * Math.abs(parseFloat(p.grandTotal) || 0);
+                totalAmt += amt;
+                if (p.invoiceType === 'Non-GST') nonGstAmt += amt; else gstAmt += amt;
+                if (!isRet && (p.status === 'Unpaid' || p.status === 'Partial')) pendingCount += 1;
+                const party = String(p.supplierName || 'Unknown Supplier').trim();
+                const docNo = String(p.invoiceNo || p.poNo || p.orderNo || 'Bill').trim();
+                const st = isRet ? 'Debit Note' : (p.status === 'Unpaid' ? 'Not Received' : (p.status === 'Shipped' ? 'Received' : (p.status || 'Bill')));
+                if (!groupMap[party]) groupMap[party] = { name: party, total: 0, count: 0 };
+                groupMap[party].total += amt;
+                groupMap[party].count += 1;
+                recs.push({ id: p.id, docType: 'purchase', title: party, sub: `${docNo} • ${st}`, date: p.date || '', amount: amt, isReturn: isRet, group: party });
+            });
+        } else {
+            (raw.expenses || []).forEach(e => {
+                if (!matchFirm(e) || !inPeriod(e.date)) return;
+                const amt = Math.abs(parseFloat(e.amount) || 0);
+                totalAmt += amt;
+                const cat = String(e.category || 'Uncategorized').trim();
+                const expNo = String(e.expenseNo || '').trim();
+                const note = String(e.notes || e.description || e.title || '').trim();
+                const title = expNo && note ? `${expNo} • ${note}` : (note || expNo || cat);
+                const mode = String(e.paymentMode || e.mode || 'Cash').trim();
+                if (!groupMap[cat]) groupMap[cat] = { name: cat, total: 0, count: 0 };
+                groupMap[cat].total += amt;
+                groupMap[cat].count += 1;
+                recs.push({ id: e.id || '', docType: 'expense', title, sub: `${cat} • ${mode}`, date: e.date || '', amount: amt, isReturn: false, group: cat });
+            });
+        }
+        recs.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const topList = Object.values(groupMap).filter(g => g.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
+        const topMax = Math.max(1, ...topList.map(g => g.total));
+        const kpiPills = key === 'expenses'
+            ? `<span style="font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--md-surface);border:1px solid var(--md-outline-variant);color:var(--md-on-surface);">Avg: ${UI._formatChartCurrency(recs.length ? totalAmt / recs.length : 0, true)}</span><span style="font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--md-surface);border:1px solid var(--md-outline-variant);color:var(--md-text-muted);">Top: ${topList[0] ? `${esc(topList[0].name)} (${totalAmt > 0 ? Math.round((topList[0].total / totalAmt) * 100) : 0}%)` : '—'}</span>`
+            : `<span style="font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--md-surface);border:1px solid var(--md-outline-variant);color:var(--md-on-surface);">GST: ${UI._formatChartCurrency(gstAmt, true)}</span><span style="font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--md-surface);border:1px solid var(--md-outline-variant);color:var(--md-text-muted);">Non-GST: ${UI._formatChartCurrency(nonGstAmt, true)}</span>${pendingCount > 0 ? `<span style="font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:rgba(220,38,38,0.1);color:var(--md-error);">${pendingCount} Pending</span>` : ''}`;
+        const topHtml = topList.length === 0 ? '' : `<div style="padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant); background: var(--md-surface);"><strong style="display: block; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: ${cfg.color}; margin-bottom: 8px;">${cfg.topTitle} (Tap to Filter)</strong>${topList.map((g, idx) => {
+            const pct = totalAmt > 0 ? ((g.total / totalAmt) * 100).toFixed(1) : '0.0';
+            const barW = Math.max(4, Math.min(100, (g.total / topMax) * 100)).toFixed(1);
+            const sName = qEsc(g.name);
+            return `<div class="tap-target" onclick="const inp=document.getElementById('chart-dd-search-input');if(inp){inp.value='${sName}';if(window._filterChartDrilldown)window._filterChartDrilldown('${sName}');}" style="display:flex;flex-direction:column;gap:5px;padding:7px 0;${idx < topList.length - 1 ? 'border-bottom:1px solid var(--md-outline-variant);' : ''}cursor:pointer;"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><div style="flex:1;min-width:0;"><strong style="display:block;font-size:13.5px;font-weight:600;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${idx + 1}. ${esc(g.name)}</strong><small style="display:block;font-size:11px;color:var(--md-text-muted);">${g.count} ${g.count === 1 ? 'entry' : 'entries'} • ${pct}%</small></div><strong style="flex-shrink:0;font-size:13.5px;font-weight:800;color:${cfg.color};font-variant-numeric:tabular-nums;">${fmt(g.total)}</strong></div><div class="da-share-track"><span class="da-share-fill" style="width:${barW}%;background:${cfg.color};"></span></div></div>`;
+        }).join('')}</div>`;
+        const renderRows = (list) => {
+            if (!list || list.length === 0) return `<div style="padding: 28px 16px; text-align: center; font-size: 13px; color: var(--md-text-muted);">${cfg.empty}</div>`;
+            return list.map(r => {
+                const rId = qEsc(r.id);
+                const rowClick = (r.docType === 'sales' || r.docType === 'purchase')
+                    ? `if(window.openInvoiceOverview) window.openInvoiceOverview('${r.docType}', '${rId}')`
+                    : (r.docType === 'expense' && r.id ? `if(window.app) window.app.openForm('expense', '${rId}')` : '');
+                const amtColor = r.isReturn ? 'var(--md-error)' : cfg.color;
+                return `<div class="${rowClick ? 'tap-target' : ''}" ${rowClick ? `onclick="${rowClick}"` : ''} style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--md-outline-variant);${rowClick ? 'cursor:pointer;' : ''}"><div style="flex:1;min-width:0;"><strong style="display:block;font-size:14px;font-weight:600;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.title)}</strong><small style="display:block;font-size:11.5px;color:var(--md-text-muted);margin-top:2px;">${esc(fmtDate(r.date))} • ${esc(r.sub)}</small></div><strong style="flex-shrink:0;font-size:14.5px;font-weight:800;color:${amtColor};font-variant-numeric:tabular-nums;">${r.amount < 0 ? '-' : ''}${fmt(Math.abs(r.amount))}</strong></div>`;
+            }).join('');
+        };
+        window._filterChartDrilldown = (q) => {
+            const host = document.getElementById('chart-dd-records-list');
+            if (!host) return;
+            const term = String(q || '').trim().toLowerCase();
+            const clr = document.getElementById('chart-dd-search-clear');
+            if (clr) clr.style.display = term ? 'inline-flex' : 'none';
+            const filtered = !term ? recs : recs.filter(r => {
+                const hay = `${r.title} ${r.sub} ${r.group} ${r.date} ${fmtDate(r.date)}`;
+                return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+            });
+            host.innerHTML = renderRows(filtered);
+            const fTotal = filtered.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0);
+            const cntEl = document.getElementById('chart-dd-sub-count');
+            const totEl = document.getElementById('chart-dd-summary-total');
+            if (cntEl) cntEl.textContent = `${filtered.length} Record${filtered.length === 1 ? '' : 's'} • ${periodLabel}`;
+            if (totEl) totEl.textContent = fmt(fTotal);
+        };
+        window._openChartFullList = () => {
+            if (!window.UI || typeof window.UI.openBottomSheet !== 'function') return;
+            const prevFl = document.getElementById('sheet-chart-full-list');
+            if (prevFl) prevFl.remove();
+            const isSales = key === 'sales';
+            const isExp = key === 'expenses';
+            const docType = isSales ? 'sales' : 'purchase';
+            const flTitle = isSales ? 'Sales Full List' : (isExp ? 'Expense Full List' : 'Purchase Full List');
+            const flPlaceholder = isExp ? 'Search category, note, or ref...' : 'Search party, bill, or order...';
+            let retMap = {};
+            let payMap = {};
+            let listData = [];
+            const buildData = () => {
+                const liveRaw = (window.UI && window.UI.state && window.UI.state.rawData) ? window.UI.state.rawData : raw;
+                retMap = {};
+                payMap = {};
+                if (!isExp) {
+                    (liveRaw[key] || []).forEach(d => {
+                        if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
+                            retMap[d.orderNo] = (retMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
+                        }
+                    });
+                    (liveRaw.cashbook || []).forEach(c => {
+                        if (!c.ledgerId) return;
+                        const amt = (isSales ? (c.type === 'in' ? 1 : -1) : (c.type === 'out' ? 1 : -1)) * (parseFloat(c.amount) || 0);
+                        if (c.allocationMap && typeof c.allocationMap === 'object') {
+                            Object.keys(c.allocationMap).forEach(k => {
+                                const v = parseFloat(c.allocationMap[k]) || 0;
+                                if (Math.abs(v) > 0) payMap[`${c.ledgerId}_${k}`] = (payMap[`${c.ledgerId}_${k}`] || 0) + v;
+                            });
+                        } else {
+                            const refStr = c.invoiceRef || c.linkedInvoice || '';
+                            if (refStr) {
+                                const firstRef = String(refStr).split(',')[0].trim();
+                                if (firstRef) payMap[`${c.ledgerId}_${firstRef}`] = (payMap[`${c.ledgerId}_${firstRef}`] || 0) + amt;
+                            }
+                        }
+                    });
+                }
+                listData = isExp
+                    ? (liveRaw.expenses || []).filter(e => matchFirm(e) && inPeriod(e.date)).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
+                    : (liveRaw[key] || []).filter(d => {
+                        const effDate = isSales && window.getSaleProfitDate ? window.getSaleProfitDate(d) : d.date;
+                        return matchFirm(d) && d.status !== 'Open' && d.status !== 'Cancelled' && inPeriod(effDate);
+                    }).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+            };
+            buildData();
+            const renderCard = (d) => {
+                if (isExp) {
+                    let displayLink = d.linkedInvoice;
+                    if (displayLink) {
+                        const links = String(displayLink || '').split(',').map(x => x.trim()).filter(Boolean);
+                        const names = links.map(linkId => {
+                            const sDoc = (raw.sales || []).find(s => String(s.id) === linkId || s.invoiceNo === linkId || s.orderNo === linkId || String(s.id || '').endsWith(linkId));
+                            const pDoc = (raw.purchases || []).find(p => String(p.id) === linkId || p.poNo === linkId || p.invoiceNo === linkId || p.orderNo === linkId || String(p.id || '').endsWith(linkId));
+                            if (sDoc) {
+                                const b = (sDoc.invoiceNo || '').trim(), o = (sDoc.orderNo || '').trim();
+                                return (b && o && b !== o) ? `${b} | Ord: ${o}` : (b || o || String(sDoc.id || '').slice(-4).toUpperCase());
+                            }
+                            if (pDoc) {
+                                const b = (pDoc.invoiceNo || pDoc.poNo || '').trim(), o = (pDoc.orderNo || '').trim();
+                                return (b && o && b !== o) ? `${b} | PO: ${o}` : (b || o || String(pDoc.id || '').slice(-4).toUpperCase());
+                            }
+                            return linkId.startsWith('sollo-') ? linkId.slice(-4).toUpperCase() : linkId;
+                        });
+                        displayLink = [...new Set(names)].join(', ');
+                    }
+                    return `<div class="m3-card tap-target" style="padding:14px 16px;margin-bottom:8px;border-radius:12px;box-shadow:0 2px 4px rgba(0,0,0,0.04);border:1px solid var(--md-outline-variant);" data-sollo-action="open-expense" data-id="${window.escAttr(d.id)}"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;"><div class="icon-circle" style="width:40px;height:40px;background:rgba(186,26,26,0.1);color:var(--md-error);border-radius:50%;display:flex;justify-content:center;align-items:center;flex-shrink:0;"><span class="material-symbols-outlined" style="font-size:20px;">account_balance_wallet</span></div><div style="flex:1;min-width:0;padding-right:8px;"><strong style="font-size:15px;color:var(--md-on-surface);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;font-weight:700;">${d.expenseNo ? window.escHtml(d.expenseNo) + ' - ' : ''}${window.escHtml(d.category || 'General Expense')}</strong><small style="color:var(--md-text-muted);display:block;margin-top:4px;font-size:12px;font-weight:600;">${esc(fmtDate(d.date))}${displayLink ? ` | <span style="color:var(--md-primary);">🔗 ${window.escHtml(displayLink)}</span>` : ''}</small>${d.notes ? `<small style="display:block;margin-top:4px;color:var(--md-text-muted);font-size:12px;">${window.escHtml(d.notes)}</small>` : ''}</div><div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;"><strong style="font-size:16px;color:var(--md-error);line-height:1.2;font-variant-numeric:tabular-nums;">-₹${window.fmtINR(d.amount)}</strong><div style="display:flex;justify-content:flex-end;align-items:center;margin-top:6px;"><div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" data-sollo-action="gen-expense-pdf" data-id="${window.escAttr(d.id)}" style="width:28px;height:28px;border-radius:8px;background:rgba(186,26,26,0.09);color:var(--md-error);display:flex;align-items:center;justify-content:center;"><span class="material-symbols-outlined" style="font-size:18px;">picture_as_pdf</span></div></div></div></div></div>`;
+                }
+                const isRet = d.documentType === 'return';
+                const partyKey = isSales ? d.customerId : d.supplierId;
+                const partyName = isSales ? (d.customerName || 'Walk-in Customer') : (d.supplierName || 'Unknown Supplier');
+                const refs = [...new Set([d.orderNo, d.poNo, d.invoiceNo, d.id].filter(Boolean))];
+                const paid = refs.reduce((s, r) => s + (payMap[`${partyKey}_${r}`] || 0), 0) + refs.reduce((s, r) => s + (retMap[r] || 0), 0);
+                const rawBal = (parseFloat(d.grandTotal) || 0) - paid;
+                const bal = Math.max(0, rawBal);
+                let stText = 'Paid', stColor = '#146c2e', stBg = 'rgba(20, 108, 46, 0.1)';
+                if (isRet) {
+                    stText = isSales ? 'Credit Note' : 'Debit Note';
+                    stColor = '#7c3aed';
+                    stBg = 'rgba(124, 58, 237, 0.1)';
+                } else if (rawBal < -0.01) {
+                    stText = `Advance: ₹${window.fmtINR(Math.abs(rawBal))}`;
+                    stColor = '#0284c7';
+                    stBg = 'rgba(2, 132, 199, 0.1)';
+                } else if (bal > 0.01) {
+                    if (paid > 0.01) {
+                        stText = `Partial: ₹${window.fmtINR(bal)}`;
+                        stColor = '#ea580c';
+                        stBg = 'rgba(234, 88, 12, 0.1)';
+                    } else {
+                        stText = `${isSales ? 'Due' : 'To Pay'}: ₹${window.fmtINR(bal)}`;
+                        stColor = '#ba1a1a';
+                        stBg = 'rgba(186, 26, 26, 0.1)';
+                    }
+                }
+                const warnHtml = (d.status === 'Unpaid' && !isRet) ? `<span style="color:#d97706;font-size:10.5px;font-weight:700;background:rgba(245,127,23,0.12);padding:2px 8px;border-radius:999px;line-height:1.35;display:inline-flex;align-items:center;white-space:nowrap;">${isSales ? 'Not Shipped' : 'Not Received'}</span>` : '';
+                const docLabel = isSales
+                    ? (((d.invoiceNo || '').trim() && (d.orderNo || '').trim() && (d.invoiceNo || '').trim() !== (d.orderNo || '').trim()) ? `${(d.invoiceNo || '').trim()} • ${/^ord\b/i.test((d.orderNo || '').trim()) ? (d.orderNo || '').trim() : 'Ord: ' + (d.orderNo || '').trim()}` : ((d.invoiceNo || d.orderNo || '').trim() || 'Draft'))
+                    : ((((d.invoiceNo || d.poNo || '').trim()) && (d.orderNo || '').trim() && ((d.invoiceNo || d.poNo || '').trim()) !== (d.orderNo || '').trim()) ? `${(d.invoiceNo || d.poNo || '').trim()} • ${/^po\b/i.test((d.orderNo || '').trim()) ? (d.orderNo || '').trim() : 'PO: ' + (d.orderNo || '').trim()}` : (((d.invoiceNo || d.poNo || d.orderNo || '').trim()) || 'Draft'));
+                const amtVal = Math.abs(parseFloat(d.grandTotal) || parseFloat(d.amount) || 0);
+                return `<div class="m3-card tap-target list-card" style="padding:13px 16px;border-radius:12px;box-shadow:0 2px 4px rgba(0,0,0,0.04);border:1px solid var(--md-outline-variant);" data-sollo-action="invoice-overview" data-type="${docType}" data-id="${window.escAttr(d.id)}"><div style="display:flex;flex-direction:column;gap:6px;"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;"><strong style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--md-on-surface);font-size:15px;font-weight:700;line-height:1.25;">${window.escHtml(partyName)} ${isRet ? `<span style="color:var(--md-error);font-size:12px;font-weight:bold;">(${isSales ? 'CR' : 'DR'})</span>` : ''}</strong><strong style="flex-shrink:0;font-size:16px;color:${isRet ? (isSales ? 'var(--md-error)' : 'var(--md-success)') : 'var(--md-on-surface)'};line-height:1.2;font-variant-numeric:tabular-nums;">${isRet ? '-' : ''}₹${window.fmtINR(amtVal)}</strong></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><span style="flex:1;min-width:0;color:var(--md-text-muted);font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${window.escHtml(docLabel)}</span><span style="flex-shrink:0;background:${stBg};color:${stColor};padding:2px 9px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1.35;display:inline-flex;align-items:center;white-space:nowrap;">${stText}</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px;"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;"><span style="font-size:11.5px;font-weight:600;color:var(--md-text-muted);opacity:0.9;white-space:nowrap;">${esc(fmtDate(d.date))}</span>${warnHtml}</div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><div class="tap-target" title="Share on WhatsApp" onpointerdown="event.stopPropagation();" data-sollo-action="share-doc-wa" data-type="${key}" data-id="${window.escAttr(d.id)}" style="width:28px;height:28px;border-radius:8px;background:rgba(22,163,74,0.1);color:#16a34a;display:inline-flex;align-items:center;justify-content:center;padding:0;"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c.003-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.626-2.957 6.584-6.592 6.584z"/><path d="M11.606 10.605c-.204-.582-1.083-1.235-1.229-1.235-.145 0-.348-.09-.504.145-.157.235-.582.726-.708.871-.126.145-.252.181-.456.091-.204-.09-.769-.283-1.464-.897-.542-.48-1.033-1.15-1.161-1.396-.126-.246.046-.33.155-.429.098-.088.204-.236.31-.354.105-.118.156-.199.251-.336.096-.135.048-.255 0-.344-.047-.09-.456-1.102-.624-1.51-.164-.396-.328-.344-.456-.344-.127 0-.274-.004-.421-.004-.147 0-.387.054-.591.29-.204.236-.779.761-.779 1.854 0 1.094.799 2.15 1.954 3.69 1.405 2.016 3.42 2.825 5.568 3.518.528.17 1.05.295 1.488.375.52.096 1.007.069 1.391-.019.43-.097 1.229-.502 1.401-.987.172-.485.172-.897.121-.987-.05-.09-.176-.145-.38-.235z"/></svg></div><div class="tap-target" title="Generate PDF" onpointerdown="event.stopPropagation();" data-sollo-action="gen-doc-pdf" data-type="${docType}" data-id="${window.escAttr(d.id)}" style="width:28px;height:28px;border-radius:8px;background:rgba(186,26,26,0.09);color:var(--md-error);display:inline-flex;align-items:center;justify-content:center;padding:0;"><span class="material-symbols-outlined" style="font-size:18px;">picture_as_pdf</span></div></div></div></div></div>`;
+            };
+            const flHtml = `<div id="sheet-chart-full-list" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true"><div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;"><div style="flex:1;min-width:0;"><strong style="display:block;font-size:17px;font-weight:700;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${flTitle}</strong><small id="chart-fl-sub-count" style="display:block;font-size:11.5px;color:var(--md-text-muted);margin-top:2px;">${listData.length} Record${listData.length === 1 ? '' : 's'} • ${esc(periodLabel)}</small></div><strong id="chart-fl-total" style="font-size:14px;font-weight:800;color:${cfg.color};font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0;"></strong><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-chart-full-list')"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button></div><div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;"><span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span><input id="chart-fl-search-input" type="text" enterkeyhint="search" placeholder="${flPlaceholder}" autocomplete="off" style="width:100%;border:none;font-size:15.5px;background:transparent;outline:none;padding-right:36px;"><span id="chart-fl-search-clear" class="material-symbols-outlined tap-target" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--md-outline);cursor:pointer;display:none;">close</span></div></div><div id="chart-fl-list" style="padding:12px 16px 28px 16px;"></div></div></div>`;
+            document.body.insertAdjacentHTML('beforeend', flHtml);
+            const searchEl = document.getElementById('chart-fl-search-input');
+            const clearEl = document.getElementById('chart-fl-search-clear');
+            const listHost = document.getElementById('chart-fl-list');
+            const subEl = document.getElementById('chart-fl-sub-count');
+            const totEl = document.getElementById('chart-fl-total');
+            const renderFullSheet = (q) => {
+                const term = String(q || '').trim().toLowerCase();
+                if (clearEl) clearEl.style.display = term ? 'inline-flex' : 'none';
+                const filtered = !term ? listData : listData.filter(d => {
+                    const itemNames = Array.isArray(d.items) ? d.items.map(it => it.name || '').join(' ') : '';
+                    const hay = isExp
+                        ? `${d.category || ''} ${d.expenseNo || ''} ${d.notes || ''} ${d.description || ''} ${d.paymentMode || ''} ${fmtDate(d.date)} ${d.amount || ''} ${window.fmtINR ? window.fmtINR(d.amount || 0) : ''}`
+                        : `${isSales ? (d.customerName || '') : (d.supplierName || '')} ${d.invoiceNo || ''} ${d.poNo || ''} ${d.orderNo || ''} ${fmtDate(d.date)} ${d.grandTotal || ''} ${window.fmtINR ? window.fmtINR(d.grandTotal || 0) : ''} ${itemNames}`;
+                    return window.fuzzyMatch ? window.fuzzyMatch(term, hay) : hay.toLowerCase().includes(term);
+                });
+                const sumVal = filtered.reduce((acc, d) => acc + (isExp ? Math.abs(parseFloat(d.amount) || 0) : ((d.documentType === 'return' ? -1 : 1) * Math.abs(parseFloat(d.grandTotal) || 0))), 0);
+                if (subEl) subEl.textContent = `${filtered.length} Record${filtered.length === 1 ? '' : 's'} • ${periodLabel}`;
+                if (totEl) totEl.textContent = fmt(sumVal);
+                const emptyHtml = `<div style="padding:36px 16px;text-align:center;font-size:13px;color:var(--md-text-muted);">${cfg.empty}</div>`;
+                if (listHost) window.UI.renderVirtualList(listHost, filtered, renderCard, emptyHtml);
+            };
+            window._refreshChartFullList = () => {
+                buildData();
+                renderFullSheet(searchEl ? searchEl.value : '');
+            };
+            if (searchEl) searchEl.oninput = (ev) => renderFullSheet(ev.target.value);
+            if (clearEl) clearEl.onclick = () => { if (searchEl) { searchEl.value = ''; searchEl.blur(); } renderFullSheet(''); };
+            renderFullSheet('');
+            window.UI.openBottomSheet('sheet-chart-full-list');
+        };
+        const html = `<div id="sheet-chart-drilldown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;"><div style="flex:1;min-width:0;"><strong style="display:block;font-size:17px;font-weight:700;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cfg.title}</strong><small id="chart-dd-sub-count" style="display:block;font-size:11.5px;color:var(--md-text-muted);margin-top:2px;">${recs.length} Record${recs.length === 1 ? '' : 's'} • ${esc(periodLabel)}</small></div><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-chart-drilldown')"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button></div><div style="display:flex;flex-direction:column;gap:8px;padding:10px 16px;margin:0 -16px 12px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><strong id="chart-dd-summary-total" style="font-size:16px;font-weight:800;color:${cfg.color};font-variant-numeric:tabular-nums;">${fmt(totalAmt)}</strong><button type="button" class="da-pill-btn" onclick="if(window._openChartFullList) window._openChartFullList()">Full List</button></div><div style="display:flex;flex-wrap:wrap;gap:6px;">${kpiPills}</div></div><div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;"><span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span><input id="chart-dd-search-input" type="text" enterkeyhint="search" placeholder="Search party, bill, or category..." autocomplete="off" oninput="if(window._filterChartDrilldown) window._filterChartDrilldown(this.value)" style="width:100%;border:none;font-size:15.5px;background:transparent;outline:none;padding-right:36px;"><span id="chart-dd-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('chart-dd-search-input');if(i){i.value='';i.blur();}if(window._filterChartDrilldown) window._filterChartDrilldown('');" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--md-outline);cursor:pointer;display:none;">close</span></div></div>${topHtml}<div id="chart-dd-records-list" style="padding-bottom:24px;">${renderRows(recs)}</div></div></div>`;
+        document.body.insertAdjacentHTML('beforeend', html);
+        if (window.UI) window.UI.openBottomSheet('sheet-chart-drilldown');
+    },
+    openDashChartSheet: (key) => {
+        const isPurch = key === 'purchases';
+        const viewKey = isPurch ? 'purchases' : 'sales';
+        const docType = isPurch ? 'purchase' : 'sales';
+        const title = isPurch ? 'Purchase Analysis' : 'Sales Analysis';
+        const accent = isPurch ? '#f57f17' : '#0061a4';
+        const filter = document.getElementById('dashboard-date-filter') ? document.getElementById('dashboard-date-filter').value : 'all';
+        const today = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
+        let s = today, e = today;
+        const y = parseInt(today.split('-')[0], 10);
+        const m = parseInt(today.split('-')[1], 10) - 1;
+        if (filter === 'month') { s = `${y}-${String(m + 1).padStart(2, '0')}-01`; }
+        else if (filter === 'last_month') { let tm = m - 1, ty = y; if (tm < 0) { tm = 11; ty--; } s = `${ty}-${String(tm + 1).padStart(2, '0')}-01`; const endDt = new Date(ty, tm + 1, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`; }
+        else if (filter === 'year') { s = `${m < 3 ? y - 1 : y}-04-01`; }
+        else if (filter === 'all') { s = ''; e = ''; }
+        else if (filter === 'custom') { const cv = document.getElementById('dashboard-custom-month')?.value; if (cv) { s = `${cv}-01`; const [cy, cm] = cv.split('-'); const endDt = new Date(cy, cm, 0); e = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`; } }
+        const activeFirm = (window.app && window.app.state) ? window.app.state.firmId : '';
+        const list = ((UI.state.rawData && UI.state.rawData[viewKey]) || []).filter(d => {
+            if (activeFirm && d.firmId && d.firmId !== activeFirm) return false;
+            if (d.status === 'Open' || d.status === 'Cancelled') return false;
+            if (s && (!d.date || d.date < s)) return false;
+            if (e && (!d.date || d.date > e)) return false;
+            return true;
+        }).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        let totalAmt = 0, gstAmt = 0, nonGstAmt = 0;
+        list.forEach(d => {
+            const val = (parseFloat(d.grandTotal) || 0) * (d.documentType === 'return' ? -1 : 1);
+            totalAmt += val;
+            if (d.invoiceType === 'Non-GST') nonGstAmt += val;
+            else gstAmt += val;
+        });
+        const esc = (t) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(t) : String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const fmt = (n) => (n < 0 ? '-' : '') + '₹' + Math.abs(parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const fmtDate = (d) => (window.Utils && window.Utils.formatDateDisplay && d) ? window.Utils.formatDateDisplay(d) : (d || '-');
+        const periodMap = { today: 'Today', month: 'This Month', last_month: 'Last Month', year: 'This Year', all: 'All Time', custom: 'Custom Month' };
+        const periodLabel = periodMap[filter] || 'All Time';
+        const rowsHtml = list.length === 0
+            ? `<div style="padding: 28px 16px; text-align: center; font-size: 13px; color: var(--md-text-muted);">No ${isPurch ? 'purchases' : 'sales'} in ${esc(periodLabel)}.</div>`
+            : list.slice(0, 40).map(d => {
+                const party = isPurch ? (d.supplierName || 'Supplier') : (d.customerName || 'Customer');
+                const docNo = d.invoiceNo || d.poNo || d.orderNo || '';
+                const val = (parseFloat(d.grandTotal) || 0) * (d.documentType === 'return' ? -1 : 1);
+                const rId = String(d.id || '').replace(/'/g, "\\'");
+                return `<div class="tap-target" onclick="if(window.openInvoiceOverview) window.openInvoiceOverview('${docType}', '${rId}')" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer;"><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 14px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(party)}</strong><small style="display: block; font-size: 11.5px; color: var(--md-text-muted); margin-top: 2px;">${esc(fmtDate(d.date))}${docNo ? ' • ' + esc(docNo) : ''} • ${d.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST'}</small></div><strong style="flex-shrink: 0; font-size: 14.5px; font-weight: 800; color: ${val < 0 ? 'var(--md-error)' : accent}; font-variant-numeric: tabular-nums;">${fmt(val)}</strong></div>`;
+            }).join('');
+        const prev = document.getElementById('sheet-dash-chart-drilldown');
+        if (prev) prev.remove();
+        const html = `<div id="sheet-dash-chart-drilldown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex: 1 1 auto; overflow-y: auto; background: var(--md-surface); position: relative; padding: 0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;"><div style="flex: 1; min-width: 0;"><strong style="display: block; font-size: 17px; font-weight: 700; color: var(--md-on-surface);">${title}</strong><small style="display: block; font-size: 11.5px; color: var(--md-text-muted); margin-top: 2px;">${list.length} Record${list.length === 1 ? '' : 's'} • ${esc(periodLabel)}</small></div><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-dash-chart-drilldown')"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; margin: 0 -16px 0 -16px; background: var(--md-surface-variant); border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant);"><div><strong style="display: block; font-size: 15px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${fmt(totalAmt)}</strong><small style="display: block; font-size: 11px; color: var(--md-text-muted);">GST ${fmt(gstAmt)} • Non-GST ${fmt(nonGstAmt)}</small></div><button type="button" class="da-pill-btn" onclick="if(window.app && window.app.viewFilteredSales) window.app.viewFilteredSales('All', '${viewKey}', { fromSheet: '${key}' })">Full Ledger</button></div></div><div style="padding-bottom: 18px;">${rowsHtml}</div></div></div>`;
+        document.body.insertAdjacentHTML('beforeend', html);
+        UI.openBottomSheet('sheet-dash-chart-drilldown');
+    },
     safeResizeChart: (force = false) => {
+
         if (document.hidden) return;
         const canvas = document.getElementById('dashboard-chart');
         const container = canvas ? canvas.parentElement : null;
@@ -4721,6 +5228,7 @@ const UI = {
         const overlay = document.getElementById('sheet-overlay');
         if (sheet && !sheet.classList.contains('open') && window.pushSolloHistoryState) window.pushSolloHistoryState();
         if (sheet && sheet.classList.contains('open')) {
+            const currentZ = parseInt(window.getComputedStyle(sheet).zIndex, 10) || 0;
             let highestZ = 5100;
             document.querySelectorAll('.bottom-sheet.open, .activity-screen.open, #sheet-party-due-aging').forEach(el => {
                 if (el === sheet) return;
@@ -4736,6 +5244,16 @@ const UI = {
                 overlay.classList.remove('hidden');
                 overlay.style.display = 'block';
                 overlay.classList.add('open');
+            }
+            if (highestZ >= currentZ) {
+                if (window.pushSolloHistoryState) window.pushSolloHistoryState();
+                sheet.style.transition = 'none';
+                sheet.classList.remove('open');
+                void sheet.offsetWidth;
+                sheet.style.transition = '';
+                requestAnimationFrame(() => {
+                    sheet.classList.add('open');
+                });
             }
             return;
         }
@@ -5069,20 +5587,43 @@ const UI = {
         }
     },
 
-    executeSmartSearch: () => {
-        const query = (document.getElementById('smart-search-input').value || '').toLowerCase();
+    executeSmartSearch: (_immediate = false) => {
+        const inpEl = document.getElementById('smart-search-input');
+        const query = (inpEl ? inpEl.value : '').toLowerCase();
+        if (!_immediate && query) {
+            clearTimeout(UI._smartSearchTimer);
+            UI._smartSearchTimer = setTimeout(() => UI.executeSmartSearch(true), 90);
+            return;
+        }
+        clearTimeout(UI._smartSearchTimer);
         const resultsContainer = document.getElementById('smart-search-results');
         const targetType = UI.state.smartSearchTarget;
         const prefix = UI.state.smartSearchPrefix;
-        
         let results = [];
-
-        // --- 1. PARTY SEARCH (Customers & Suppliers) ---
+        const rawSalesRef = UI.state.rawData.sales || [];
+        const rawPurchRef = UI.state.rawData.purchases || [];
+        if (!UI._smartFreqCache || UI._smartFreqCache.salesRef !== rawSalesRef || UI._smartFreqCache.purchRef !== rawPurchRef) {
+            const pFreq = {};
+            const sItemFreq = {};
+            const pItemFreq = {};
+            rawSalesRef.forEach(s => {
+                if (s.status !== 'Cancelled') {
+                    if (s.customerId) pFreq[s.customerId] = (pFreq[s.customerId] || 0) + 1;
+                    if (s.status !== 'Open') (s.items || []).forEach(row => { sItemFreq[row.itemId] = (sItemFreq[row.itemId] || 0) + 1; });
+                }
+            });
+            rawPurchRef.forEach(p => {
+                if (p.status !== 'Cancelled') {
+                    if (p.supplierId) pFreq[p.supplierId] = (pFreq[p.supplierId] || 0) + 1;
+                    if (p.status !== 'Open') (p.items || []).forEach(row => { pItemFreq[row.itemId] = (pItemFreq[row.itemId] || 0) + 1; });
+                }
+            });
+            UI._smartFreqCache = { salesRef: rawSalesRef, purchRef: rawPurchRef, partyFreq: pFreq, salesItemFreq: sItemFreq, purchItemFreq: pItemFreq };
+        }
         if (targetType === 'customer' || targetType === 'supplier' || targetType === 'party') {
             const activePartyTab = UI.state.smartSearchPartyFilter || 'customer';
             const isCust = targetType === 'customer' || (targetType === 'party' && activePartyTab === 'customer');
             const isSupp = targetType === 'supplier' || (targetType === 'party' && activePartyTab === 'supplier');
-            
             const normSmartPhone = (p) => {
                 const d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
                 return (d.length > 10 && d.startsWith('91')) ? d.slice(2) : d;
@@ -5096,13 +5637,7 @@ const UI = {
                 if (qSmartPhone && lPhoneNorm && lPhoneNorm.includes(qSmartPhone)) return true;
                 return window.fuzzyMatch(query, `${l.name || ''} ${l.phone || ''} ${lPhoneNorm} ${l.city || ''} ${l.gst || ''}`);
             });
-            const partyFreq = {};
-            (UI.state.rawData.sales || []).forEach(s => {
-                if (s.status !== 'Cancelled' && s.customerId) partyFreq[s.customerId] = (partyFreq[s.customerId] || 0) + 1;
-            });
-            (UI.state.rawData.purchases || []).forEach(p => {
-                if (p.status !== 'Cancelled' && p.supplierId) partyFreq[p.supplierId] = (partyFreq[p.supplierId] || 0) + 1;
-            });
+            const partyFreq = UI._smartFreqCache.partyFreq;
             const pq = query.trim();
             results.sort((a, b) => {
                 if (pq) {
@@ -5148,16 +5683,7 @@ const UI = {
         else if (targetType === 'item') {
             const isSales = prefix === 'sales';
             
-            // Smart Frequent Items Sorting Engine
-            const freqMap = {};
-            const historyData = isSales ? UI.state.rawData.sales : UI.state.rawData.purchases;
-            historyData.forEach(doc => {
-                if (doc.status !== 'Open' && doc.status !== 'Cancelled') { 
-                    (doc.items || []).forEach(row => {
-                        freqMap[row.itemId] = (freqMap[row.itemId] || 0) + 1;
-                    });
-                }
-            });
+            const freqMap = isSales ? UI._smartFreqCache.salesItemFreq : UI._smartFreqCache.purchItemFreq;
 
             results = UI.state.rawData.items.filter(i => window.fuzzyMatch(query, `${i.name || ''} ${i.sku || ''} ${i.hsn || ''}`));
             const iq = query.trim();
@@ -7741,7 +8267,7 @@ document.addEventListener('focusin', (e) => {
             if (!sheet) return;
             if (sheet.getAttribute('data-no-swipe') === 'true' || sheet.classList.contains('centered-modal')) return;
             if (e.target.closest('button, a, input, select, textarea, .tap-target, .drilldown-close-btn')) return;
-            const scrollTarget = e.target.closest('[style*="overflow-y: auto"], [style*="overflow: auto"], .activity-content, .list-view, .sheet-content, #list-overdue, ul');
+            const scrollTarget = e.target.closest('[style*="overflow-y: auto"], [style*="overflow-y:auto"], [style*="overflow: auto"], [style*="overflow:auto"], .activity-content, .list-view, .sheet-content, #list-overdue, ul');
             if (scrollTarget && scrollTarget.scrollTop > 0) return;
             dragStartY = e.touches[0].clientY;
             dragCurrentY = dragStartY;
