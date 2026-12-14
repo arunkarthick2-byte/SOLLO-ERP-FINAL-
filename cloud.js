@@ -8,6 +8,7 @@ const DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/drive/v3/res
 
 let tokenClient;
 let gapiInited = false;
+let gapiLoading = false;
 let gisInited = false;
 const fetchWithTimeout = async (url, options = {}, timeoutMs = 25000) => {
     const controller = new AbortController();
@@ -89,14 +90,17 @@ const parseBackupResponse = async (res) => {
 
 // 1. Initialize Google API Client
 window.gapiLoaded = () => {
-    if (gapiInited || typeof gapi === 'undefined') return;
+    if (gapiInited || gapiLoading || typeof gapi === 'undefined') return;
+    gapiLoading = true;
     gapi.load('client', async () => {
         try {
             // ENTERPRISE FIX: Wrap the Google API in a shield to prevent ad-blockers from crashing the app!
             await gapi.client.init({ discoveryDocs: [DISCOVERY_DOC] });
             gapiInited = true;
+            gapiLoading = false;
             maybeEnableButtons();
         } catch (err) {
+            gapiLoading = false;
             console.error("Google API Blocked by Firewall/Ad-Blocker:", err);
             const statusEl = document.getElementById('cloud-status-tab');
             if (statusEl && statusEl.innerText === 'Checking...') {
@@ -111,6 +115,7 @@ window.gapiLoaded = () => {
 
 // 2. Initialize Google Identity Services
 window.gisLoaded = () => {
+    if (gisInited || typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) return;
     tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: CLIENT_ID,
         scope: SCOPES,

@@ -2406,7 +2406,7 @@ const pdf = window.currentActivePDF;
         });
         const purchases = await window.getAllRecords('purchases', 'firmId', activeFirmId);
         purchases.forEach(p => {
-            const pStockActive = p.documentType === 'return' ? (p.status !== 'Open' && p.status !== 'Cancelled') : (p.status === 'Shipped' || p.status === 'Completed');
+            const pStockActive = p.status !== 'Open' && p.status !== 'Cancelled';
             if (pStockActive && matchFirm(p) && (!targetPartyId || String(p.supplierId) === targetPartyId)) {
                 (p.items || []).forEach(row => {
                     if (String(row.itemId || row.id) === targetItemId) {

@@ -1,7 +1,7 @@
 // ==========================================
 // SOLLO ERP - SMART OFFLINE ENGINE (v6.5 Auto-Fresh)
 // ==========================================
-const CACHE_NAME = 'sollo-erp-v7-54';
+const CACHE_NAME = 'sollo-erp-v7-55';
 const CDN_CACHE_NAME = 'sollo-erp-cdn-v3';
 const LOCAL_APP_ASSETS = [
     './',
@@ -84,7 +84,7 @@ const fetchWithTimeout = (request, timeout = 1500, fetchOptions = {}) => {
 self.addEventListener('fetch', (event) => {
     const url = event.request.url;
 
-    if (url.includes('apis.google.com') || url.includes('accounts.google.com') || (url.includes('googleapis.com') && !url.includes('fonts.googleapis.com'))) {
+    if (url.includes('apis.google.com') || url.includes('accounts.google.com') || (url.includes('googleapis.com') && !url.includes('fonts.googleapis.com')) || (url.includes('gstatic.com') && !url.includes('fonts.gstatic.com'))) {
         return;
     }
 

@@ -722,11 +722,16 @@ const UI = {
 
     hideSplash: () => {
         const splash = document.getElementById('splash-screen');
-        if(splash) {
-            splash.style.opacity = '0';
-            splash.style.pointerEvents = 'none';
-            splash.classList.add('fade-out');
-            setTimeout(() => splash.classList.add('hidden'), 500);
+        if(splash && !splash.dataset.hiding) {
+            splash.dataset.hiding = '1';
+            const elapsed = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 1200;
+            const waitMs = Math.max(0, Math.round(1250 - elapsed));
+            setTimeout(() => {
+                splash.style.opacity = '0';
+                splash.style.pointerEvents = 'none';
+                splash.classList.add('fade-out');
+                setTimeout(() => splash.classList.add('hidden'), 450);
+            }, waitMs);
         }
         
         // ENTERPRISE FIX: Removed the redundant PWA Shortcut parser from here. 
@@ -8039,7 +8044,9 @@ if (!window._solloToggleSensoryBound) {
 
 // 🚀 1-CLICK WORKFLOW PROGRESSION ENGINE
 window.quickUpdateStatus = async function(storeName, docId, newStatus) {
-    if (!window.getRecordById || !window.saveRecord) return;
+    if (!window.getRecordById || !window.saveRecord || window._quickStatusBusy) return;
+    window._quickStatusBusy = true;
+    const _qsSafety = setTimeout(() => { window._quickStatusBusy = false; }, 6000);
     
     if (window.UI) window.UI.triggerHaptic('medium');
 
@@ -8077,6 +8084,8 @@ window.quickUpdateStatus = async function(storeName, docId, newStatus) {
     const updatedDoc = await window.getRecordById(storeName, docId); const finalSt = (updatedDoc && updatedDoc.status) ? updatedDoc.status : newStatus; const toastLabel = (finalSt === 'Shipped' && storeName === 'purchases') ? 'Received' : (finalSt === 'Shipped' ? 'Dispatched' : finalSt); if (window.UI && typeof window.UI.showSuccess === 'function') window.UI.showSuccess(); if (window.Utils) window.Utils.showToast(`✅ Marked as ${toastLabel}`);
     
     // 🚨 AUTO-HEAL: Refresh the screen instantly and reliably!
+    clearTimeout(_qsSafety);
+    window._quickStatusBusy = false;
     if (window.openInvoiceOverview) window.openInvoiceOverview(storeName === 'sales' ? 'sales' : 'purchase', docId);
 };
 

@@ -485,11 +485,14 @@ const app = {
             try { if (typeof app.updateHomeSilentAlert === 'function') app.updateHomeSilentAlert(); } catch (e) {}
                 }
                 if (typeof window.UI.hideSplash === 'function') window.UI.hideSplash();
+                const bootTabs = ['sales', 'purchases', 'masters', 'expenses', 'cashbook', 'timeline'];
                 setTimeout(() => {
-                    ['sales', 'purchases', 'masters', 'expenses', 'cashbook', 'timeline'].forEach(k => {
-                        try { window.UI.applyFilters(k); } catch (e) {}
+                    bootTabs.forEach((k, idx) => {
+                        setTimeout(() => {
+                            try { window.UI.applyFilters(k); } catch (e) {}
+                        }, idx * 45);
                     });
-                }, 120);
+                }, 1750);
             }
             
             // 🚨 BATTERY OPTIMIZATION: Delay the heavy database scan so the app has time to fully boot and stabilize first!
@@ -3266,6 +3269,10 @@ const app = {
                         statusEl.innerText = 'Offline (Local)';
                         statusEl.style.color = 'var(--md-text-muted)';
                         statusEl.style.background = 'rgba(100, 116, 139, 0.14)';
+                    } else {
+                        statusEl.innerText = 'Tap Backup to Connect';
+                        statusEl.style.color = 'var(--md-text-muted)';
+                        statusEl.style.background = 'rgba(100, 116, 139, 0.14)';
                     }
                 }
             }
@@ -3333,7 +3340,6 @@ const app = {
                 if (doc.status !== 'Open' && doc.status !== 'Cancelled') timeline.push({ date: doc.date || '', order: 1, id: doc.id, kind: 'sale', doc });
             });
             allPurchases.forEach(doc => {
-                if (doc.status === 'Open' || doc.status === 'Cancelled') return;
                 if (doc.status === 'Open' || doc.status === 'Cancelled') return;
                 timeline.push({ date: doc.date || '', order: 0, id: doc.id, kind: 'purchase', doc });
             });
@@ -4644,7 +4650,7 @@ const app = {
             });
 
             partyReceipts.forEach(r => {
-                if (r.firmId === activeFirmId && r.ledgerId === partyId) {
+                if (String(r.firmId) === String(activeFirmId) && String(r.ledgerId) === String(partyId)) {
                     let isNonGstReceipt = r.taxPool === 'Non-GST';
                     const legacyRef = r.invoiceRef || r.linkedInvoice;
                     
@@ -5504,7 +5510,7 @@ const app = {
                     });
 
                     allReceipts.forEach(r => {
-                        if (r.firmId === app.state.firmId && r.ledgerId === partyId) {
+                        if (String(r.firmId) === String(app.state.firmId) && String(r.ledgerId) === String(partyId)) {
                             let isNonGstReceipt = r.taxPool === 'Non-GST';
                             const legacyRef = r.invoiceRef || r.linkedInvoice;
                             if (!r.taxPool || r.taxPool === 'All') {
@@ -5527,7 +5533,7 @@ const app = {
                     // Build a fast payment map to calculate pending debt
                     const fastPaymentMap = {};
                     allReceipts.forEach(c => {
-                        if (c.firmId === app.state.firmId && c.ledgerId === partyId && c.invoiceRef) {
+                        if (String(c.firmId) === String(app.state.firmId) && String(c.ledgerId) === String(partyId) && c.invoiceRef) {
                             let isNonGstReceipt = c.taxPool === 'Non-GST';
                             const legacyRef = c.invoiceRef || c.linkedInvoice;
                             if (!c.taxPool || c.taxPool === 'All') {
@@ -7262,7 +7268,7 @@ if (data.id && splitConfirmed) {
                         const linkedRefs = [linkedInvoice.id, linkedInvoice.invoiceNo, linkedInvoice.poNo, linkedInvoice.orderNo, ref].filter(Boolean).map(String);
                         let totalPaid = 0;
                         allReceipts.forEach(r => {
-                            if (r.ledgerId === targetPartyId && r.firmId === app.state.firmId) {
+                            if (String(r.ledgerId) === String(targetPartyId) && String(r.firmId) === String(app.state.firmId)) {
                                 const rRefs = String(r.invoiceRef || '').split(',').map(x => x.trim()).filter(Boolean);
                                 if (rRefs.some(x => linkedRefs.includes(x))) {
                                     let remainingPayment = parseFloat(r.amount) || 0;
@@ -8180,9 +8186,12 @@ if (data.id && splitConfirmed) {
                 return;
             }
             const allReceipts = await getAllRecords('receipts', 'firmId', app.state.firmId);
-            const linkedTransactions = allReceipts.filter(r => r.accountId === id);
-            if (linkedTransactions.length > 0) {
-                if (window.Utils) await window.Utils.alertModal(`Cannot delete this account. It has ${linkedTransactions.length} transaction(s) linked to it in the Cashbook.`, "Action Blocked");
+            const allAccExpenses = await getAllRecords('expenses', 'firmId', app.state.firmId);
+            const linkedTransactions = allReceipts.filter(r => String(r.accountId) === String(id));
+            const linkedExpenses = allAccExpenses.filter(e => String(e.accountId) === String(id));
+            const totalAccLinks = linkedTransactions.length + linkedExpenses.length;
+            if (totalAccLinks > 0) {
+                if (window.Utils) await window.Utils.alertModal(`Cannot delete this account. It has ${totalAccLinks} transaction(s) linked to it in the Cashbook.`, "Action Blocked");
                 return;
             }
         }
@@ -8193,9 +8202,9 @@ if (data.id && splitConfirmed) {
             const allPurchases = await getAllRecords('purchases', 'firmId', app.state.firmId);
             const allReceipts = await getAllRecords('receipts', 'firmId', app.state.firmId);
             
-            const linkedSales = allSales.filter(s => s.customerId === id);
-            const linkedPurchases = allPurchases.filter(p => p.supplierId === id);
-            const linkedReceipts = allReceipts.filter(r => r.ledgerId === id);
+            const linkedSales = allSales.filter(s => String(s.customerId) === String(id));
+            const linkedPurchases = allPurchases.filter(p => String(p.supplierId) === String(id));
+            const linkedReceipts = allReceipts.filter(r => String(r.ledgerId) === String(id));
             
             const totalLinked = linkedSales.length + linkedPurchases.length + linkedReceipts.length;
             if (totalLinked > 0) {
@@ -8214,10 +8223,10 @@ if (data.id && splitConfirmed) {
             const allExpenses = await getAllRecords('expenses', 'firmId', app.state.firmId);
             const allAdjustments = await getAllRecords('adjustments', 'firmId', app.state.firmId);
             
-            const inSales = allSales.some(s => (s.items || []).some(i => i.itemId === id));
-            const inPurchases = allPurchases.some(p => (p.items || []).some(i => i.itemId === id));
-            const inExpenses = allExpenses.some(e => (e.items || []).some(i => i.itemId === id));
-            const inAdjustments = allAdjustments.some(a => a.itemId === id);
+            const inSales = allSales.some(s => (s.items || []).some(i => String(i.itemId || i.id) === String(id)));
+            const inPurchases = allPurchases.some(p => (p.items || []).some(i => String(i.itemId || i.id) === String(id)));
+            const inExpenses = allExpenses.some(e => (e.items || []).some(i => String(i.itemId || i.id) === String(id)));
+            const inAdjustments = allAdjustments.some(a => String(a.itemId) === String(id));
             
             if (inSales || inPurchases || inExpenses || inAdjustments) {
                 if (window.Utils) await window.Utils.alertModal(`Cannot delete this product. It is permanently linked to past invoices, bills, expenses, or stock adjustments. To protect your PnL, please edit the product and rename it to "Inactive".`, "Action Blocked");
@@ -16541,9 +16550,8 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
         if (openQty !== 0) rows.push({ date: 'Opening', title: 'Opening Stock', sub: 'Initial Balance', delta: openQty, isStock: true });
         (raw.purchases || []).forEach(p => {
             if (p.status === 'Open' || p.status === 'Cancelled' || !firmOk(p.firmId) || !inAsOf(p.date)) return;
-            if (p.documentType !== 'return' && p.status !== 'Shipped' && p.status !== 'Completed') return;
             (p.items || []).forEach(it => {
-                if (it.itemId === id) {
+                if (String(it.itemId || it.id) === String(id)) {
                     const qty = Math.abs(parseFloat(it.qty) || 0);
                     const isRet = p.documentType === 'return';
                     rows.push({ date: p.date, title: `${isRet ? 'Purchase Return' : 'Purchase'} • ${p.poNo || p.invoiceNo || ''}`, sub: p.supplierName || 'Supplier', delta: isRet ? -qty : qty, isStock: true });
@@ -16553,7 +16561,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
         (raw.sales || []).forEach(s => {
             if (s.status === 'Open' || s.status === 'Cancelled' || !firmOk(s.firmId) || !inAsOf(s.date)) return;
             (s.items || []).forEach(it => {
-                if (it.itemId === id) {
+                if (String(it.itemId || it.id) === String(id)) {
                     const qty = Math.abs(parseFloat(it.qty) || 0);
                     const isRet = s.documentType === 'return';
                     rows.push({ date: s.date, title: `${isRet ? 'Sales Return' : 'Sale'} • ${s.invoiceNo || s.orderNo || ''}`, sub: s.customerName || 'Customer', delta: isRet ? qty : -qty, isStock: true });

@@ -5075,19 +5075,18 @@ input[type="search"]::-webkit-search-cancel-button {
     border-color: var(--md-outline) !important;
 }
 #splash-screen img {
-    animation: premiumPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    animation: none;
 }
 @keyframes premiumPulse {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.7; transform: scale(0.96); }
 }
 #splash-screen {
-    transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.2, 1, 0.3, 1);
-    will-change: transform, opacity;
+    transition: opacity 0.45s ease;
+    will-change: opacity;
 }
 #splash-screen.fade-out {
     opacity: 0 !important;
-    transform: scale(1.1) !important;
     pointer-events: none;
 }
 #sheet-overlay {
