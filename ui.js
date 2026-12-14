@@ -727,6 +727,11 @@ const UI = {
             const elapsed = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 1200;
             const waitMs = Math.max(0, Math.round(1250 - elapsed));
             setTimeout(() => {
+                const dash = document.getElementById('tab-dashboard');
+                if (dash) {
+                    dash.classList.add('dashboard-reveal');
+                    setTimeout(() => dash.classList.remove('dashboard-reveal'), 550);
+                }
                 splash.style.opacity = '0';
                 splash.style.pointerEvents = 'none';
                 splash.classList.add('fade-out');
