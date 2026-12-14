@@ -128,17 +128,17 @@
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js" integrity="sha512-K/oyQtMXpxI4+K0W7H25UopjM8pzq0yrVdFdG21Fh5dBe91I40pDd9A4lzNlHPHBIP2cwZuoxaUSX0GJSObvGA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="preload" as="image" href="./icon-512.png">
     <style>
-        html body #splash-screen.custom-splash { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 999999 !important; display: flex !important; flex-direction: column; align-items: center; justify-content: center; background: #070e26 !important; overflow: hidden !important; transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1) !important; }
+        html body #splash-screen.custom-splash { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 999999 !important; display: flex !important; flex-direction: column; align-items: center; justify-content: center; background: #070e26 !important; overflow: hidden !important; transform: none !important; transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important; }
         html body #splash-screen.custom-splash.fade-out { opacity: 0 !important; pointer-events: none !important; }
-        #tab-dashboard.dashboard-reveal { animation: solloDashReveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
-        @keyframes solloDashReveal { 0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.985); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
         html body #splash-screen.custom-splash.hidden { display: none !important; opacity: 0 !important; pointer-events: none !important; }
         #splash-screen .splash-zoom-card { position: relative; width: 110px; height: 110px; border-radius: 26px; overflow: hidden; background: #070e26; margin-bottom: 24px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); transform: translate3d(0, 0, 0) scale(5.5); backface-visibility: hidden; will-change: transform; animation: solloSmoothZoom 1.05s cubic-bezier(0.22, 1, 0.36, 1) both; z-index: 2; }
         #splash-screen .splash-logo-img { width: 100%; height: 100%; object-fit: cover; display: block; animation: none !important; }
         #splash-screen .splash-title { color: #ffffff !important; font-family: 'Inter', sans-serif; font-size: 25px !important; font-weight: 800 !important; letter-spacing: 2.5px !important; margin: 0 0 6px 0 !important; opacity: 0; animation: solloTextReveal 0.5s ease-out 0.6s both; }
         #splash-screen .splash-tagline { color: rgba(148, 163, 184, 0.85) !important; font-family: 'Inter', sans-serif; font-size: 11px !important; font-weight: 600 !important; letter-spacing: 3px !important; margin: 0 !important; opacity: 0; animation: solloTextReveal 0.5s ease-out 0.75s both; }
+        #splash-screen.splash-content-out .splash-zoom-card, #splash-screen.splash-content-out .splash-title, #splash-screen.splash-content-out .splash-tagline { animation: solloSplashOut 0.16s ease-out forwards !important; }
         @keyframes solloSmoothZoom { 0% { transform: translate3d(0, 0, 0) scale(5.5); } 100% { transform: translate3d(0, 0, 0) scale(1); } }
         @keyframes solloTextReveal { 0% { opacity: 0; transform: translate3d(0, 10px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+        @keyframes solloSplashOut { 0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } 100% { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.96); } }
     </style>
     <link rel="stylesheet" href="style.css">
 

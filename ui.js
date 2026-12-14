@@ -722,25 +722,22 @@ const UI = {
 
     hideSplash: () => {
         const splash = document.getElementById('splash-screen');
-        if(splash && !splash.dataset.hiding) {
+        if (splash && !splash.dataset.hiding) {
             splash.dataset.hiding = '1';
-            const elapsed = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 1200;
-            const waitMs = Math.max(0, Math.round(1250 - elapsed));
+            const elapsed = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 1300;
+            const waitMs = Math.max(0, Math.round(1320 - elapsed));
             setTimeout(() => {
-                const dash = document.getElementById('tab-dashboard');
-                if (dash) {
-                    dash.classList.add('dashboard-reveal');
-                    setTimeout(() => dash.classList.remove('dashboard-reveal'), 550);
+                if (UI.safeResizeChart) {
+                    try { UI.safeResizeChart(false); } catch (e) {}
                 }
-                splash.style.opacity = '0';
-                splash.style.pointerEvents = 'none';
-                splash.classList.add('fade-out');
-                setTimeout(() => splash.classList.add('hidden'), 450);
+                splash.classList.add('splash-content-out');
+                setTimeout(() => {
+                    splash.style.pointerEvents = 'none';
+                    splash.classList.add('fade-out');
+                    setTimeout(() => splash.classList.add('hidden'), 340);
+                }, 160);
             }, waitMs);
         }
-        
-        // ENTERPRISE FIX: Removed the redundant PWA Shortcut parser from here. 
-        // app.init() already handles it, preventing the forms from glitching and opening twice!
     },
 
     switchTab: (tabId, title, navElement, direction = null) => {
@@ -8876,60 +8873,6 @@ document.addEventListener('click', (e) => {
 if (!window.UI) window.UI = {};
 
 
-// ==========================================
-// 🚨 ENTERPRISE UPGRADE: DYNAMIC FIRM BRANDING (SPLASH SCREEN)
-// ==========================================
-document.addEventListener('DOMContentLoaded', () => {
-    // We use a slight timeout to let IndexedDB initialize first
-    setTimeout(async () => {
-        try {
-            // Find the active splash screen
-            const splashScreen = document.getElementById('splash-screen') || document.querySelector('.splash-screen');
-            if (!splashScreen || splashScreen.classList.contains('fade-out') || splashScreen.classList.contains('hidden')) return;
-
-            if (typeof window.getRecordById !== 'function') return;
-
-            // Fetch the firm's data directly from the hard drive
-            const activeFirmId = (window.app && window.app.state && window.app.state.firmId) ? window.app.state.firmId : (localStorage.getItem('sollo_active_firm') || 'firm1');
-            const biz = await window.getRecordById('businessProfile', activeFirmId);
-
-            if (biz && biz.name) {
-                // Calculate Time of Day for the smart greeting
-                const hour = new Date().getHours();
-                let greeting = 'Good Evening';
-                if (hour < 12) greeting = 'Good Morning';
-                else if (hour < 18) greeting = 'Good Afternoon';
-
-                // Smoothly morph the splash screen into the custom branded version
-                splashScreen.style.transition = 'opacity 0.3s ease';
-                splashScreen.style.opacity = '0';
-                
-                setTimeout(() => {
-                    if (splashScreen.classList.contains('fade-out') || splashScreen.classList.contains('hidden')) return;
-                    splashScreen.innerHTML = `
-                        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; background: var(--md-background, #f8fafc);">
-                            ${biz.logo 
-                                ? `<img src="${biz.logo}" style="width: 110px; height: 110px; object-fit: contain; border-radius: 24px; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); background: #ffffff; padding: 8px;" />` 
-                                : `<div style="width: 100px; height: 100px; border-radius: 24px; background: var(--md-primary, #0061a4); color: white; display: flex; align-items: center; justify-content: center; font-size: 42px; font-weight: 900; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(0,97,164,0.3);">${window.escHtml(biz.name.charAt(0).toUpperCase())}</div>`
-                            }
-                            <h2 style="color: var(--md-on-background, #0f172a); font-size: 26px; font-weight: 800; margin: 0 0 8px 0; letter-spacing: -0.5px;">${greeting},</h2>
-                            <h3 style="color: var(--md-primary, #0061a4); font-size: 16px; font-weight: 700; margin: 0 0 40px 0; text-transform: uppercase; letter-spacing: 1px;">${window.escHtml(biz.name)}</h3>
-                            
-                            <div style="display: flex; flex-direction: column; align-items: center; gap: 12px;">
-                                <div class="loader-spinner" style="width: 36px; height: 36px; border: 4px solid var(--md-surface-variant, #e2e8f0); border-top-color: var(--md-primary, #0061a4); border-radius: 50%; animation: sollo-spin 1s linear infinite;"></div>
-                                <span style="font-size: 12px; font-weight: 700; color: var(--md-text-muted, #64748b); letter-spacing: 0.5px; text-transform: uppercase;">Syncing Vault...</span>
-                            </div>
-                        </div>
-                        <style>@keyframes sollo-spin { 100% { transform: rotate(360deg); } }</style>
-                    `;
-                    splashScreen.style.opacity = '1';
-                }, 300);
-            }
-        } catch (e) {
-            console.warn("Dynamic Splash Engine bypassed:", e);
-        }
-    }, 150); // 150ms delay gives the database engine time to lock in
-});
 window.closeSolloModalWithMorph = function(overlay, onAfterClose) {
     if (!overlay || !overlay.isConnected) {
         if (onAfterClose) onAfterClose();

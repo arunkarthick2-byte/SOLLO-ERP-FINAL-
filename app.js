@@ -492,7 +492,7 @@ const app = {
                             try { window.UI.applyFilters(k); } catch (e) {}
                         }, idx * 45);
                     });
-                }, 1750);
+                }, 2100);
             }
             
             // 🚨 BATTERY OPTIMIZATION: Delay the heavy database scan so the app has time to fully boot and stabilize first!
