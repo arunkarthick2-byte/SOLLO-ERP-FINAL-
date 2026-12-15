@@ -677,7 +677,7 @@ const saveInvoiceTransaction = async (storeName, data) => {
                         }
                         if (r.desc && r.desc.includes(docNo)) {
                             const safeDocNo = String(docNo).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                            r.desc = r.desc.replace(new RegExp('(?<=^|\\s)' + safeDocNo + '(?=\\s|$)', 'g'), newDocNo); 
+                            r.desc = r.desc.replace(new RegExp('(^|\\s)' + safeDocNo + '(?=\\s|$)', 'g'), '$1' + newDocNo);
                         }
                         atomicPuts.push({ store: 'receipts', data: r });
                     }
@@ -1115,7 +1115,7 @@ const exportDatabase = async () => {
         const excludedDeviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_pin_fails', 'sollo_pin_cooldown', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
-            if (key && key.startsWith('sollo_') && !key.includes('auto_backup') && !excludedDeviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
+            if (key && key.startsWith('sollo_') && !key.includes('auto_backup') && !excludedDeviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_drive_remote_mtime_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
                 appSettings[key] = localStorage.getItem(key);
             }
         }
@@ -1184,7 +1184,7 @@ const importDatabase = async (parsedData) => {
                 const settings = parsedData.appSettings[0];
                 const deviceKeys = new Set(['sollo_sync_lock', 'sollo_last_backup', 'sollo_app_pin', 'sollo_pin_fails', 'sollo_pin_cooldown', 'sollo_biometric_enabled', 'sollo_gst_api_key', 'sollo_active_firm']);
                 Object.keys(settings).forEach(key => {
-                    if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
+                    if (!deviceKeys.has(key) && !key.startsWith('sollo_drive_file_id_') && !key.startsWith('sollo_drive_remote_mtime_') && !key.startsWith('sollo_last_backup_') && !key.startsWith('sollo_data_dirty_')) {
                         try { localStorage.setItem(key, settings[key]); } catch (e) {}
                     }
                 });

@@ -4799,18 +4799,20 @@ Data & Security</strong>
                 <div class="premium-form-section">
                     <div class="premium-row tap-target" style="cursor: pointer;" onclick="openSettleSheet('in')">
                         <div class="premium-label" style="color: var(--md-primary);">Select Bills</div>
-                        <div class="premium-input-container">
-                            <span id="pay-in-bills-display" style="font-size: 15px; color: var(--md-text-muted); font-weight: 600;">Advance / On Account</span>
-                            <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 20px; margin-left: 8px;">chevron_right</span>
+                        <div class="premium-input-container" style="min-width: 0;">
+                            <span id="pay-in-bills-display" style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 14.5px; color: var(--md-text-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;">Advance</span>
+                            <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 20px; margin-left: 6px; flex-shrink: 0;">chevron_right</span>
                             <select id="pay-in-bill-filter" style="display:none;"><option value="All">All</option><option value="GST">GST</option><option value="Non-GST">Non-GST</option></select>
                             <select id="pay-in-invoice-ref" multiple style="display:none;"><option value="">Advance</option></select>
                         </div>
                     </div>
-                    <div class="premium-row" id="pay-in-adv-pool-row" style="min-height: 48px;">
-                        <div class="premium-label" style="color: var(--md-text-muted);">Advance Pool</div>
-                        <div class="premium-input-container" style="display: flex; justify-content: flex-end; gap: 6px;">
-                            <button type="button" id="pay-in-pool-gst" class="tap-target" onclick="window.setAdvanceTaxPool('in','GST')" style="width: auto !important; min-height: 30px; height: 30px; padding: 0 12px; margin: 0; border-radius: 15px; font-size: 12px; font-weight: 800; border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-text-muted);">GST</button>
-                            <button type="button" id="pay-in-pool-nongst" class="tap-target" onclick="window.setAdvanceTaxPool('in','Non-GST')" style="width: auto !important; min-height: 30px; height: 30px; padding: 0 12px; margin: 0; border-radius: 15px; font-size: 12px; font-weight: 800; border: 1px solid #ea580c; background: rgba(234, 88, 12, 0.12); color: #ea580c;">Non-GST</button>
+                    <div class="premium-row" id="pay-in-adv-pool-row" style="min-height: 46px; padding: 9px 16px;">
+                        <div class="premium-label" style="color: var(--md-text-muted); font-size: 13.5px;">Advance Pool</div>
+                        <div class="premium-input-container" style="display: flex; justify-content: flex-end;">
+                            <div style="display: inline-flex; align-items: center; background: var(--md-surface-variant); padding: 3px; border-radius: 999px; gap: 2px;">
+                                <button type="button" id="pay-in-pool-gst" class="tap-target" onclick="window.setAdvanceTaxPool('in','GST')" style="width: auto !important; min-height: 26px !important; height: 26px; padding: 0 12px; margin: 0; border-radius: 999px; font-size: 11.5px; font-weight: 800; border: none; background: transparent; color: var(--md-text-muted); box-shadow: none;">GST</button>
+                                <button type="button" id="pay-in-pool-nongst" class="tap-target" onclick="window.setAdvanceTaxPool('in','Non-GST')" style="width: auto !important; min-height: 26px !important; height: 26px; padding: 0 12px; margin: 0; border-radius: 999px; font-size: 11.5px; font-weight: 800; border: none; background: var(--md-surface); color: #ea580c; box-shadow: var(--elevation-1);">Non-GST</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -4949,18 +4951,20 @@ Data & Security</strong>
                 <div class="premium-form-section">
                     <div class="premium-row tap-target" style="cursor: pointer;" onclick="openSettleSheet('out')">
                         <div class="premium-label" style="color: var(--md-error);">Select Bills</div>
-                        <div class="premium-input-container">
-                            <span id="pay-out-bills-display" style="font-size: 15px; color: var(--md-text-muted); font-weight: 600;">Advance / On Account</span>
-                            <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 20px; margin-left: 8px;">chevron_right</span>
+                        <div class="premium-input-container" style="min-width: 0;">
+                            <span id="pay-out-bills-display" style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 14.5px; color: var(--md-text-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;">Advance</span>
+                            <span class="material-symbols-outlined" style="color: var(--md-outline); font-size: 20px; margin-left: 6px; flex-shrink: 0;">chevron_right</span>
                             <select id="pay-out-bill-filter" style="display:none;"><option value="All">All</option><option value="GST">GST</option><option value="Non-GST">Non-GST</option></select>
                             <select id="pay-out-invoice-ref" multiple style="display:none;"><option value="">Advance</option></select>
                         </div>
                     </div>
-                    <div class="premium-row" id="pay-out-adv-pool-row" style="min-height: 48px;">
-                        <div class="premium-label" style="color: var(--md-text-muted);">Advance Pool</div>
-                        <div class="premium-input-container" style="display: flex; justify-content: flex-end; gap: 6px;">
-                            <button type="button" id="pay-out-pool-gst" class="tap-target" onclick="window.setAdvanceTaxPool('out','GST')" style="width: auto !important; min-height: 30px; height: 30px; padding: 0 12px; margin: 0; border-radius: 15px; font-size: 12px; font-weight: 800; border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-text-muted);">GST</button>
-                            <button type="button" id="pay-out-pool-nongst" class="tap-target" onclick="window.setAdvanceTaxPool('out','Non-GST')" style="width: auto !important; min-height: 30px; height: 30px; padding: 0 12px; margin: 0; border-radius: 15px; font-size: 12px; font-weight: 800; border: 1px solid #ea580c; background: rgba(234, 88, 12, 0.12); color: #ea580c;">Non-GST</button>
+                    <div class="premium-row" id="pay-out-adv-pool-row" style="min-height: 46px; padding: 9px 16px;">
+                        <div class="premium-label" style="color: var(--md-text-muted); font-size: 13.5px;">Advance Pool</div>
+                        <div class="premium-input-container" style="display: flex; justify-content: flex-end;">
+                            <div style="display: inline-flex; align-items: center; background: var(--md-surface-variant); padding: 3px; border-radius: 999px; gap: 2px;">
+                                <button type="button" id="pay-out-pool-gst" class="tap-target" onclick="window.setAdvanceTaxPool('out','GST')" style="width: auto !important; min-height: 26px !important; height: 26px; padding: 0 12px; margin: 0; border-radius: 999px; font-size: 11.5px; font-weight: 800; border: none; background: transparent; color: var(--md-text-muted); box-shadow: none;">GST</button>
+                                <button type="button" id="pay-out-pool-nongst" class="tap-target" onclick="window.setAdvanceTaxPool('out','Non-GST')" style="width: auto !important; min-height: 26px !important; height: 26px; padding: 0 12px; margin: 0; border-radius: 999px; font-size: 11.5px; font-weight: 800; border: none; background: var(--md-surface); color: #ea580c; box-shadow: var(--elevation-1);">Non-GST</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -6814,7 +6818,10 @@ Data & Security</strong>
     window.openSettleSheet = async (type) => {
         currentSettleType = type;
         const searchBox = document.getElementById('settle-bills-search');
-        if (searchBox) searchBox.value = '';
+        if (searchBox) {
+            searchBox.value = '';
+            if (searchBox.nextElementSibling) searchBox.nextElementSibling.classList.add('hidden');
+        }
         const refEl = document.getElementById(`pay-${type}-invoice-ref`);
         if (!refEl || !Array.from(refEl.options).some(o => o.selected && o.value)) window.isUsingAdvancePool = false;
         const partyId = document.getElementById(`pay-${type}-${type === 'in' ? 'customer' : 'supplier'}-id`).value;
@@ -6933,13 +6940,13 @@ Data & Security</strong>
         if (currentFilter === 'Non-GST') advReceiptsList = advReceiptsList.filter(r => r.pool === 'Non-GST');
         let bannerHTML = '';
         if (window.app && window.app.state && window.app.state.currentReceiptId) {
-            bannerHTML += `<div id="active-receipt-adv-bar" style="padding: 12px 16px; background: rgba(0, 97, 164, 0.08); border-bottom: 1px solid var(--md-outline-variant); font-size: 12px; font-weight: 700; color: var(--md-on-surface);"></div>`;
+            bannerHTML += `<div id="active-receipt-adv-bar" style="margin: 10px 14px 4px 14px; padding: 10px 12px; border-radius: 10px; background: var(--md-surface-variant); border: 1px solid var(--md-outline-variant); color: var(--md-on-surface);"></div>`;
         }
         if (advGstVal > 0.01 || advNonGstVal > 0.01) {
             const isAdvOn = !!window.isUsingAdvancePool;
             const isEditingRec = !!(window.app && window.app.state && window.app.state.currentReceiptId);
-            const btnHtml = !isEditingRec ? `<button type="button" id="btn-toggle-use-advance" class="tap-target" onclick="window.toggleUseAdvancePool()" style="width: auto !important; height: 34px; min-height: 34px; border-radius: 17px; padding: 0 14px; font-size: 12px; font-weight: 800; margin: 0; background: ${isAdvOn ? '#16a34a' : '#0284c7'}; color: #ffffff; border: none; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.15);"><span class="material-symbols-outlined" style="font-size: 15px;">${isAdvOn ? 'check_circle' : 'account_balance_wallet'}</span><span>${isAdvOn ? 'Using Advance' : 'Use Advance'}</span></button>` : '';
-            bannerHTML += `<div style="padding: 10px 16px; background: ${isAdvOn ? 'rgba(22, 163, 74, 0.08)' : 'rgba(2, 132, 199, 0.06)'}; border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center; gap: 10px;"><div style="min-width: 0; flex: 1;"><div id="settle-adv-pool-title" style="font-size: 11px; font-weight: 800; color: ${isAdvOn ? '#16a34a' : 'var(--md-text-muted)'}; text-transform: uppercase; letter-spacing: 0.5px;">${isAdvOn ? 'Advance Pool • Active' : 'Advance Pool'}</div><div id="settle-adv-pool-values" style="font-size: 13px; font-weight: 700; color: var(--md-on-surface); margin-top: 2px;">GST: <strong style="color:#0284c7;">₹${advGstVal.toFixed(2)}</strong> &nbsp;•&nbsp; Non-GST: <strong style="color:#ea580c;">₹${advNonGstVal.toFixed(2)}</strong></div></div>${btnHtml}</div>`;
+            const btnHtml = !isEditingRec ? `<button type="button" id="btn-toggle-use-advance" class="tap-target" onclick="window.toggleUseAdvancePool()" style="width: auto !important; height: 32px; min-height: 32px !important; border-radius: 999px; padding: 0 12px; font-size: 11.5px; font-weight: 800; margin: 0; background: ${isAdvOn ? '#16a34a' : '#0284c7'}; color: #ffffff; border: none; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.14);"><span class="material-symbols-outlined" style="font-size: 14px;">${isAdvOn ? 'check_circle' : 'account_balance_wallet'}</span><span>${isAdvOn ? 'Using Advance' : 'Use Advance'}</span></button>` : '';
+            bannerHTML += `<div style="margin: 8px 14px 6px 14px; padding: 10px 12px; border-radius: 10px; background: ${isAdvOn ? 'rgba(22, 163, 74, 0.08)' : 'var(--md-surface-variant)'}; border: 1px solid ${isAdvOn ? 'rgba(22, 163, 74, 0.35)' : 'var(--md-outline-variant)'}; display: flex; justify-content: space-between; align-items: center; gap: 10px;"><div style="min-width: 0; flex: 1;"><div id="settle-adv-pool-title" style="font-size: 10px; font-weight: 800; color: ${isAdvOn ? '#16a34a' : 'var(--md-text-muted)'}; text-transform: uppercase; letter-spacing: 0.5px;">${isAdvOn ? 'Advance Pool • Active' : 'Advance Pool'}</div><div id="settle-adv-pool-values" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--md-on-surface); margin-top: 3px; font-variant-numeric: tabular-nums;"><span>GST <strong style="color:#0284c7;">₹${advGstVal.toFixed(2)}</strong></span><span style="color:var(--md-outline);">•</span><span>Non-GST <strong style="color:#ea580c;">₹${advNonGstVal.toFixed(2)}</strong></span></div></div>${btnHtml}</div>`;
         }
         if (options.length <= 1) {
             listContainer.innerHTML = bannerHTML + '<div style="padding: 40px 20px; text-align: center; color: var(--md-text-muted); font-size: 14px; font-weight: 500;">No pending bills match this filter.<br><br>Any amount entered will be saved as an Advance.</div>';
@@ -6974,8 +6981,9 @@ Data & Security</strong>
             if (currentFilter === 'Non-GST' && !isNonGST) return;
             const mainText = opt.text.split('(Due:')[0].split('(Settled:')[0].trim();
             if (searchQuery) {
-                const hay = [mainText, opt.value, doc?.invoiceNo, doc?.orderNo, doc?.poNo, doc?.date].filter(Boolean).join(' ').toLowerCase();
-                if (!hay.includes(searchQuery)) return;
+                const hay = [mainText, opt.value, doc?.invoiceNo, doc?.orderNo, doc?.poNo, doc?.date].filter(Boolean).join(' ');
+                const hit = window.fuzzyMatch ? window.fuzzyMatch(searchQuery, hay) : hay.toLowerCase().includes(searchQuery);
+                if (!hit) return;
             }
             visibleCount++;
             if (opt.selected) visibleSelectedCount++;
@@ -7234,12 +7242,12 @@ Data & Security</strong>
         const gstBtn = document.getElementById(`pay-${type}-pool-gst`);
         const nonBtn = document.getElementById(`pay-${type}-pool-nongst`);
         if (gstBtn && nonBtn) {
-            gstBtn.style.background = isGstPool ? 'rgba(2, 132, 199, 0.12)' : 'transparent';
+            gstBtn.style.background = isGstPool ? 'var(--md-surface)' : 'transparent';
             gstBtn.style.color = isGstPool ? '#0284c7' : 'var(--md-text-muted)';
-            gstBtn.style.borderColor = isGstPool ? '#0284c7' : 'var(--md-outline-variant)';
-            nonBtn.style.background = !isGstPool ? 'rgba(234, 88, 12, 0.12)' : 'transparent';
+            gstBtn.style.boxShadow = isGstPool ? 'var(--elevation-1)' : 'none';
+            nonBtn.style.background = !isGstPool ? 'var(--md-surface)' : 'transparent';
             nonBtn.style.color = !isGstPool ? '#ea580c' : 'var(--md-text-muted)';
-            nonBtn.style.borderColor = !isGstPool ? '#ea580c' : 'var(--md-outline-variant)';
+            nonBtn.style.boxShadow = !isGstPool ? 'var(--elevation-1)' : 'none';
         }
         const activeAdvBar = document.getElementById('active-receipt-adv-bar');
         if (activeAdvBar && currentSettleType === type) {
@@ -7249,9 +7257,12 @@ Data & Security</strong>
             const splitAmt = (splitSec && !splitSec.classList.contains('hidden')) ? (parseFloat(splitEl ? splitEl.value : 0) || 0) : 0;
             const recTotal = r2((parseFloat(amtEl ? amtEl.value : 0) || 0) + splitAmt);
             const diffAmt = r2(recTotal - totalAllocated);
-            const poolPill = `<span style="display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:800; background:${poolBg}; color:${poolColor}; margin-left:4px;">${resolvedPool}</span>`;
-            const statusLabel = diffAmt < -0.01 ? `Exceeds Receipt: <strong style="color:var(--md-error);">+₹${Math.abs(diffAmt).toFixed(2)}</strong>` : `Unlinked Advance: <strong style="color:${diffAmt > 0.01 ? 'var(--md-error)' : 'var(--md-success)'};">₹${Math.max(0, diffAmt).toFixed(2)}</strong>${diffAmt > 0.01 ? poolPill : ''}`;
-            activeAdvBar.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;"><span>Receipt: <strong>₹${recTotal.toFixed(2)}</strong></span><span>Linked: <strong style="color:var(--md-success);">₹${totalAllocated.toFixed(2)}</strong></span><span>${statusLabel}</span></div>`;
+            const poolPill = `<span style="display:inline-block; padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:800; background:${poolBg}; color:${poolColor}; letter-spacing:0.2px; vertical-align:middle;">${resolvedPool}</span>`;
+            const isOver = diffAmt < -0.01;
+            const thirdLabel = isOver ? 'EXCEEDS' : `UNLINKED ${diffAmt > 0.01 ? poolPill : ''}`;
+            const thirdVal = isOver ? `+₹${Math.abs(diffAmt).toFixed(2)}` : `₹${Math.max(0, diffAmt).toFixed(2)}`;
+            const thirdCol = (isOver || diffAmt > 0.01) ? 'var(--md-error)' : 'var(--md-success)';
+            activeAdvBar.innerHTML = `<div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; font-variant-numeric:tabular-nums;"><div style="min-width:0;"><div style="font-size:10px; font-weight:800; color:var(--md-text-muted); letter-spacing:0.4px;">RECEIPT</div><div style="font-size:13px; font-weight:800; color:var(--md-on-surface); margin-top:2px;">₹${recTotal.toFixed(2)}</div></div><div style="min-width:0; text-align:center;"><div style="font-size:10px; font-weight:800; color:var(--md-text-muted); letter-spacing:0.4px;">LINKED</div><div style="font-size:13px; font-weight:800; color:var(--md-success); margin-top:2px;">₹${totalAllocated.toFixed(2)}</div></div><div style="min-width:0; text-align:right;"><div style="font-size:10px; font-weight:800; color:var(--md-text-muted); letter-spacing:0.4px; display:flex; align-items:center; justify-content:flex-end; gap:4px;">${thirdLabel}</div><div style="font-size:13px; font-weight:800; color:${thirdCol}; margin-top:2px;">${thirdVal}</div></div></div>`;
         }
         if (hiddenSelect && currentSettleType === type) {
             const advG = r2(parseFloat(hiddenSelect.getAttribute('data-adv-gst')) || 0);
@@ -7273,7 +7284,7 @@ Data & Security</strong>
             const remG = Math.max(0, r2(advG - usedG));
             const remN = Math.max(0, r2(advN - usedN));
             const valEl = document.getElementById('settle-adv-pool-values');
-            if (valEl) valEl.innerHTML = `GST: <strong style="color:#0284c7;">₹${remG.toFixed(2)}</strong> &nbsp;•&nbsp; Non-GST: <strong style="color:#ea580c;">₹${remN.toFixed(2)}</strong>`;
+            if (valEl) valEl.innerHTML = `<span>GST <strong style="color:#0284c7;">₹${remG.toFixed(2)}</strong></span><span style="color:var(--md-outline);">•</span><span>Non-GST <strong style="color:#ea580c;">₹${remN.toFixed(2)}</strong></span>`;
             const titleEl = document.getElementById('settle-adv-pool-title');
             if (titleEl) {
                 const totUsed = r2(usedG + usedN);
@@ -7284,11 +7295,11 @@ Data & Security</strong>
         const mainDisplay = document.getElementById(`pay-${type}-bills-display`);
         if (mainDisplay) {
             if (count > 0) {
-                const labelTxt = window.isUsingAdvancePool ? `${count} Bill(s) via Advance (₹${totalAllocated.toFixed(2)})` : `${count} Bill(s) Selected (₹${totalAllocated.toFixed(2)})`;
+                const labelTxt = window.isUsingAdvancePool ? `${count} Bill(s) via Adv • ₹${totalAllocated.toFixed(2)}` : `${count} Bill(s) • ₹${totalAllocated.toFixed(2)}`;
                 const labelCol = window.isUsingAdvancePool ? '#16a34a' : themeColor;
                 mainDisplay.innerHTML = `<span style="color:${labelCol}; font-weight:700;">${labelTxt}</span>`;
             } else {
-                mainDisplay.innerHTML = `Advance / On Account <span style="font-size:11px; font-weight:800; color:${poolColor};">(${resolvedPool})</span>`;
+                mainDisplay.innerHTML = `<span>Advance</span><span style="padding:2px 8px; border-radius:999px; font-size:11px; font-weight:800; background:${poolBg}; color:${poolColor};">${resolvedPool}</span>`;
                 mainDisplay.style.color = 'var(--md-text-muted)';
             }
         }
@@ -7644,36 +7655,38 @@ Data & Security</strong>
             window.UI.state.currentItemUom = (product && product.uom) ? product.uom : 'Units';
             const openingStock = (product && !filterPartyId) ? (parseFloat(product.openingStock) || 0) : 0;
             const ledgers = window.UI.state.rawData.ledgers || [];
+            const ledgerById = new Map();
+            ledgers.forEach(l => { if (l && l.id !== undefined && l.id !== null) ledgerById.set(String(l.id), l); });
             const getPartyName = (partyId, fallbackName) => {
-                const party = ledgers.find(l => String(l.id) === String(partyId));
+                const party = ledgerById.get(String(partyId));
                 return party ? party.name : (fallbackName || 'Unknown Party');
             };
             let timeline = [];
             const purchases = window.UI.state.rawData.purchases || [];
             purchases.forEach(p => {
-                if(p.status === 'Open' || p.status === 'Cancelled' || (activeFirmId && p.firmId && String(p.firmId) !== String(activeFirmId))) return;
-                if(filterPartyId && String(p.supplierId) !== String(filterPartyId)) return;
+                if (p.status === 'Open' || p.status === 'Cancelled' || p.documentType === 'quotation' || p.documentType === 'estimate' || (activeFirmId && p.firmId && String(p.firmId) !== String(activeFirmId))) return;
+                if (filterPartyId && String(p.supplierId) !== String(filterPartyId)) return;
                 (p.items || []).forEach(i => {
-                    if(String(i.itemId) === targetIdStr) {
+                    if (String(i.itemId || i.id) === targetIdStr) {
                         const isReturn = p.documentType === 'return';
                         const poolTag = p.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
                         const qty = Math.abs(parseFloat(i.qty) || 0);
                         const realName = getPartyName(p.supplierId, p.supplierName);
-                        timeline.push({ date: p.date, type: 'Purchase', desc: `${isReturn ? 'Purchase Return' : 'Purchase Bill'} (${poolTag})`, partyName: realName, ref: p.poNo || p.invoiceNo, impact: isReturn ? -qty : qty, rate: parseFloat(i.rate) || 0 });
+                        timeline.push({ recordId: p.id, date: p.date, type: 'Purchase', desc: `${isReturn ? 'Purchase Return' : 'Purchase Bill'} (${poolTag})`, partyName: realName, ref: p.poNo || p.invoiceNo, impact: isReturn ? -qty : qty, rate: parseFloat(i.rate) || 0 });
                     }
                 });
             });
             const sales = window.UI.state.rawData.sales || [];
             sales.forEach(s => {
-                if(s.status === 'Open' || s.status === 'Cancelled' || (activeFirmId && s.firmId && String(s.firmId) !== String(activeFirmId))) return;
-                if(filterPartyId && String(s.customerId) !== String(filterPartyId)) return;
+                if (s.status === 'Open' || s.status === 'Cancelled' || s.documentType === 'quotation' || s.documentType === 'estimate' || (activeFirmId && s.firmId && String(s.firmId) !== String(activeFirmId))) return;
+                if (filterPartyId && String(s.customerId) !== String(filterPartyId)) return;
                 (s.items || []).forEach(i => {
-                    if(String(i.itemId) === targetIdStr) {
+                    if (String(i.itemId || i.id) === targetIdStr) {
                         const isReturn = s.documentType === 'return';
                         const poolTag = s.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
                         const qty = Math.abs(parseFloat(i.qty) || 0);
                         const realName = getPartyName(s.customerId, s.customerName);
-                        timeline.push({ date: s.date, type: 'Sale', desc: `${isReturn ? 'Sales Return' : 'Sales Invoice'} (${poolTag})`, partyName: realName, ref: s.invoiceNo || s.orderNo, impact: isReturn ? qty : -qty, rate: parseFloat(i.rate) || 0 });
+                        timeline.push({ recordId: s.id, date: s.date, type: 'Sale', desc: `${isReturn ? 'Sales Return' : 'Sales Invoice'} (${poolTag})`, partyName: realName, ref: s.invoiceNo || s.orderNo, impact: isReturn ? qty : -qty, rate: parseFloat(i.rate) || 0 });
                     }
                 });
             });
@@ -7682,15 +7695,15 @@ Data & Security</strong>
                 adjustments.forEach(a => {
                     if (String(a.itemId) === targetIdStr && (!a.firmId || String(a.firmId) === String(activeFirmId))) {
                         const qty = Math.abs(parseFloat(a.qty) || 0);
-                        timeline.push({ date: a.date, type: 'Adjustment', desc: `Stock Adj (${a.pool === 'gst' ? 'GST' : 'Non-GST'})`, partyName: 'Manual Correction', ref: a.notes || 'Audit', impact: a.type === 'add' ? qty : -qty, rate: 0 });
+                        timeline.push({ recordId: a.id, date: a.date, type: 'Adjustment', desc: `Stock Adj (${a.pool === 'gst' ? 'GST' : 'Non-GST'})`, partyName: 'Manual Correction', ref: a.notes || 'Audit', impact: a.type === 'add' ? qty : -qty, rate: 0 });
                     }
                 });
                 const expenses = window.UI.state.rawData.expenses || [];
                 expenses.forEach(e => {
                     if (e.firmId && String(e.firmId) !== String(activeFirmId)) return;
                     (e.items || []).forEach(row => {
-                        if(String(row.itemId) === targetIdStr) {
-                            timeline.push({ date: e.date, type: 'Expense', desc: 'Internal Expense', partyName: e.category || 'Consumed', ref: e.expenseNo || 'EXP', impact: -Math.abs(parseFloat(row.qty) || 0), rate: 0 });
+                        if (String(row.itemId || row.id) === targetIdStr) {
+                            timeline.push({ recordId: e.id, date: e.date, type: 'Expense', desc: 'Internal Expense', partyName: e.category || 'Consumed', ref: e.expenseNo || 'EXP', impact: -Math.abs(parseFloat(row.qty) || 0), rate: 0 });
                         }
                     });
                 });
@@ -7876,7 +7889,7 @@ Data & Security</strong>
         let totalIn = 0;
         let totalOut = 0;
         let filtered = fullTimeline.filter(t => {
-            const advSearchStr = `${t.ref || ''} ${t.desc || ''}`;
+            const advSearchStr = `${t.ref || ''} ${t.desc || ''} ${t.partyName || ''}`;
             if (searchText && !(window.fuzzyMatch ? window.fuzzyMatch(searchText, advSearchStr) : advSearchStr.toLowerCase().includes(searchText))) return false;
             if (typeFilter === 'IN' && t.impact <= 0) return false;
             if (typeFilter === 'OUT' && t.impact >= 0) return false;
@@ -7918,8 +7931,9 @@ Data & Security</strong>
             const safeParty = esc(t.partyName || 'System');
             const dispDate = esc(window.Utils ? window.Utils.formatDateDisplay(t.date) : (t.date || ''));
             const safeBal = Object.is(t.runningBalance, -0) ? 0 : (t.runningBalance || 0);
+            const safeRecId = esc(t.recordId !== undefined && t.recordId !== null ? String(t.recordId) : '');
             return `
-            <div class="m3-card tap-target" data-mov-type="${safeType}" data-mov-ref="${safeRef}" data-mov-date="${safeDate}" onclick="if(window.app) window.app.openItemMovementRecord(this.dataset.movType, this.dataset.movRef, this.dataset.movDate)" style="display:flex; align-items:center; gap: 12px; padding: 12px; margin-bottom: 8px; cursor: pointer;">
+            <div class="m3-card tap-target" data-mov-id="${safeRecId}" data-mov-type="${safeType}" data-mov-ref="${safeRef}" data-mov-date="${safeDate}" onclick="if(window.app) window.app.openItemMovementRecord(this.dataset.movType, this.dataset.movRef, this.dataset.movDate, this.dataset.movId)" style="display:flex; align-items:center; gap: 12px; padding: 12px; margin-bottom: 8px; cursor: pointer;">
                 <div class="icon-circle" style="background: ${iconBg}; color: ${iconColor}; width: 40px; height: 40px; flex-shrink: 0;">
                     <span class="material-symbols-outlined" style="font-size: 20px;">${icon}</span>
                 </div>

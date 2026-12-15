@@ -2362,30 +2362,37 @@ const UI = {
             }
             const getBal = (id, type) => splitBalances[id] ? splitBalances[id].total : 0;
             if (activeTab === 'products') {
+                const buildItemSearchText = (i) => `${i.name || ''} ${i.sku || ''} ${i.hsn || ''} ${i.uom || ''} ${i.category || ''} ${i.barcode || ''} ${i.description || ''}`;
                 data = (UI.state.rawData.items || []).filter(i => {
                     if (!masterFirmMatch(i)) return false;
-                    const itemSearchText = `${i.name || ''} ${i.sku || ''} ${i.hsn || ''}`;
+                    const itemSearchText = buildItemSearchText(i);
                     const matchSearch = !searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, itemSearchText) : itemSearchText.toLowerCase().includes(searchTerm));
                     let matchFilter = true;
-                    
-                    // Bulletproof Math
                     const rawGst = parseFloat(i.stockGst);
                     const rawNon = parseFloat(i.stockNonGst);
                     const gst = isNaN(rawGst) ? (parseFloat(i.stock) || 0) : rawGst;
                     const non = isNaN(rawNon) ? 0 : rawNon;
                     const tot = parseFloat(i.stock) || 0;
                     const min = parseFloat(i.minStock) || 0;
-
                     if (activeMasterFilter === 'In Stock') matchFilter = tot > 0;
                     else if (activeMasterFilter === 'Out of Stock') matchFilter = !i.skipStockTracking && tot <= 0;
                     else if (activeMasterFilter === 'Low Stock') matchFilter = !i.skipStockTracking && min > 0 && tot <= min;
                     else if (activeMasterFilter === 'GST Stock') matchFilter = gst > 0;
                     else if (activeMasterFilter === 'Non-GST Stock') matchFilter = non > 0;
-                    
                     return matchSearch && matchFilter;
                 });
-                
-                if(sortOption === 'name-asc') data.sort((a,b) => (a.name || '').localeCompare(b.name || ''));
+                if (sortOption === 'name-asc') {
+                    if (searchTerm && typeof window.fuzzyScore === 'function') {
+                        data.sort((a, b) => {
+                            const sa = window.fuzzyScore(searchTerm, buildItemSearchText(a));
+                            const sb = window.fuzzyScore(searchTerm, buildItemSearchText(b));
+                            if (sb !== sa) return sb - sa;
+                            return (a.name || '').localeCompare(b.name || '');
+                        });
+                    } else {
+                        data.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                    }
+                }
                 if(sortOption === 'name-desc') data.sort((a,b) => (b.name || '').localeCompare(a.name || ''));
                 if(sortOption === 'val-desc') data.sort((a,b) => ((parseFloat(b.stock) || 0) * (parseFloat(b.buyPrice) || 0)) - ((parseFloat(a.stock) || 0) * (parseFloat(a.buyPrice) || 0)));
                 if(sortOption === 'stock-asc' || sortOption === 'stock-desc') {
@@ -2596,7 +2603,8 @@ const UI = {
             }
             else if (activeTab === 'pay-in' || activeTab === 'pay-out') {
                 const targetType = activeTab === 'pay-in' ? 'in' : 'out';
-                data = UI.state.rawData.cashbook.filter(c => {
+                data = (UI.state.rawData.cashbook || []).filter(c => {
+                    if (!masterFirmMatch(c)) return false;
                     const paySearchText = `${c.desc || ''} ${c.ledgerName || ''} ${c.mode || ''} ${c.receiptNo || ''} ${c.amount || ''}`;
                     const matchSearch = c.type === targetType && (!searchTerm || (window.fuzzyMatch ? window.fuzzyMatch(searchTerm, paySearchText) : paySearchText.toLowerCase().includes(searchTerm)));
                     let matchFilter = true;
@@ -5685,7 +5693,8 @@ const UI = {
             
             const freqMap = isSales ? UI._smartFreqCache.salesItemFreq : UI._smartFreqCache.purchItemFreq;
 
-            results = UI.state.rawData.items.filter(i => window.fuzzyMatch(query, `${i.name || ''} ${i.sku || ''} ${i.hsn || ''}`));
+            const itemSearchFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+            results = (UI.state.rawData.items || []).filter(i => (!itemSearchFirmId || !i.firmId || String(i.firmId) === String(itemSearchFirmId)) && window.fuzzyMatch(query, `${i.name || ''} ${i.sku || ''} ${i.hsn || ''} ${i.uom || ''} ${i.category || ''} ${i.barcode || ''} ${i.description || ''}`));
             const iq = query.trim();
             results.sort((a, b) => {
                 if (iq) {
@@ -5916,7 +5925,7 @@ const UI = {
             const existingRows = Array.from(container.querySelectorAll('.item-entry-card'));
             const duplicateRow = existingRows.find(row => {
                 const rowIdInput = row.querySelector('.row-item-id');
-                return rowIdInput && rowIdInput.value === id;
+                return rowIdInput && String(rowIdInput.value) === String(id);
             });
 
             if (duplicateRow) {
@@ -6198,7 +6207,16 @@ const UI = {
         // Filter items dynamically if a search term is passed
         let displayItems = items;
         if (searchTerm) {
-            displayItems = items.filter(i => window.fuzzyMatch(searchTerm, i.name) || window.fuzzyMatch(searchTerm, i.sku));
+            const prodTxt = (i) => `${i.name || ''} ${i.sku || ''} ${i.hsn || ''} ${i.uom || ''} ${i.category || ''} ${i.barcode || ''}`;
+            displayItems = items.filter(i => window.fuzzyMatch(searchTerm, prodTxt(i)));
+            if (typeof window.fuzzyScore === 'function') {
+                displayItems.sort((a, b) => {
+                    const sb = window.fuzzyScore(searchTerm, prodTxt(b));
+                    const sa = window.fuzzyScore(searchTerm, prodTxt(a));
+                    if (sb !== sa) return sb - sa;
+                    return (a.name || '').localeCompare(b.name || '');
+                });
+            }
         }
 
         UI.renderVirtualList(container, displayItems, (item) => {
@@ -6324,7 +6342,7 @@ const UI = {
         const dailyActivity = [];
         const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
         
-        UI.state.rawData.sales.filter(s => (!activeFirmId || s.firmId === activeFirmId) && s.date === targetDate && s.status !== 'Open' && s.status !== 'Cancelled').forEach(s => {
+        UI.state.rawData.sales.filter(s => (!activeFirmId || s.firmId === activeFirmId) && s.date === targetDate && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'quotation' && s.documentType !== 'estimate').forEach(s => {
             const isRet = s.documentType === 'return';
             const isNonGST = s.invoiceType === 'Non-GST';
             const docLabel = isRet ? 'Credit Note' : (isNonGST ? 'Bill of Supply' : 'Sales Invoice');
@@ -6548,7 +6566,7 @@ const UI = {
             else if (nameKey) deltaByName.set(nameKey, (deltaByName.get(nameKey) || 0) + delta);
         };
         (UI.state.rawData.sales || []).forEach(s => {
-            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date > asOfDate && (!activeFirmId || s.firmId === activeFirmId)) {
+            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'quotation' && s.documentType !== 'estimate' && s.date > asOfDate && (!activeFirmId || s.firmId === activeFirmId)) {
                 (s.items || []).forEach(it => {
                     const q = Math.abs(parseFloat(it.qty) || 0);
                     addDelta(it.id || it.itemId, it.name, s.documentType === 'return' ? -q : q);
@@ -6592,7 +6610,7 @@ const UI = {
         });
         let outputTax = 0; let inputTax = 0;
         (UI.state.rawData.sales || []).forEach(s => {
-            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.invoiceType !== 'Non-GST' && inRange(s.date) && (!activeFirmId || s.firmId === activeFirmId)) {
+            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'quotation' && s.documentType !== 'estimate' && s.invoiceType !== 'Non-GST' && inRange(s.date) && (!activeFirmId || s.firmId === activeFirmId)) {
                 const mult = s.documentType === 'return' ? -1 : 1;
                 const gst = parseFloat(s.totalGst) || ((parseFloat(s.cgstTotal) || 0) + (parseFloat(s.sgstTotal) || 0) + (parseFloat(s.igstTotal) || 0));
                 outputTax += Math.abs(gst) * mult;
@@ -6600,9 +6618,11 @@ const UI = {
         });
         const bsGstinRe = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
         const bsLedgers = UI.state.rawData.ledgers || [];
+        const bsLedgerById = new Map();
+        bsLedgers.forEach(l => { if (l && l.id !== undefined && l.id !== null) bsLedgerById.set(String(l.id), l); });
         (UI.state.rawData.purchases || []).forEach(p => {
-            if (p.status !== 'Open' && p.status !== 'Cancelled' && p.invoiceType !== 'Non-GST' && inRange(p.date) && (!activeFirmId || p.firmId === activeFirmId)) {
-                const supObj = bsLedgers.find(l => String(l.id) === String(p.supplierId));
+            if (p.status !== 'Open' && p.status !== 'Cancelled' && p.documentType !== 'quotation' && p.documentType !== 'estimate' && p.invoiceType !== 'Non-GST' && inRange(p.date) && (!activeFirmId || p.firmId === activeFirmId)) {
+                const supObj = bsLedgerById.get(String(p.supplierId));
                 const supGst = String(p.supplierGst || p.gstin || (supObj && supObj.gst) || '').trim().toUpperCase();
                 if (!bsGstinRe.test(supGst)) return;
                 const mult = p.documentType === 'return' ? -1 : 1;
@@ -6632,6 +6652,30 @@ const UI = {
             }
         });
         let sundryDebtors = 0, sundryCreditors = 0, customerAdvances = 0, supplierAdvances = 0;
+        const salesByCust = new Map();
+        (UI.state.rawData.sales || []).forEach(d => {
+            if (d.status !== 'Open' && d.status !== 'Cancelled' && d.documentType !== 'quotation' && d.documentType !== 'estimate' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && d.customerId !== undefined && d.customerId !== null) {
+                const k = String(d.customerId);
+                if (!salesByCust.has(k)) salesByCust.set(k, []);
+                salesByCust.get(k).push(d);
+            }
+        });
+        const purchasesBySupp = new Map();
+        (UI.state.rawData.purchases || []).forEach(d => {
+            if (d.status !== 'Open' && d.status !== 'Cancelled' && d.documentType !== 'quotation' && d.documentType !== 'estimate' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && d.supplierId !== undefined && d.supplierId !== null) {
+                const k = String(d.supplierId);
+                if (!purchasesBySupp.has(k)) purchasesBySupp.set(k, []);
+                purchasesBySupp.get(k).push(d);
+            }
+        });
+        const cashByLedger = new Map();
+        (UI.state.rawData.cashbook || []).forEach(r => {
+            if (r.ledgerId !== undefined && r.ledgerId !== null && inRange(r.date) && (!activeFirmId || r.firmId === activeFirmId)) {
+                const k = String(r.ledgerId);
+                if (!cashByLedger.has(k)) cashByLedger.set(k, []);
+                cashByLedger.get(k).push(r);
+            }
+        });
         const ledgers = UI.state.rawData.ledgers.filter(l => (!activeFirmId || l.firmId === activeFirmId));
         ledgers.forEach(l => {
             const isCust = String(l.type).toLowerCase() === 'customer';
@@ -6642,30 +6686,27 @@ const UI = {
             const isAdv = isCust ? (bType.includes('pay') || bType.includes('credit')) : (bType.includes('receive') || bType.includes('debit'));
             let balGST = 0;
             let balNon = !isAdv ? ob : -ob;
-            const pDocs = isCust ? (UI.state.rawData.sales || []) : (UI.state.rawData.purchases || []);
+            const lKey = String(l.id);
+            const pDocs = isCust ? (salesByCust.get(lKey) || []) : (purchasesBySupp.get(lKey) || []);
             pDocs.forEach(d => {
-                if (d.status !== 'Open' && d.status !== 'Cancelled' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? String(d.customerId) === String(l.id) : String(d.supplierId) === String(l.id))) {
-                    const amt = Math.abs(parseFloat(d.grandTotal) || 0);
-                    const imp = d.documentType === 'return' ? -amt : amt;
-                    if (d.invoiceType === 'Non-GST') balNon += imp; else balGST += imp;
-                }
+                const amt = Math.abs(parseFloat(d.grandTotal) || 0);
+                const imp = d.documentType === 'return' ? -amt : amt;
+                if (d.invoiceType === 'Non-GST') balNon += imp; else balGST += imp;
             });
-            (UI.state.rawData.cashbook || []).forEach(r => {
-                if (String(r.ledgerId) === String(l.id) && inRange(r.date) && (!activeFirmId || r.firmId === activeFirmId)) {
-                    let isNon = r.taxPool === 'Non-GST';
-                    const legacyRef = r.invoiceRef || r.linkedInvoice;
-                    if (!r.taxPool || r.taxPool === 'All') {
-                        isNon = true;
-                        if (legacyRef) {
-                            const firstRef = String(legacyRef).split(',')[0].trim();
-                            const linkedDoc = pDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
-                            if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNon = false;
-                        }
+            (cashByLedger.get(lKey) || []).forEach(r => {
+                let isNon = r.taxPool === 'Non-GST';
+                const legacyRef = r.invoiceRef || r.linkedInvoice;
+                if (!r.taxPool || r.taxPool === 'All') {
+                    isNon = true;
+                    if (legacyRef) {
+                        const firstRef = String(legacyRef).split(',')[0].trim();
+                        const linkedDoc = pDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
+                        if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNon = false;
                     }
-                    const amt = Math.abs(parseFloat(r.amount) || 0);
-                    const imp = isCust ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
-                    if (isNon) balNon += imp; else balGST += imp;
                 }
+                const amt = Math.abs(parseFloat(r.amount) || 0);
+                const imp = isCust ? (r.type === 'in' ? -amt : amt) : (r.type === 'in' ? amt : -amt);
+                if (isNon) balNon += imp; else balGST += imp;
             });
             [[balGST, 'GST'], [balNon, 'Non-GST']].forEach(([val, pool]) => {
                 if (val > 0.01) {
@@ -6756,7 +6797,7 @@ const UI = {
             const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
             const biz = await window.getRecordById('businessProfile', activeFirmId) || {};
             
-            UI.state.rawData.sales.filter(s => (!activeFirmId || s.firmId === activeFirmId) && s.date === dateInput && s.status !== 'Open' && s.status !== 'Cancelled').forEach(s => {
+            UI.state.rawData.sales.filter(s => (!activeFirmId || s.firmId === activeFirmId) && s.date === dateInput && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'quotation' && s.documentType !== 'estimate').forEach(s => {
                 const isRet = s.documentType === 'return';
                 const docLabel = isRet ? 'Credit Note' : (s.invoiceType === 'Non-GST' ? 'Bill of Supply' : 'Sales Invoice');
                 dailyActivity.push({ type: docLabel, desc: s.customerName, amount: s.grandTotal, sign: isRet ? '-' : '+' });
@@ -6863,7 +6904,7 @@ const UI = {
 
             UI.state.rawData.sales.forEach(s => {
                 const pDate = window.getSaleProfitDate ? window.getSaleProfitDate(s) : s.date;
-                if ((!activeFirmId || s.firmId === activeFirmId) && pDate >= start && pDate <= end && s.status !== 'Open' && s.status !== 'Cancelled') {
+                if ((!activeFirmId || s.firmId === activeFirmId) && pDate >= start && pDate <= end && s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'quotation' && s.documentType !== 'estimate') {
                     const modifier = s.documentType === 'return' ? -1 : 1;
                     totalRevenue += (Math.abs(parseFloat(s.grandTotal) || 0) - Math.abs(parseFloat(s.totalGst) || 0)) * modifier;
                     (s.items || []).forEach(item => totalCOGS += (Math.abs(parseFloat(item.qty) || 0) * Math.abs(parseFloat(item.buyPrice) || 0)) * modifier);
@@ -8575,10 +8616,8 @@ window.quickUpdateStatus = async function(storeName, docId, newStatus) {
     if (!window.getRecordById || !window.saveRecord || window._quickStatusBusy) return;
     window._quickStatusBusy = true;
     const _qsSafety = setTimeout(() => { window._quickStatusBusy = false; }, 6000);
-    
+    try {
     if (window.UI) window.UI.triggerHaptic('medium');
-
-    // Fetch the live document directly from the database
     const doc = await window.getRecordById(storeName, docId);
     if (!doc) return;
 
@@ -8611,10 +8650,11 @@ window.quickUpdateStatus = async function(storeName, docId, newStatus) {
     
     const updatedDoc = await window.getRecordById(storeName, docId); const finalSt = (updatedDoc && updatedDoc.status) ? updatedDoc.status : newStatus; const toastLabel = (finalSt === 'Shipped' && storeName === 'purchases') ? 'Received' : (finalSt === 'Shipped' ? 'Dispatched' : finalSt); if (window.UI && typeof window.UI.showSuccess === 'function') window.UI.showSuccess(); if (window.Utils) window.Utils.showToast(`✅ Marked as ${toastLabel}`);
     
-    // 🚨 AUTO-HEAL: Refresh the screen instantly and reliably!
-    clearTimeout(_qsSafety);
-    window._quickStatusBusy = false;
     if (window.openInvoiceOverview) window.openInvoiceOverview(storeName === 'sales' ? 'sales' : 'purchase', docId);
+    } finally {
+        clearTimeout(_qsSafety);
+        window._quickStatusBusy = false;
+    }
 };
 
 window.openInvoiceOverview = function(type, id) {
@@ -9767,26 +9807,12 @@ document.addEventListener('click', function(e) {
         const mc = document.querySelector('.main-content');
         if (mc && mc.scrollTop > 10) mc.scrollTo({ top: 0, behavior: 'smooth' });
     }, true);
-    function updateCountPill(inp, count) {
+    function updateCountPill(inp) {
         if (!inp) return;
         const bar = inp.closest('.search-bar') || inp.parentElement;
         if (!bar) return;
-        let pill = bar.querySelector('.sollo-search-count-pill');
-        const q = (inp.value || '').trim();
-        if (!q) {
-            if (pill) pill.style.display = 'none';
-            return;
-        }
-        if (!pill) {
-            pill = document.createElement('span');
-            pill.className = 'sollo-search-count-pill';
-            pill.style.cssText = 'font-size:11px;font-weight:700;color:var(--md-primary);background:rgba(0,97,164,0.12);padding:2px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0;pointer-events:none;margin:0 4px;';
-            const clearBtn = bar.querySelector('.sollo-auto-clear-btn, [id^="clear-search-"], #clear-reports-search');
-            if (clearBtn) bar.insertBefore(pill, clearBtn);
-            else bar.appendChild(pill);
-        }
-        pill.textContent = count + ' found';
-        pill.style.display = 'inline-flex';
+        const pill = bar.querySelector('.sollo-search-count-pill');
+        if (pill) pill.remove();
     }
     const listMap = {
         'sales-history-container': 'search-sales',

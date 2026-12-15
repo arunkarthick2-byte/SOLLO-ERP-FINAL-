@@ -4619,7 +4619,7 @@ const app = {
             const partyReceipts = window.UI.state.rawData.cashbook || [];
 
             partyDocs.forEach(d => {
-                if (d.firmId === activeFirmId && (isCustomer ? d.customerId : d.supplierId) === partyId && d.status !== 'Open' && d.status !== 'Cancelled') {
+                if (String(d.firmId) === String(activeFirmId) && String(isCustomer ? d.customerId : d.supplierId) === String(partyId) && d.status !== 'Open' && d.status !== 'Cancelled') {
                     const amt = parseFloat(d.grandTotal) || 0;
                     const impact = (d.documentType === 'return' ? -amt : amt);
                     if (d.invoiceType === 'Non-GST') trueBalNonGST += impact;
@@ -5405,7 +5405,7 @@ const app = {
                 const allReceipts = await getAllRecords('receipts', 'firmId', app.state.firmId);
                 
                 let linkedReceipts = allReceipts.filter(r => {
-                    if (r.firmId !== app.state.firmId || r.ledgerId !== partyId) return false;
+                    if (String(r.firmId) !== String(app.state.firmId) || String(r.ledgerId) !== String(partyId)) return false;
                     const refs = String(r.invoiceRef || '').split(',').map(x => x.trim());
                     return refs.some(ref => uniqueRefs.includes(ref));
                 });
@@ -6755,7 +6755,7 @@ if (data.id && splitConfirmed) {
                             return;
                         }
                     }
-                    const item = await getRecordById('items', itemId);
+                    const item = (await getRecordById('items', itemId)) || (/^\d+$/.test(String(itemId)) ? await getRecordById('items', Number(itemId)) : null);
                     if (!item) throw new Error("Product not found in database.");
                     if (item.skipStockTracking) {
                         if (window.Utils) window.Utils.alertModal("Stock tracking is disabled for this service/non-stock item.", "Stock Tracking Disabled");
@@ -6767,7 +6767,7 @@ if (data.id && splitConfirmed) {
                     let stockNonGst = isNaN(rawNon) ? 0 : rawNon;
                     const existingAdj = app.state.currentAdjustmentId ? await getRecordById('adjustments', app.state.currentAdjustmentId) : null;
                     let previewGst = stockGst, previewNonGst = stockNonGst;
-                    if (existingAdj && String(existingAdj.itemId) === String(itemId)) {
+                    if (existingAdj && String(existingAdj.itemId) === String(item.id)) {
                         const prevRev = existingAdj.type === 'add' ? -Math.abs(parseFloat(existingAdj.qty) || 0) : Math.abs(parseFloat(existingAdj.qty) || 0);
                         if (existingAdj.pool === 'gst') previewGst = safeMoney(previewGst + prevRev);
                         else previewNonGst = safeMoney(previewNonGst + prevRev);
@@ -6786,11 +6786,11 @@ if (data.id && splitConfirmed) {
                     if (existingAdj) {
                         const oldQty = Math.abs(parseFloat(existingAdj.qty) || 0);
                         const oldRev = existingAdj.type === 'add' ? -oldQty : oldQty;
-                        if (String(existingAdj.itemId) === String(itemId)) {
+                        if (String(existingAdj.itemId) === String(item.id)) {
                             if (existingAdj.pool === 'gst') stockGst = safeMoney(stockGst + oldRev);
                             else stockNonGst = safeMoney(stockNonGst + oldRev);
                         } else {
-                            const oldItem = await getRecordById('items', existingAdj.itemId);
+                            const oldItem = (await getRecordById('items', existingAdj.itemId)) || (/^\d+$/.test(String(existingAdj.itemId)) ? await getRecordById('items', Number(existingAdj.itemId)) : null);
                             if (oldItem) {
                                 const oG = isNaN(parseFloat(oldItem.stockGst)) ? (parseFloat(oldItem.stock) || 0) : parseFloat(oldItem.stockGst);
                                 const oN = isNaN(parseFloat(oldItem.stockNonGst)) ? 0 : parseFloat(oldItem.stockNonGst);
@@ -6804,11 +6804,11 @@ if (data.id && splitConfirmed) {
                     const adjData = {
                         id: app.state.currentAdjustmentId || Utils.generateId(),
                         firmId: app.state.firmId,
-                        itemId: itemId,
+                        itemId: item.id,
                         pool: pool,
                         type: type,
                         qty: qty,
-                        buyPrice: (existingAdj && existingAdj.buyPrice !== undefined && String(existingAdj.itemId) === String(itemId)) ? (parseFloat(existingAdj.buyPrice) || 0) : (parseFloat(item.buyPrice) || 0),
+                        buyPrice: (existingAdj && existingAdj.buyPrice !== undefined && String(existingAdj.itemId) === String(item.id)) ? (parseFloat(existingAdj.buyPrice) || 0) : (parseFloat(item.buyPrice) || 0),
                         date: document.getElementById('adj-date').value,
                         notes: document.getElementById('adj-notes').value
                     };
@@ -6829,9 +6829,10 @@ if (data.id && splitConfirmed) {
                     } else {
                         await Promise.all(batchSaves.map(entry => saveRecord(entry.store, entry.data)));
                     }
-                    
-                    // STRICT ERP LOGIC: Wipe the RAM Cache so the UI instantly shows the new stock!
-                    if (window.AppCache) window.AppCache.items = null;
+                    if (window.AppCache) {
+                        window.AppCache.items = null;
+                        window.AppCache.adjustments = null;
+                    }
                     
                     app.state.currentAdjustmentId = null;
                     saveSucceeded = true;
@@ -8108,8 +8109,8 @@ if (data.id && splitConfirmed) {
                 // ENTERPRISE FIX: The Cross-Table Refund Trap!
                 // Hardcoding 'receipt-out' to 'purchases' completely breaks Sales Refunds and Purchase Refunds!
                 // We MUST dynamically check the party type to route the status reversal to the correct table!
-                const party = await getRecordById('ledgers', record.ledgerId);
-                const docStore = (party && party.type === 'Customer') ? 'sales' : 'purchases';
+                const party = (await getRecordById('ledgers', record.ledgerId)) || (/^\d+$/.test(String(record.ledgerId)) ? await getRecordById('ledgers', Number(record.ledgerId)) : null);
+                const docStore = (party && String(party.type || '').toLowerCase() === 'customer') ? 'sales' : 'purchases';
                 
                 // ENTERPRISE FIX: Scoped DB fetch prevents the app from crashing when deleting a payment!
                 const allDocs = await getAllRecords(docStore, 'firmId', record.firmId);
@@ -8277,19 +8278,25 @@ if (data.id && splitConfirmed) {
             }
         });
     },
-    openItemMovementRecord: (type, ref, date) => {
+    openItemMovementRecord: (type, ref, date, recordId = '') => {
         const itemId = document.getElementById('item-ledger-hidden-id') ? document.getElementById('item-ledger-hidden-id').value : '';
+        const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : null;
+        const inFirm = (r) => !activeFirmId || !r.firmId || String(r.firmId) === String(activeFirmId);
         if (type === 'Sale') {
-            const doc = (UI.state.rawData.sales || []).find(s => (s.invoiceNo === ref || s.orderNo === ref) && (!date || s.date === date)) || (UI.state.rawData.sales || []).find(s => s.invoiceNo === ref || s.orderNo === ref) || (UI.state.rawData.sales || []).find(s => s.date === date && (s.items || []).some(i => i.itemId === itemId));
+            const sales = (UI.state.rawData.sales || []).filter(inFirm);
+            const doc = (recordId ? sales.find(s => String(s.id) === String(recordId)) : null) || sales.find(s => (s.invoiceNo === ref || s.orderNo === ref) && (!date || s.date === date)) || sales.find(s => s.invoiceNo === ref || s.orderNo === ref) || sales.find(s => s.date === date && (s.items || []).some(i => String(i.itemId || i.id) === String(itemId)));
             if (doc && window.openInvoiceOverview) window.openInvoiceOverview('sales', doc.id);
         } else if (type === 'Purchase') {
-            const doc = (UI.state.rawData.purchases || []).find(p => (p.poNo === ref || p.invoiceNo === ref || p.orderNo === ref) && (!date || p.date === date)) || (UI.state.rawData.purchases || []).find(p => p.poNo === ref || p.invoiceNo === ref || p.orderNo === ref) || (UI.state.rawData.purchases || []).find(p => p.date === date && (p.items || []).some(i => i.itemId === itemId));
+            const purchases = (UI.state.rawData.purchases || []).filter(inFirm);
+            const doc = (recordId ? purchases.find(p => String(p.id) === String(recordId)) : null) || purchases.find(p => (p.poNo === ref || p.invoiceNo === ref || p.orderNo === ref) && (!date || p.date === date)) || purchases.find(p => p.poNo === ref || p.invoiceNo === ref || p.orderNo === ref) || purchases.find(p => p.date === date && (p.items || []).some(i => String(i.itemId || i.id) === String(itemId)));
             if (doc && window.openInvoiceOverview) window.openInvoiceOverview('purchase', doc.id);
         } else if (type === 'Adjustment') {
-            const adj = (UI.state.rawData.adjustments || []).find(a => (!itemId || a.itemId === itemId) && (!date || a.date === date) && ((a.notes || 'Audit') === ref));
+            const adjs = (UI.state.rawData.adjustments || []).filter(inFirm);
+            const adj = (recordId ? adjs.find(a => String(a.id) === String(recordId)) : null) || adjs.find(a => (!itemId || String(a.itemId) === String(itemId)) && (!date || a.date === date) && ((a.notes || 'Audit') === ref));
             if (adj) app.openAdjustmentSheet(adj.id);
         } else if (type === 'Expense') {
-            const exp = (UI.state.rawData.expenses || []).find(e => (e.expenseNo || 'EXP') === ref && (!date || e.date === date));
+            const exps = (UI.state.rawData.expenses || []).filter(inFirm);
+            const exp = (recordId ? exps.find(e => String(e.id) === String(recordId)) : null) || exps.find(e => (e.expenseNo || 'EXP') === ref && (!date || e.date === date));
             if (exp) app.openForm('expense', exp.id);
         }
     },
@@ -9939,10 +9946,13 @@ if (data.id && splitConfirmed) {
                 });
             };
             const allLedgersGstr = (await window.getAllRecords('ledgers', 'firmId', firmId).catch(() => [])) || [];
+            const gstrLedgerById = new Map();
+            allLedgersGstr.forEach(l => { if (l && l.id !== undefined && l.id !== null) gstrLedgerById.set(String(l.id), l); });
             (report.rawSales || []).forEach(doc => {
+                if (doc.invoiceType === 'Non-GST' || doc.documentType === 'quotation' || doc.documentType === 'estimate') return;
                 let rawCtin = doc.customerGst || doc.gstin || '';
                 if (!rawCtin && doc.customerId) {
-                    const custObj = allLedgersGstr.find(l => String(l.id) === String(doc.customerId));
+                    const custObj = gstrLedgerById.get(String(doc.customerId));
                     if (custObj && custObj.gst) rawCtin = custObj.gst;
                 }
                 const ctin = String(rawCtin).trim().toUpperCase();
@@ -10055,9 +10065,13 @@ if (data.id && splitConfirmed) {
         });
         const matched = [], mismatch = [], missingIn2B = [], missingInBooks = [];
         const seenPortalKeys = new Set();
+        const recoLedgerById = new Map();
+        const recoLedgers = (window.UI && window.UI.state && window.UI.state.rawData && window.UI.state.rawData.ledgers) || [];
+        recoLedgers.forEach(l => { if (l && l.id !== undefined && l.id !== null) recoLedgerById.set(String(l.id), l); });
         (report.rawPurchases || []).forEach(p => {
-            if (p.documentType === 'return') return;
-            const gst = String(p.supplierGst || p.gstin || '').trim().toUpperCase();
+            if (p.documentType === 'return' || p.documentType === 'quotation' || p.documentType === 'estimate' || p.invoiceType === 'Non-GST') return;
+            const supObj = p.supplierId ? recoLedgerById.get(String(p.supplierId)) : null;
+            const gst = String(p.supplierGst || p.gstin || (supObj && supObj.gst) || '').trim().toUpperCase();
             if (gst.length < 15) return;
             const invNo = String(p.invoiceNo || p.poNo || p.orderNo || '').trim();
             const bookTax = R(Math.abs(parseFloat(p.totalGst) || 0));
@@ -15676,7 +15690,7 @@ window.fuzzyMatch = function(searchQuery, targetText) {
     const rawQuery = String(searchQuery || '').trim().toLowerCase();
     if (!rawQuery) return true;
     if (!targetText) return false;
-    const rawTarget = String(targetText).toLowerCase();
+    const rawTarget = String(targetText).replace(/[\u200B-\u200D\uFEFF]/g, '').toLowerCase();
     const normTarget = rawTarget.replace(/[^a-z0-9]+/g, ' ').trim();
     const compactTarget = normTarget.replace(/\s+/g, '');
     const tokens = rawQuery.replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
@@ -15698,11 +15712,11 @@ window.fuzzyMatch = function(searchQuery, targetText) {
     };
     return tokens.every(tok => {
         if (/\d/.test(tok)) return normTarget.includes(tok) || compactTarget.includes(tok);
-        if (tok.length <= 2) return targetWords.some(w => w.startsWith(tok));
+        if (tok.length <= 2) return targetWords.some(w => w.startsWith(tok) || (/\d/.test(w) && w.includes(tok)));
         if (targetWords.some(w => w.startsWith(tok))) return true;
         if (normTarget.includes(tok)) return true;
-        if (tok.length >= 6 && compactTarget.includes(tok)) return true;
-        if (tok.length >= 5) return targetWords.some(w => w.length >= 4 && oneEditApart(tok, w));
+        if (tok.length >= 3 && compactTarget.includes(tok)) return true;
+        if (tok.length >= 4) return targetWords.some(w => w.length >= 3 && oneEditApart(tok, w));
         return false;
     });
 };
