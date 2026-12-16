@@ -550,8 +550,8 @@ const Utils = {
         // 🚨 ENTERPRISE FIX: Smart Document Name Detection!
         let properDocName = 'Tax Invoice';
         if (doc.documentType === 'return') properDocName = type === 'sales' ? 'Credit Note' : 'Debit Note';
+        else if (type === 'purchases' || type === 'purchase') properDocName = doc.invoiceType === 'Non-GST' ? 'Purchase Bill (Non-GST)' : 'Purchase Bill';
         else if (doc.invoiceType === 'Non-GST') properDocName = 'Bill of Supply';
-        else if (type === 'purchases' || type === 'purchase') properDocName = 'Purchase Bill';
         
         let message = '';
         if (type === 'sales') {
@@ -561,12 +561,12 @@ Please find the details for your recent ${properDocName}:
 
 📄 *${properDocName} No:* ${docNo}
 📅 *Date:* ${date}
-💰 *Total Amount:* ₹${absGrandTotal.toFixed(2)}
+💰 *Total Amount:* ₹${window.Utils.formatCurrency(absGrandTotal)}
 `;
             if (doc.documentType === 'return') message += `🔄 *Status:* Credit Note Adjusted
 
 `;
-            else if (balanceDue > 0.01) message += `⏳ *Balance Due:* ₹${balanceDue.toFixed(2)}
+            else if (balanceDue > 0.01) message += `⏳ *Balance Due:* ₹${window.Utils.formatCurrency(balanceDue)}
 
 `;
             else message += `✅ *Status:* Fully Paid
@@ -580,7 +580,7 @@ We have generated a Purchase Order / Bill:
 
 📄 *${properDocName} No:* ${docNo}
 📅 *Date:* ${date}
-💰 *Total Amount:* ₹${absGrandTotal.toFixed(2)}
+💰 *Total Amount:* ₹${window.Utils.formatCurrency(absGrandTotal)}
 
 Please process this accordingly. Thank you!`;
         }
@@ -983,7 +983,7 @@ Please process this accordingly. Thank you!`;
         }
 
         let title = isSales ? 'TAX INVOICE' : 'PURCHASE BILL';
-        if (isNonGST && !isReturn) title = isSales ? 'BILL OF SUPPLY' : 'PURCHASE BILL';
+        if (isNonGST && !isReturn) title = isSales ? 'BILL OF SUPPLY' : 'PURCHASE BILL (NON-GST)';
         if (isReturn) title = isSales ? 'CREDIT NOTE' : 'DEBIT NOTE';
         // 🚨 FRAUD SHIELD: Permanently watermark cancelled documents!
         if (doc.status === 'Cancelled') title = 'CANCELLED ' + title;
@@ -1060,7 +1060,7 @@ Please process this accordingly. Thank you!`;
                                         { text: 'E-Mail: ' + (biz.email || 'N/A'), fontSize: 9, margin: [0,2,0,0] },
                                         { text: 'Contact: ' + (biz.phone || 'N/A'), fontSize: 9 },
                                         (!isNonGST && bizGst) ? { text: 'GSTIN/UIN  : ' + bizGst, bold: true, fontSize: 9, margin: [0,4,0,0] } : null,
-                                        biz.state ? { text: 'State Name : ' + biz.state, fontSize: 9 } : null
+                                        biz.state ? { text: 'State Name : ' + biz.state + (/^\d{2}/.test(bizGst) ? ', Code : ' + bizGst.substring(0, 2) : ''), fontSize: 9 } : null
                                     ].filter(Boolean)
                                 },
                                 biz.logo ? { width: 55, image: biz.logo, fit: [55, 55], alignment: 'right' } : { width: 0, text: '' }
@@ -1077,13 +1077,13 @@ Please process this accordingly. Thank you!`;
                         widths: ['50%', '50%'],
                         body: [
                             [
-                                { stack: [{ text: 'Invoice No.', fontSize: 7, color: '#475569' }, { text: isNonGST ? (doc.invoiceNo || '-') : safeDocNo, bold: true, fontSize: 9 }], padding: [4, 4] },
+                                { stack: [{ text: isReturn ? (isSales ? 'Credit Note No.' : 'Debit Note No.') : (isNonGST ? 'Bill No.' : 'Invoice No.'), fontSize: 7, color: '#475569' }, { text: safeDocNo, bold: true, fontSize: 9 }], padding: [4, 4] },
                                 { stack: [{ text: 'Dated', fontSize: 7, color: '#475569' }, { text: window.Utils.formatDateDisplay(doc.date) || '-', bold: true, fontSize: 9 }], padding: [4, 4] }
                             ],
-                            [
+                            ...((doc.orderNo || doc.orderDate) ? [[
                                 { stack: [{ text: 'Order Ref / PO No.', fontSize: 7, color: '#475569' }, { text: doc.orderNo || '-', bold: true, fontSize: 9 }], padding: [4, 4] },
                                 { stack: [{ text: 'Order Date', fontSize: 7, color: '#475569' }, { text: window.Utils.formatDateDisplay(doc.orderDate) || '-', bold: true, fontSize: 9 }], padding: [4, 4] }
-                            ],
+                            ]] : []),
                             [
                                 { stack: [{ text: 'Dispatch Date', fontSize: 7, color: '#475569' }, { text: window.Utils.formatDateDisplay(doc.shippedDate) || '-', bold: true, fontSize: 9 }], padding: [4, 4] },
                                 { stack: [{ text: titleDate2, fontSize: 7, color: '#475569' }, { text: valDate2, bold: true, fontSize: 9 }], padding: [4, 4] }
@@ -1123,7 +1123,7 @@ Please process this accordingly. Thank you!`;
                         { text: partyAddress, fontSize: 9 },
                         { text: partyLocationStr, fontSize: 9 },
                         (!isNonGST && partyGst) ? { text: 'GSTIN/UIN  : ' + partyGst, bold: true, fontSize: 9, margin: [0,4,0,0] } : null,
-                        safeParty.state ? { text: 'State Name : ' + safeParty.state, fontSize: 9 } : null
+                        safeParty.state ? { text: 'State Name : ' + safeParty.state + (/^\d{2}/.test(partyGst) ? ', Code : ' + partyGst.substring(0, 2) : ''), fontSize: 9 } : null
                     ].filter(Boolean),
                     padding: [4, 4]
                 },
@@ -1161,7 +1161,7 @@ Please process this accordingly. Thank you!`;
         itemsBody.push([
             {text: 'Sl\nNo.', ...thStyle}, 
             {text: 'Description of Goods', ...thStyle},
-            {text: 'HSN/SAC', ...thStyle},
+            ...(isNonGST ? [] : [{text: 'HSN/SAC', ...thStyle}]),
             {text: 'Quantity', ...thStyle}, 
             {text: 'Rate', ...thStyle},
             {text: 'per', ...thStyle},
@@ -1214,7 +1214,7 @@ Please process this accordingly. Thank you!`;
             itemsBody.push([
                 {text: (index + 1).toString(), alignment: 'center', ...tdStyle},
                 {stack: [{text: item.name, bold: true}, item.desc ? {text: item.desc, fontSize: 8, color: '#475569'} : null].filter(Boolean), ...tdStyle},
-                {text: item.hsn || '', alignment: 'center', ...tdStyle},
+                ...(isNonGST ? [] : [{text: item.hsn || '', alignment: 'center', ...tdStyle}]),
                 {text: `${qty.toLocaleString('en-IN')} ${item.uom || ''}`, alignment: 'right', bold: true, ...tdStyle},
                 {text: rate.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle},
                 {text: item.uom || 'Nos', alignment: 'center', ...tdStyle},
@@ -1227,7 +1227,7 @@ Please process this accordingly. Thank you!`;
         let freightVal = parseFloat(doc.freightAmount || doc.freight || 0);
 
         if (discountAmt > 0) {
-            itemsBody.push([ '', {text: 'Less: Discount', alignment: 'right', italics: true, ...tdStyle}, '', '', '', '', {text: '-' + discountAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle} ]);
+            itemsBody.push([ '', {text: 'Less: Discount', alignment: 'right', italics: true, ...tdStyle}, ...(isNonGST ? [] : ['']), '', '', '', {text: '-' + discountAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle} ]);
         }
         
         let addedTaxRows = 0;
@@ -1262,14 +1262,14 @@ Please process this accordingly. Thank you!`;
         }
 
         if (freightVal > 0) {
-            itemsBody.push([ '', {text: 'Add: Freight & Forwarding Charges', alignment: 'right', ...tdStyle}, '', '', '', '', {text: freightVal.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle} ]);
+            itemsBody.push([ '', {text: 'Add: Freight & Forwarding Charges', alignment: 'right', ...tdStyle}, ...(isNonGST ? [] : ['']), '', '', '', {text: freightVal.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle} ]);
         }
         
         let exactTotalBeforeRound = totalTaxableValue + totalCgstAmount + totalSgstAmount + totalIgstAmount + freightVal - (isPostTaxDiscount ? discountAmt : 0);
         let roundOffAmt = (parseFloat(doc.grandTotal) || 0) - exactTotalBeforeRound;
 
         if (Math.abs(roundOffAmt) > 0.01) {
-            itemsBody.push([ '', {text: 'Round Off', alignment: 'right', ...tdStyle}, '', '', '', '', {text: roundOffAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle} ]);
+            itemsBody.push([ '', {text: 'Round Off', alignment: 'right', ...tdStyle}, ...(isNonGST ? [] : ['']), '', '', '', {text: roundOffAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', ...tdStyle} ]);
         }
 
         // 🚨 TALLY FIX: Smart A4 Page Stretch (UPGRADED FOR UNIFORM FULL-PAGE LAYOUT)
@@ -1287,12 +1287,12 @@ Please process this accordingly. Thank you!`;
         const cleanTermsStr = biz.terms ? String(biz.terms).split(nlChar).map(l => l.trim()).filter(l => l && !/^terms/i.test(l)).join(nlChar) : '';
         const visualTermsLines = cleanTermsStr ? cleanTermsStr.split(nlChar).reduce((sum, l) => sum + Math.max(1, Math.ceil(l.length / 68)), 0) : 0;
         const extraItemLines = (doc.items || []).reduce((sum, it) => sum + Math.max(0, Math.ceil(String(it.name || '').length / 36) - 1) + (it.desc ? Math.ceil(String(it.desc).length / 42) : 0), 0);
-        const fixedHeights = 69 + (isNonGST ? 124 : 191) + 59 + (usedRows * 20.5) + (extraItemLines * 11) + 39 + ((!isNonGST && hsnRowCount > 0) ? (68 + (hsnRowCount * 21)) : 0) + (isNonGST ? 27 : 36);
-        const footerHeight = Math.max((cleanTermsStr ? (14 + (visualTermsLines * 9.5)) : 0) + 35, (extraPaymentRows * 18) + (!isNonGST ? (biz.signature ? 95 : 75) : 12));
-        let dynamicSpacer = Math.max(0, Math.round(745 - (fixedHeights + footerHeight)));
-        dynamicSpacer = Math.max(0, dynamicSpacer); // Failsafe: Drop to 0 when page is full
+        const fixedHeights = 34 + (isNonGST ? 96 : 142) + 38 + (usedRows * 18.5) + (extraItemLines * 10) + 34 + ((!isNonGST && hsnRowCount > 0) ? (52 + (hsnRowCount * 19)) : 0) + (isNonGST ? 24 : 32);
+        const footerHeight = Math.max((cleanTermsStr ? (14 + (visualTermsLines * 9)) : 0) + 32, (extraPaymentRows * 17) + (!isNonGST ? (biz.signature ? 86 : 66) : 12));
+        let dynamicSpacer = Math.max(0, Math.round(792 - (fixedHeights + footerHeight)));
+        const spacerCell = {text: ' ', fontSize: 1, margin: [0, dynamicSpacer, 0, 0]};
         itemsBody.push([
-            {text: ' ', fontSize: 1, margin: [0, dynamicSpacer, 0, 0]}, '', '', '', '', '', ''
+            spacerCell, '', ...(isNonGST ? [] : ['']), '', '', '', ''
         ]);
 
         // Debt tracking was moved to the top of the function to support dynamic dates!
@@ -1337,10 +1337,10 @@ Please process this accordingly. Thank you!`;
             partyBalance = netOb + tDocs - tReturns - tReceipts;
         }
 
-        if (dynamicSpacer <= 0) itemsBody.pop();
+        const spacerRowIdx = itemsBody.length - 1;
         // UPGRADE: Highlighted Grand Total Row
         itemsBody.push([
-            {text: 'Total', colSpan: 3, alignment: 'right', bold: true, margin: [4, 4], fillColor: '#e2e8f0'}, '', '',
+            {text: 'Total', colSpan: isNonGST ? 2 : 3, alignment: 'right', bold: true, margin: [4, 4], fillColor: '#e2e8f0'}, '', ...(isNonGST ? [] : ['']),
             {text: totalQty.toLocaleString('en-IN'), alignment: 'right', bold: true, margin: [2, 4], fillColor: '#e2e8f0'}, 
             {text: '', fillColor: '#e2e8f0'}, {text: '', fillColor: '#e2e8f0'}, 
             {text: '₹' + grandTotal.toLocaleString('en-IN', {minimumFractionDigits: 2}), alignment: 'right', bold: true, margin: [4, 4], fillColor: '#e2e8f0'}
@@ -1485,7 +1485,7 @@ Please process this accordingly. Thank you!`;
                             [{
                                 table: {
                                     headerRows: 1,
-                                    widths: ['auto', '*', 'auto', 'auto', 'auto', 'auto', 'auto'],
+                                    widths: isNonGST ? ['auto', '*', 'auto', 'auto', 'auto', 'auto'] : ['auto', '*', 'auto', 'auto', 'auto', 'auto', 'auto'],
                                     body: itemsBody
                                 },
                                 layout: { 
@@ -1527,7 +1527,7 @@ Please process this accordingly. Thank you!`;
                                             biz.terms ? { text: 'Terms & Conditions:\n' + String(biz.terms).replace(/^\s*terms\s*(?:&\s*conditions)?\s*:?\s*/i, '').replace(/\r?\n\s*\r?\n+/g, '\n').trim(), fontSize: 7.5, lineHeight: 1.1, margin: [0, 0, 0, 3] } : null,
                                             
                                             { text: 'Declaration', italics: true, fontSize: 7.5, color: '#475569', margin: [0, 0, 0, 1] },
-                                            { text: 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.', fontSize: 7.5, lineHeight: 1.1 }
+                                            { text: 'We declare that this ' + (isReturn ? 'note' : (isNonGST ? 'bill' : 'invoice')) + ' shows the actual price of the goods described and that all particulars are true and correct.', fontSize: 7.5, lineHeight: 1.1 }
                                         ].filter(Boolean),
                                         margin: [4, 3]
                                     },
@@ -1563,6 +1563,35 @@ Please process this accordingly. Thank you!`;
         };
 
         doc.hideGlobalAdvanceBadge = true;
+        try {
+            const probeDef = JSON.parse(JSON.stringify(docDefinition));
+            const outerRows = probeDef.content && probeDef.content[2] && probeDef.content[2].table && probeDef.content[2].table.body;
+            const probeItems = outerRows && outerRows[1] && outerRows[1][0] && outerRows[1][0].table && outerRows[1][0].table.body;
+            if (probeItems && probeItems[spacerRowIdx] && probeItems[spacerRowIdx][0]) {
+                probeItems[spacerRowIdx][0].margin = [0, 0, 0, 0];
+            }
+            probeDef.content.push({ text: ' ', fontSize: 1, id: '__sollo_a4_end__', margin: [0, 0, 0, 0] });
+            let mPage = 0, mTop = 0, mInnerH = 817.89;
+            probeDef.pageBreakBefore = (node) => {
+                if (node && node.id === '__sollo_a4_end__' && node.startPosition) {
+                    mPage = node.startPosition.pageNumber || 1;
+                    mTop = node.startPosition.top || 0;
+                    mInnerH = node.startPosition.pageInnerHeight || 817.89;
+                }
+                return false;
+            };
+            await new Promise((res) => {
+                const t = setTimeout(res, 1500);
+                try { pdfMake.createPdf(probeDef).getBuffer(() => { clearTimeout(t); res(); }); } catch (e) { clearTimeout(t); res(); }
+            });
+            if (mPage === 1 && mTop > 0) {
+                spacerCell.margin = [0, Math.max(0, Math.floor(mInnerH - mTop - 8)), 0, 0];
+            } else if (mPage > 1) {
+                itemsBody.splice(spacerRowIdx, 1);
+            }
+        } catch (calErr) {
+            if (dynamicSpacer <= 0) itemsBody.splice(spacerRowIdx, 1);
+        }
 
         // 🚨 PREVIEW UI RENDERING
         if (window.currentActivePDF) {
@@ -3239,8 +3268,30 @@ const pdf = window.currentActivePDF;
             return;
         }
 
-        const expense = await window.getRecordById('expenses', expenseId);
-        if (!expense) return window.Utils.showToast("Error: Expense record not found!");
+        const dbExpense = await window.getRecordById('expenses', expenseId);
+        if (!dbExpense) return window.Utils.showToast("Error: Expense record not found!");
+        const expense = { ...dbExpense };
+        const expScreen = document.getElementById('activity-expense-form');
+        const expForm = document.getElementById('form-expense');
+        if (expScreen && expScreen.classList.contains('open') && expForm && (!window.app || !window.app.state || !window.app.state.currentMasterId || String(window.app.state.currentMasterId) === String(expenseId))) {
+            const liveLinkEl = document.getElementById('expense-linked-invoice');
+            if (liveLinkEl) expense.linkedInvoice = String(liveLinkEl.value || '').trim();
+            const liveNo = document.getElementById('expense-no');
+            if (liveNo && liveNo.value.trim()) expense.expenseNo = liveNo.value.trim();
+            const liveDate = document.getElementById('expense-date');
+            if (liveDate && liveDate.value.trim()) expense.date = liveDate.value.trim();
+            const liveCat = document.getElementById('expense-category-select');
+            if (liveCat && liveCat.value.trim()) expense.category = liveCat.value.trim();
+            const liveAmt = document.getElementById('exp-amount');
+            if (liveAmt && liveAmt.value.trim() !== '') {
+                const parsedAmt = parseFloat(liveAmt.value);
+                if (!isNaN(parsedAmt) && parsedAmt > 0) expense.amount = parsedAmt;
+            }
+            const liveAcc = document.getElementById('expense-account-id');
+            if (liveAcc && liveAcc.value) expense.accountId = liveAcc.value;
+            const liveNotes = expForm.querySelector('input[name="notes"]');
+            if (liveNotes) expense.notes = liveNotes.value.trim();
+        }
 
         window.Utils.showToast("⚡ Generating High-Speed Vector PDF...");
 
@@ -3286,140 +3337,308 @@ const pdf = window.currentActivePDF;
         const safeExpenseNo = String(expense.expenseNo || 'EXP-AUTO');
         const safePartyName = String(expense.partyName || expense.vendorName || expense.category || 'General');
         const safePayMode = String(payAccount.name + (expense.refNo ? ` (${expense.refNo})` : ''));
+        const inkDark = '#111827';
+        const inkBody = '#1f2937';
+        const inkMuted = '#4b5563';
+        const borderDark = '#111827';
+        const borderInner = '#9ca3af';
         let linkedDocsStr = '';
-        if (expense.linkedInvoice) {
-            const allSales = (await window.getAllRecords('sales', 'firmId', activeFirmId).catch(() => [])) || [];
-            const allPurch = (await window.getAllRecords('purchases', 'firmId', activeFirmId).catch(() => [])) || [];
-            const links = String(expense.linkedInvoice).split(',').map(x => x.trim()).filter(Boolean);
-            const labels = links.map(link => {
-                const sDoc = allSales.find(s => s.id === link || s.invoiceNo === link || s.orderNo === link || (s.id && s.id.endsWith(link)));
+        const linkedDocsBody = [];
+        const rawLinkedRef = expense.linkedInvoice || expense.invoiceRef || expense.linkedDocs || '';
+        const linkList = Array.isArray(rawLinkedRef)
+            ? rawLinkedRef.map(x => String(x || '').trim()).filter(Boolean)
+            : String(rawLinkedRef).split(',').map(x => x.trim()).filter(Boolean);
+        if (linkList.length > 0) {
+            let allSales = (await window.getAllRecords('sales', 'firmId', activeFirmId).catch(() => [])) || [];
+            let allPurch = (await window.getAllRecords('purchases', 'firmId', activeFirmId).catch(() => [])) || [];
+            if (window.UI && window.UI.state && window.UI.state.rawData) {
+                if (!allSales.length && window.UI.state.rawData.sales) allSales = window.UI.state.rawData.sales;
+                if (!allPurch.length && window.UI.state.rawData.purchases) allPurch = window.UI.state.rawData.purchases;
+            }
+            const links = [...new Set(linkList)];
+            linkedDocsBody.push([
+                { text: '#', style: 'th', alignment: 'center' },
+                { text: 'Linked Document No.', style: 'th' },
+                { text: 'Type', style: 'th', alignment: 'center' },
+                { text: 'Date', style: 'th', alignment: 'center' },
+                { text: 'Bill Total (₹)', style: 'th', alignment: 'right' }
+            ]);
+            const labels = [];
+            links.forEach((link, idx) => {
+                const sDoc = allSales.find(s => String(s.id || '').trim() === link || String(s.invoiceNo || '').trim() === link || String(s.orderNo || '').trim() === link)
+                    || (link.length >= 4 ? allSales.find(s => s.id && String(s.id).endsWith(link)) : null);
                 if (sDoc) {
-                    const b = (sDoc.invoiceNo || '').trim();
-                    const o = (sDoc.orderNo || '').trim();
-                    return (b && o && b !== o) ? `${b} | Ord: ${o}` : (b || o || String(sDoc.id).slice(-4).toUpperCase());
+                    const b = String(sDoc.invoiceNo || '').trim();
+                    const o = String(sDoc.orderNo || '').trim();
+                    const lbl = (b && o && b !== o) ? `${b} | Ord: ${o}` : (b || o || String(sDoc.id).slice(-4).toUpperCase());
+                    labels.push(lbl);
+                    const sType = sDoc.invoiceType === 'Non-GST' ? 'Bill of Supply' : 'Sales Invoice';
+                    linkedDocsBody.push([
+                        { text: String(idx + 1), style: 'td', alignment: 'center' },
+                        { text: lbl, style: 'td', bold: true },
+                        { text: sType, style: 'td', alignment: 'center' },
+                        { text: window.Utils.formatDateDisplay(sDoc.date), style: 'td', alignment: 'center' },
+                        { text: fmtIn(sDoc.grandTotal), style: 'td', alignment: 'right', bold: true }
+                    ]);
+                    return;
                 }
-                const pDoc = allPurch.find(p => p.id === link || p.poNo === link || p.invoiceNo === link || p.orderNo === link || (p.id && p.id.endsWith(link)));
+                const pDoc = allPurch.find(p => String(p.id || '').trim() === link || String(p.poNo || '').trim() === link || String(p.invoiceNo || '').trim() === link || String(p.orderNo || '').trim() === link)
+                    || (link.length >= 4 ? allPurch.find(p => p.id && String(p.id).endsWith(link)) : null);
                 if (pDoc) {
                     const b = (pDoc.invoiceNo || pDoc.poNo || '').trim();
                     const o = (pDoc.orderNo || '').trim();
-                    return (b && o && b !== o) ? `${b} | PO: ${o}` : (b || o || String(pDoc.id).slice(-4).toUpperCase());
+                    const lbl = (b && o && b !== o) ? `${b} | PO: ${o}` : (b || o || String(pDoc.id).slice(-4).toUpperCase());
+                    labels.push(lbl);
+                    const pType = pDoc.invoiceType === 'Non-GST' ? 'Purchase Bill (Non-GST)' : 'Purchase Invoice';
+                    linkedDocsBody.push([
+                        { text: String(idx + 1), style: 'td', alignment: 'center' },
+                        { text: lbl, style: 'td', bold: true },
+                        { text: pType, style: 'td', alignment: 'center' },
+                        { text: window.Utils.formatDateDisplay(pDoc.date), style: 'td', alignment: 'center' },
+                        { text: fmtIn(pDoc.grandTotal), style: 'td', alignment: 'right', bold: true }
+                    ]);
+                    return;
                 }
-                return link.startsWith('sollo-') ? link.slice(-4).toUpperCase() : link;
+                const fallbackLbl = link.startsWith('sollo-') ? link.slice(-4).toUpperCase() : link;
+                labels.push(fallbackLbl);
+                linkedDocsBody.push([
+                    { text: String(idx + 1), style: 'td', alignment: 'center' },
+                    { text: fallbackLbl, style: 'td', bold: true },
+                    { text: 'Linked Ref', style: 'td', alignment: 'center' },
+                    { text: '-', style: 'td', alignment: 'center' },
+                    { text: '-', style: 'td', alignment: 'right' }
+                ]);
             });
             linkedDocsStr = [...new Set(labels)].join(', ');
         }
         const metaRows = [
-            [{text: 'Voucher No:', fillColor: '#f1f5f9', bold: true, fontSize: 8.5}, {text: safeExpenseNo, alignment: 'right', bold: true, fontSize: 9.5}],
-            [{text: 'Date:', fillColor: '#f1f5f9', bold: true, fontSize: 8.5}, {text: String(safeDate), alignment: 'right', bold: true, fontSize: 9.5}],
-            [{text: 'Category / Party:', fillColor: '#f1f5f9', bold: true, fontSize: 8.5}, {text: safePartyName, alignment: 'right', bold: true, fontSize: 9.5}],
-            [{text: 'Paid From:', fillColor: '#f1f5f9', bold: true, fontSize: 8.5}, {text: safePayMode, alignment: 'right', bold: true, fontSize: 9.5}]
+            [{ text: 'Voucher No.', style: 'metaLbl' }, { text: safeExpenseNo, style: 'metaVal' }],
+            [{ text: 'Date', style: 'metaLbl' }, { text: String(safeDate), style: 'metaVal' }],
+            [{ text: 'Paid From', style: 'metaLbl' }, { text: String(payAccount.name || 'Cash Drawer'), style: 'metaVal' }]
         ];
-        if (linkedDocsStr) {
-            metaRows.push([{text: 'Linked Doc:', fillColor: '#f1f5f9', bold: true, fontSize: 8.5}, {text: linkedDocsStr, alignment: 'right', bold: true, fontSize: 8.5, color: '#0061a4'}]);
+        if (expense.refNo) {
+            metaRows.push([{ text: 'Reference No.', style: 'metaLbl' }, { text: String(expense.refNo), style: 'metaVal' }]);
         }
+        if (linkedDocsStr) {
+            metaRows.push([{ text: 'Linked Doc', style: 'metaLbl' }, { text: linkedDocsStr, style: 'metaVal' }]);
+        }
+        const itemCount = itemsBody.length > 1 ? itemsBody.length - 1 : 0;
+        const linkedCount = linkedDocsBody.length > 1 ? linkedDocsBody.length - 1 : 0;
+        const notesExtraH = expense.notes ? Math.ceil(String(expense.notes).length / 60) * 12 + 18 : 0;
+        const headerExtraH = (biz.address ? 12 : 0) + (bizLocationStr ? 12 : 0) + ((biz.phone || biz.email) ? 12 : 0) + (biz.gst ? 14 : 0);
+        const metaExtraH = Math.max(0, metaRows.length - 3) * 16;
+        const approxUsedH = 445 + headerExtraH + metaExtraH + (itemCount * 22) + (linkedCount > 0 ? 48 + (linkedCount * 22) : 0) + notesExtraH;
+        const fillerHeight = Math.max(0, Math.min(240, 735 - approxUsedH));
+        const expTableBody = [...itemsBody, ...(fillerHeight > 12 ? [[{ text: ' ', margin: [0, fillerHeight, 0, 0] }, { text: '' }, { text: '' }, { text: '' }, { text: '' }]] : [])];
         const docDefinition = {
             pageSize: 'A4',
-            pageMargins: [24, 20, 24, 20],
-            defaultStyle: { font: 'Roboto', fontSize: 9.5, color: '#0f172a' },
+            pageMargins: [22, 20, 22, 28],
+            footer: function (currentPage, pageCount) {
+                return {
+                    columns: [
+                        { text: 'This is a Computer Generated Document', fontSize: 7.5, color: inkMuted },
+                        { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, color: inkMuted }
+                    ],
+                    margin: [22, 4, 22, 0]
+                };
+            },
+            defaultStyle: { font: 'Roboto', fontSize: 8.8, color: inkDark },
             styles: {
-                h1: { fontSize: 16, bold: true, color: '#0f172a', margin: [0, 0, 0, 3] },
-                title: { fontSize: 18, bold: true, color: '#0f172a', margin: [0, 0, 0, 6], alignment: 'right' },
-                sub: { fontSize: 8.5, color: '#334155', lineHeight: 1.25 },
-                subBold: { fontSize: 8.5, bold: true, color: '#0f172a' },
-                sectionTitle: { fontSize: 9.5, bold: true, color: '#0f172a', margin: [0, 0, 0, 4], decoration: 'underline' },
-                th: { fillColor: '#f1f5f9', bold: true, fontSize: 8.5, color: '#0f172a', margin: [2, 3] },
-                td: { fontSize: 8.5, margin: [2, 3] }
+                h1: { fontSize: 15, bold: true, color: inkDark, characterSpacing: 0.6 },
+                sub: { fontSize: 8.2, color: inkBody, lineHeight: 1.3 },
+                subBold: { fontSize: 8.2, bold: true, color: inkDark },
+                lbl: { fontSize: 7.5, bold: true, color: inkMuted, characterSpacing: 0.6 },
+                th: { fillColor: '#f3f4f6', bold: true, fontSize: 8, color: inkDark, margin: [4, 4] },
+                td: { fontSize: 8.3, color: inkDark, margin: [4, 4] },
+                metaLbl: { fontSize: 8.2, color: inkMuted, margin: [4, 2.5] },
+                metaVal: { fontSize: 8.4, color: inkDark, bold: true, alignment: 'right', margin: [4, 2.5] }
             },
             content: [
                 {
-                    columns: [
-                        {
-                            width: '58%',
-                            stack: [
-                                (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [130, 50], margin: [0, 0, 0, 8] } : null,
-                                { text: String(biz.name || 'Company Name'), style: 'h1' },
-                                { text: String((biz.address ? biz.address + '\n' : '') + bizLocationStr), style: 'sub' },
-                                { text: String('Ph: ' + (biz.phone || '') + (biz.email ? ' | Email: ' + biz.email : '')), style: 'sub' }
-                            ].filter(Boolean)
-                        },
-                        {
-                            width: '42%',
-                            stack: [
-                                { text: 'EXPENSE VOUCHER', style: 'title' },
-                                { text: 'INTERNAL EXPENSE RECORD', alignment: 'right', fontSize: 8.5, bold: true, color: '#64748b', margin: [0, -3, 0, 8] },
-                                {
-                                    table: {
-                                        widths: ['auto', '*'],
-                                        body: metaRows
-                                    },
-                                    layout: 'lightHorizontalLines'
-                                }
-                            ]
-                        }
-                    ],
-                    margin: [0, 0, 0, 14]
-                },
-
-                // Items Table
-                {
-                    table: { headerRows: 1, dontBreakRows: true, widths: ['auto', '*', 'auto', 'auto', 'auto'], body: itemsBody },
-                    layout: { hLineWidth: () => 1, vLineWidth: () => 1, hLineColor: () => '#0f172a', vLineColor: () => '#0f172a' },
-                    margin: [0, 0, 0, 20]
-                },
-
-                // Total Amount & Words Block
-                {
-                    columns: [
-                        {
-                            width: '65%',
-                            stack: [
-                                { text: 'AMOUNT IN WORDS', style: 'sectionTitle' },
-                                { text: String(amountInWords), bold: true, margin: [0, 0, 0, 15] },
-                                ...(expense.notes ? [
-                                    { text: 'REMARKS / NOTES:', style: 'sectionTitle' },
-                                    { text: String(expense.notes), style: 'sub' }
-                                ] : [])
-                            ],
-                            margin: [0, 0, 15, 0]
-                        },
-                        {
-                            width: '35%',
-                            stack: [
-                                {
-                                    table: {
-                                        widths: ['*', 'auto'],
-                                        body: [
-                                            [{ text: 'TOTAL PAID', bold: true, fillColor: '#0f172a', color: '#ffffff', margin: [4, 7] }, { text: '₹' + fmtIn(finalTotalAmt), bold: true, fillColor: '#0f172a', color: '#ffffff', alignment: 'right', fontSize: 12, margin: [4, 7] }]
+                    table: {
+                        widths: ['*'],
+                        body: [
+                            // ROW 1: Compact Full-Width Corporate Letterhead
+                            [{
+                                margin: [8, 8, 8, 8],
+                                columns: [
+                                    {
+                                        width: '66%',
+                                        columns: [
+                                            ...(biz.logo && biz.logo.startsWith('data:image') ? [{ image: biz.logo, fit: [52, 52], width: 60, margin: [0, 2, 8, 0] }] : []),
+                                            {
+                                                width: '*',
+                                                stack: [
+                                                    { text: String(biz.name || 'Company Name').toUpperCase(), style: 'h1', margin: [0, 0, 0, 2] },
+                                                    biz.address ? { text: String(biz.address), style: 'sub' } : null,
+                                                    bizLocationStr ? { text: String(bizLocationStr), style: 'sub' } : null,
+                                                    (biz.phone || biz.email) ? { text: [biz.phone ? 'Ph: ' + biz.phone : '', biz.email ? 'Email: ' + biz.email : ''].filter(Boolean).join('  |  '), style: 'sub', margin: [0, 1, 0, 0] } : null,
+                                                    biz.gst ? { text: 'GSTIN / UIN: ' + String(biz.gst), style: 'subBold', margin: [0, 2, 0, 0] } : null
+                                                ].filter(Boolean)
+                                            }
                                         ]
                                     },
-                                    layout: 'noBorders'
+                                    {
+                                        width: '34%',
+                                        stack: [
+                                            { text: 'EXPENSE VOUCHER', fontSize: 13.5, bold: true, characterSpacing: 1.2, alignment: 'right', color: inkDark, margin: [0, 6, 0, 3] },
+                                            { text: 'INTERNAL EXPENSE RECORD', alignment: 'right', fontSize: 7.2, bold: true, color: inkMuted, characterSpacing: 0.8, margin: [0, 0, 0, 6] },
+                                            { text: 'Voucher No: ' + safeExpenseNo, alignment: 'right', fontSize: 8.5, bold: true, color: inkDark }
+                                        ]
+                                    }
+                                ]
+                            }],
+                            // ROW 2: Paid To / Category (Left) & Voucher Meta Grid (Right)
+                            [{
+                                margin: [-4, -2, -4, -2],
+                                table: {
+                                    widths: ['52%', '48%'],
+                                    body: [[
+                                        {
+                                            margin: [8, 6, 8, 6],
+                                            stack: [
+                                                { text: 'PAID TO / EXPENSE HEAD', style: 'lbl', margin: [0, 0, 0, 3] },
+                                                { text: safePartyName, bold: true, fontSize: 10.5, color: inkDark, margin: [0, 0, 0, 2] },
+                                                (expense.category && expense.category !== safePartyName) ? { text: 'Category: ' + String(expense.category), style: 'sub' } : null,
+                                                expense.mode ? { text: 'Payment Mode: ' + String(expense.mode), style: 'sub', margin: [0, 2, 0, 0] } : null
+                                            ].filter(Boolean)
+                                        },
+                                        {
+                                            margin: [2, 2, 2, 2],
+                                            table: {
+                                                widths: ['36%', '64%'],
+                                                body: metaRows
+                                            },
+                                            layout: {
+                                                hLineWidth: (i, node) => (i === 0 || i === node.table.body.length) ? 0 : 0.4,
+                                                vLineWidth: () => 0,
+                                                hLineColor: () => '#e5e7eb'
+                                            }
+                                        }
+                                    ]]
+                                },
+                                layout: {
+                                    hLineWidth: () => 0,
+                                    vLineWidth: (i) => i === 1 ? 0.6 : 0,
+                                    vLineColor: () => borderDark
                                 }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    unbreakable: true,
-                    columns: [
-                        {
-                            width: 200,
-                            stack: [
-                                { text: '\n\n', margin: [0, 12, 0, 4] },
-                                { text: "Receiver's Signature", style: 'subBold', alignment: 'center', margin: [0, 4, 0, 0] },
-                                { text: '(Sign to confirm cash received)', style: 'sub', alignment: 'center', fontSize: 8 }
-                            ]
-                        },
-                        { width: '*', text: '' },
-                        {
-                            width: 200,
-                            stack: [
-                                biz.signature ? { image: biz.signature, fit: [140, 44], alignment: 'center', margin: [0, 12, 0, 4] } : { text: '\n\n', margin: [0, 12, 0, 4] },
-                                { text: 'Authorized Signatory', style: 'subBold', alignment: 'center', margin: [0, 4, 0, 0] },
-                                { text: String('For ' + (biz.name || 'Company Name')), style: 'sub', alignment: 'center' }
-                            ]
-                        }
-                    ],
-                    margin: [0, 16, 0, 0]
+                            }],
+                            // ROW 3: Sum in Words & Total Paid Box
+                            [{
+                                margin: [-4, -2, -4, -2],
+                                table: {
+                                    widths: ['68%', '32%'],
+                                    body: [[
+                                        {
+                                            margin: [8, 7, 8, 7],
+                                            stack: [
+                                                { text: 'THE SUM OF RUPEES (IN WORDS)', style: 'lbl', margin: [0, 0, 0, 2] },
+                                                { text: String(amountInWords), fontSize: 9.2, bold: true, italics: true, color: inkDark }
+                                            ]
+                                        },
+                                        {
+                                            fillColor: '#f3f4f6',
+                                            margin: [8, 7, 8, 7],
+                                            stack: [
+                                                { text: 'TOTAL PAID', style: 'lbl', alignment: 'right', margin: [0, 0, 0, 2] },
+                                                { text: '₹ ' + fmtIn(finalTotalAmt), fontSize: 13.5, bold: true, color: inkDark, alignment: 'right' }
+                                            ]
+                                        }
+                                    ]]
+                                },
+                                layout: {
+                                    hLineWidth: () => 0,
+                                    vLineWidth: (i) => i === 1 ? 0.6 : 0,
+                                    vLineColor: () => borderDark
+                                }
+                            }],
+
+                            // ROW 4: Expense Particulars Table (Auto-Balanced Full-Height A4)
+                            [{
+                                margin: [4, 6, 4, 6],
+                                stack: [
+                                    { text: 'EXPENSE PARTICULARS', style: 'lbl', margin: [2, 0, 0, 4] },
+                                    {
+                                        table: { headerRows: 1, dontBreakRows: true, widths: [22, '*', 52, 68, 74], body: expTableBody },
+                                        layout: {
+                                            hLineWidth: (i, node) => (fillerHeight > 12 && i === node.table.body.length - 1) ? 0 : 0.5,
+                                            vLineWidth: () => 0.5,
+                                            hLineColor: () => borderInner,
+                                            vLineColor: () => borderInner
+                                        }
+                                    }
+                                ]
+                            }],
+                            // ROW 5: Linked Documents Table (when present)
+                            ...(linkedDocsBody.length > 1 ? [[{
+                                margin: [4, 6, 4, 6],
+                                stack: [
+                                    { text: 'LINKED DOCUMENTS', style: 'lbl', margin: [2, 0, 0, 4] },
+                                    {
+                                        table: { headerRows: 1, dontBreakRows: true, widths: [22, '*', 95, 58, 72], body: linkedDocsBody },
+                                        layout: {
+                                            hLineWidth: () => 0.5,
+                                            vLineWidth: () => 0.5,
+                                            hLineColor: () => borderInner,
+                                            vLineColor: () => borderInner
+                                        }
+                                    }
+                                ]
+                            }]] : []),
+
+                            // ROW 6: Remarks & Formal Declaration
+                            [{
+                                margin: [8, 7, 8, 7],
+                                stack: [
+                                    ...(expense.notes ? [
+                                        { text: 'NARRATION / REMARKS', style: 'lbl', margin: [0, 0, 0, 2] },
+                                        { text: String(expense.notes), style: 'sub', margin: [0, 0, 0, 8] }
+                                    ] : []),
+                                    { text: 'DECLARATION', style: 'lbl', margin: [0, 0, 0, 2] },
+                                    { text: 'Certified that the above expenditure has been incurred wholly and exclusively for business purposes and paid as recorded.', style: 'sub' }
+                                ]
+                            }],
+                            // ROW 7: Full-Width Bordered Signature Footer
+                            [{
+                                unbreakable: true,
+                                margin: [-4, -2, -4, -2],
+                                table: {
+                                    widths: ['50%', '50%'],
+                                    body: [[
+                                        {
+                                            margin: [8, 8, 8, 8],
+                                            stack: [
+                                                { text: "RECEIVER'S ACKNOWLEDGEMENT", style: 'lbl', alignment: 'center', margin: [0, 0, 0, 34] },
+                                                { canvas: [{ type: 'line', x1: 30, y1: 0, x2: 215, y2: 0, lineWidth: 0.6, lineColor: borderDark }], margin: [0, 0, 0, 4] },
+                                                { text: "Receiver's Signature", style: 'subBold', alignment: 'center' },
+                                                { text: '(Sign to confirm payment received)', fontSize: 7.5, color: inkMuted, alignment: 'center' }
+                                            ]
+                                        },
+                                        {
+                                            margin: [8, 8, 8, 8],
+                                            stack: [
+                                                { text: 'For ' + String(biz.name || 'Company Name').toUpperCase(), style: 'subBold', alignment: 'center', margin: [0, 0, 0, 4] },
+                                                (biz.signature && String(biz.signature).startsWith('data:image')) ? { image: biz.signature, fit: [120, 38], alignment: 'center', margin: [0, 2, 0, 4] } : { text: ' ', margin: [0, 26, 0, 0] },
+                                                { canvas: [{ type: 'line', x1: 30, y1: 0, x2: 215, y2: 0, lineWidth: 0.6, lineColor: borderDark }], margin: [0, 0, 0, 4] },
+                                                { text: 'Authorised Signatory', style: 'subBold', alignment: 'center' }
+                                            ]
+                                        }
+                                    ]]
+                                },
+                                layout: {
+                                    hLineWidth: () => 0,
+                                    vLineWidth: (i) => i === 1 ? 0.6 : 0,
+                                    vLineColor: () => borderDark
+                                }
+                            }]
+                        ]
+                    },
+                    layout: {
+                        hLineWidth: () => 0.7,
+                        vLineWidth: () => 0.7,
+                        hLineColor: () => borderDark,
+                        vLineColor: () => borderDark
+                    }
                 }
             ]
         };
@@ -3477,7 +3696,7 @@ const pdf = window.currentActivePDF;
             viewer.remove();
             return;
         }
-        
+        try {
         pdfDocGenerator.getBlob(async (blob) => {
             document.getElementById('pdf-status-text').innerText = "Generating Preview..."; 
             document.getElementById('pdf-status-text').style.color = '#0061a4';
@@ -3591,8 +3810,14 @@ const pdf = window.currentActivePDF;
                 btnPrint.style.display = 'inline-block';
             }
         });
+        } catch (blobErr) {
+            console.error("pdfMake getBlob error:", blobErr);
+            const st = document.getElementById('pdf-status-text');
+            if (st) { st.innerText = "PDF Error"; st.style.color = '#ba1a1a'; }
+            const pc = document.getElementById('pdf-preview-content');
+            if (pc) pc.innerHTML = `<div style="padding:24px;color:#ba1a1a;font-size:13px;word-break:break-word;"><strong>PDF Layout Error:</strong> ${blobErr && blobErr.message ? blobErr.message : String(blobErr)}</div>`;
+        }
     },
-
     // ==========================================
     // 5. VECTOR PRINT & TEMPLATE ENGINE
     // ==========================================
@@ -4177,6 +4402,117 @@ document.addEventListener('DOMContentLoaded', () => {
                         toggleZoom(true);
                         document.body.style.overflow = 'hidden';
                         if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
+                        if (node.id === 'in-app-pdf-viewer' && !node._doubleTapZoomBound) {
+                            node._doubleTapZoomBound = true;
+                            let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+                            node.addEventListener('touchend', (ev) => {
+                                if (ev.touches.length > 0 || ev.changedTouches.length !== 1) return;
+                                const content = node.querySelector('#pdf-preview-content');
+                                if (!content || !content.contains(ev.target)) return;
+                                const t = ev.changedTouches[0];
+                                const now = Date.now();
+                                if (now - lastTapTime < 320 && Math.hypot(t.clientX - lastTapX, t.clientY - lastTapY) < 35) {
+                                    lastTapTime = 0;
+                                    const canvases = content.querySelectorAll('canvas');
+                                    if (!canvases.length) return;
+                                    const zoomed = content.dataset.dtZoomed !== '1';
+                                    content.dataset.dtZoomed = zoomed ? '1' : '0';
+                                    const rect = content.getBoundingClientRect();
+                                    const relX = (content.scrollLeft + (t.clientX - rect.left)) / Math.max(1, content.scrollWidth);
+                                    const relY = (content.scrollTop + (t.clientY - rect.top)) / Math.max(1, content.scrollHeight);
+                                    content.style.alignItems = zoomed ? 'flex-start' : 'center';
+                                    canvases.forEach(c => {
+                                        if (!c.dataset.baseW) { c.dataset.baseW = c.offsetWidth || parseFloat(c.style.width) || 320; c.dataset.baseH = c.offsetHeight || parseFloat(c.style.height) || 450; }
+                                        const bw = parseFloat(c.dataset.baseW), bh = parseFloat(c.dataset.baseH);
+                                        c.style.maxWidth = zoomed ? 'none' : '100%';
+                                        c.style.width = (zoomed ? bw * 2 : bw) + 'px';
+                                        c.style.height = (zoomed ? bh * 2 : bh) + 'px';
+                                    });
+                                    requestAnimationFrame(() => {
+                                        content.scrollLeft = Math.max(0, relX * content.scrollWidth - (t.clientX - rect.left));
+                                        content.scrollTop = Math.max(0, relY * content.scrollHeight - (t.clientY - rect.top));
+                                    });
+                                } else {
+                                    lastTapTime = now;
+                                    lastTapX = t.clientX;
+                                    lastTapY = t.clientY;
+                                }
+                            }, { passive: true });
+                        }
+                        if (node.id === 'in-app-pdf-viewer' && !node._doubleTapZoomBound) {
+                            node._doubleTapZoomBound = true;
+                            let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+                            node.addEventListener('touchend', (ev) => {
+                                if (ev.touches.length > 0 || ev.changedTouches.length !== 1) return;
+                                const content = node.querySelector('#pdf-preview-content');
+                                if (!content || !content.contains(ev.target)) return;
+                                const t = ev.changedTouches[0];
+                                const now = Date.now();
+                                if (now - lastTapTime < 320 && Math.hypot(t.clientX - lastTapX, t.clientY - lastTapY) < 35) {
+                                    lastTapTime = 0;
+                                    const canvases = content.querySelectorAll('canvas');
+                                    if (!canvases.length) return;
+                                    const zoomed = content.dataset.dtZoomed !== '1';
+                                    content.dataset.dtZoomed = zoomed ? '1' : '0';
+                                    const rect = content.getBoundingClientRect();
+                                    const relX = (content.scrollLeft + (t.clientX - rect.left)) / Math.max(1, content.scrollWidth);
+                                    const relY = (content.scrollTop + (t.clientY - rect.top)) / Math.max(1, content.scrollHeight);
+                                    content.style.alignItems = zoomed ? 'flex-start' : 'center';
+                                    canvases.forEach(c => {
+                                        if (!c.dataset.baseW) { c.dataset.baseW = c.offsetWidth || parseFloat(c.style.width) || 320; c.dataset.baseH = c.offsetHeight || parseFloat(c.style.height) || 450; }
+                                        const bw = parseFloat(c.dataset.baseW), bh = parseFloat(c.dataset.baseH);
+                                        c.style.maxWidth = zoomed ? 'none' : '100%';
+                                        c.style.width = (zoomed ? bw * 2 : bw) + 'px';
+                                        c.style.height = (zoomed ? bh * 2 : bh) + 'px';
+                                    });
+                                    requestAnimationFrame(() => {
+                                        content.scrollLeft = Math.max(0, relX * content.scrollWidth - (t.clientX - rect.left));
+                                        content.scrollTop = Math.max(0, relY * content.scrollHeight - (t.clientY - rect.top));
+                                    });
+                                } else {
+                                    lastTapTime = now;
+                                    lastTapX = t.clientX;
+                                    lastTapY = t.clientY;
+                                }
+                            }, { passive: true });
+                        }
+                        if (node.id === 'in-app-pdf-viewer' && !node._doubleTapZoomBound) {
+                            node._doubleTapZoomBound = true;
+                            let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+                            node.addEventListener('touchend', (ev) => {
+                                if (ev.touches.length > 0 || ev.changedTouches.length !== 1) return;
+                                const content = node.querySelector('#pdf-preview-content');
+                                if (!content || !content.contains(ev.target)) return;
+                                const t = ev.changedTouches[0];
+                                const now = Date.now();
+                                if (now - lastTapTime < 320 && Math.hypot(t.clientX - lastTapX, t.clientY - lastTapY) < 35) {
+                                    lastTapTime = 0;
+                                    const canvases = content.querySelectorAll('canvas');
+                                    if (!canvases.length) return;
+                                    const zoomed = content.dataset.dtZoomed !== '1';
+                                    content.dataset.dtZoomed = zoomed ? '1' : '0';
+                                    const rect = content.getBoundingClientRect();
+                                    const relX = (content.scrollLeft + (t.clientX - rect.left)) / Math.max(1, content.scrollWidth);
+                                    const relY = (content.scrollTop + (t.clientY - rect.top)) / Math.max(1, content.scrollHeight);
+                                    content.style.alignItems = zoomed ? 'flex-start' : 'center';
+                                    canvases.forEach(c => {
+                                        if (!c.dataset.baseW) { c.dataset.baseW = c.offsetWidth || parseFloat(c.style.width) || 320; c.dataset.baseH = c.offsetHeight || parseFloat(c.style.height) || 450; }
+                                        const bw = parseFloat(c.dataset.baseW), bh = parseFloat(c.dataset.baseH);
+                                        c.style.maxWidth = zoomed ? 'none' : '100%';
+                                        c.style.width = (zoomed ? bw * 2 : bw) + 'px';
+                                        c.style.height = (zoomed ? bh * 2 : bh) + 'px';
+                                    });
+                                    requestAnimationFrame(() => {
+                                        content.scrollLeft = Math.max(0, relX * content.scrollWidth - (t.clientX - rect.left));
+                                        content.scrollTop = Math.max(0, relY * content.scrollHeight - (t.clientY - rect.top));
+                                    });
+                                } else {
+                                    lastTapTime = now;
+                                    lastTapX = t.clientX;
+                                    lastTapY = t.clientY;
+                                }
+                            }, { passive: true });
+                        }
                     } else if (node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal') {
                         if (window.Utils && window.Utils.hideToast) window.Utils.hideToast();
                     }

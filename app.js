@@ -3251,6 +3251,22 @@ const app = {
                 }
             }
 
+            const navMenuBtn = document.getElementById('nav-menu');
+            if (navMenuBtn) {
+                if (getComputedStyle(navMenuBtn).position === 'static') navMenuBtn.style.position = 'relative';
+                let dot = document.getElementById('sollo-sync-dot');
+                if (pendingCount > 0) {
+                    if (!dot) {
+                        dot = document.createElement('span');
+                        dot.id = 'sollo-sync-dot';
+                        dot.style.cssText = 'position:absolute; top:6px; right:18px; width:8px; height:8px; border-radius:50%; background:#dc2626; pointer-events:none;';
+                        navMenuBtn.appendChild(dot);
+                    }
+                    dot.style.display = 'block';
+                } else if (dot) {
+                    dot.style.display = 'none';
+                }
+            }
             const banner = document.getElementById('offline-banner');
             if (banner && !navigator.onLine) {
                 banner.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; margin-right: 6px;">wifi_off</span> Offline: ${pendingCount > 0 ? pendingCount + ' unsaved changes' : 'Working locally'}`;
@@ -3540,6 +3556,8 @@ const app = {
                 }
                 
                 await app.loadAllData();
+            } else {
+                if (window.Utils) window.Utils.showToast("No duplicates found. Database is clean! ✅");
             }
         } catch (e) {
             console.error("Cleanup failed:", e);
@@ -4758,8 +4776,8 @@ const app = {
                                 <span style="font-size: 11px; color: var(--md-text-muted); font-weight: 700;">${window.escHtml ? window.escHtml(item.uom || 'Unit') : (item.uom || 'Unit')}</span>
                                 <span style="font-size: 12px; color: var(--md-text-muted); font-weight: bold; margin: 0 2px;">×</span>
                                 <input type="text" inputmode="decimal" class="row-rate" value="${item.rate}" readonly style="width: 75px; padding: 6px 4px; border: none; border-bottom: 1px solid var(--md-outline-variant); border-radius: 0; font-size: 14px; background: transparent;">
-                                <span style="display: inline-block; font-size: 10px; color: var(--md-text-muted); background: transparent; padding: 2px 4px; border-radius: 0; font-weight: 800; white-space: nowrap; line-height: 1.2; margin-top: 2px;">${item.gstPercent || 0}% GST</span>
-                                <input type="hidden" class="row-gst" value="${item.gstPercent || 0}">
+                                <span style="display: inline-block; font-size: 10px; color: var(--md-text-muted); background: transparent; padding: 2px 4px; border-radius: 0; font-weight: 800; white-space: nowrap; line-height: 1.2; margin-top: 2px;">${item.gstPercent ?? item.gst ?? 0}% GST</span>
+                                <input type="hidden" class="row-gst" value="${item.gstPercent ?? item.gst ?? 0}">
                                 <input type="hidden" class="row-hsn" value="${window.escHtml ? window.escHtml(item.hsn || '') : (item.hsn || '')}">
                                 <input type="hidden" class="row-item-id" value="${window.escHtml ? window.escHtml(item.itemId || '') : (item.itemId || '')}">
                                 <input type="hidden" class="row-item-name" value="${String(item.name || '').replace(/"/g, '&quot;')}">
@@ -4953,8 +4971,10 @@ const app = {
                 }
             }
         });
-        selectEl.setAttribute('data-adv-gst', advGST.toFixed(2));
-        selectEl.setAttribute('data-adv-nongst', advNonGST.toFixed(2));
+        const linkableAdvGST = advReceipts.filter(r => r.pool === 'GST').reduce((s, r) => s + (parseFloat(r.adv) || 0), 0);
+        const linkableAdvNonGST = advReceipts.filter(r => r.pool === 'Non-GST').reduce((s, r) => s + (parseFloat(r.adv) || 0), 0);
+        selectEl.setAttribute('data-adv-gst', linkableAdvGST.toFixed(2));
+        selectEl.setAttribute('data-adv-nongst', linkableAdvNonGST.toFixed(2));
         selectEl.setAttribute('data-adv-receipts', JSON.stringify(advReceipts));
 
         const options = [];
@@ -5458,110 +5478,6 @@ const app = {
                 explicitCoverage += totalReturned;
 
                 const grandTotal = parseFloat(record.grandTotal) || 0;
-                
-                // --- 🚨 ULTIMATE FIX: INJECT THE SMART FIFO ADVANCE POOL INTO THE UI! ---
-                let advanceAppliedToThisInvoice = 0;
-
-                if (false && explicitCoverage < grandTotal - 0.01) {
-                    const partyId = type === 'sales' ? record.customerId : record.supplierId;
-                    const party = await getRecordById('ledgers', partyId);
-                    let ob = party ? (parseFloat(party.openingBalance) || 0) : 0;
-                    const balType = party ? String(party.balanceType || '').toLowerCase() : '';
-                    
-                    let trueBalance = 0;
-                    let isCustomer = type === 'sales';
-                    
-                    // Legacy Fix: Opening Balance defaults to Non-GST
-                    if (record.invoiceType === 'Non-GST') {
-                        if (isCustomer) trueBalance = (balType.includes('pay') || balType.includes('credit')) ? -ob : ob;
-                        else trueBalance = (balType.includes('receive') || balType.includes('debit')) ? -ob : ob;
-                    }
-
-                    // Calculate the TRUE Ledger Balance for this specific tax pool
-                    allDocs.forEach(d => {
-                        if (d.firmId === app.state.firmId && d[type === 'sales' ? 'customerId' : 'supplierId'] === partyId && d.status !== 'Open' && d.status !== 'Cancelled') {
-                            if (d.invoiceType === record.invoiceType) {
-                                const amt = parseFloat(d.grandTotal) || 0;
-                                trueBalance += (d.documentType === 'return' ? -amt : amt);
-                            }
-                        }
-                    });
-
-                    allReceipts.forEach(r => {
-                        if (String(r.firmId) === String(app.state.firmId) && String(r.ledgerId) === String(partyId)) {
-                            let isNonGstReceipt = r.taxPool === 'Non-GST';
-                            const legacyRef = r.invoiceRef || r.linkedInvoice;
-                            if (!r.taxPool || r.taxPool === 'All') {
-                                isNonGstReceipt = true;
-                                if (legacyRef) {
-                                    const firstRef = String(legacyRef).split(',')[0].trim();
-                                    const linkedDoc = allDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
-                                    if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNonGstReceipt = false;
-                                }
-                            }
-
-                            if ((record.invoiceType === 'Non-GST' && isNonGstReceipt) || (record.invoiceType !== 'Non-GST' && !isNonGstReceipt)) {
-                                const amt = parseFloat(r.amount) || 0;
-                                if (isCustomer) trueBalance += (r.type === 'in' ? -amt : amt);
-                                else trueBalance += (r.type === 'in' ? amt : -amt);
-                            }
-                        }
-                    });
-
-                    // Build a fast payment map to calculate pending debt
-                    const fastPaymentMap = {};
-                    allReceipts.forEach(c => {
-                        if (String(c.firmId) === String(app.state.firmId) && String(c.ledgerId) === String(partyId) && c.invoiceRef) {
-                            let isNonGstReceipt = c.taxPool === 'Non-GST';
-                            const legacyRef = c.invoiceRef || c.linkedInvoice;
-                            if (!c.taxPool || c.taxPool === 'All') {
-                                isNonGstReceipt = true;
-                                if (legacyRef) {
-                                    const firstRef = String(legacyRef).split(',')[0].trim();
-                                    const linkedDoc = allDocs.find(d => d.id === firstRef || d.invoiceNo === firstRef || d.poNo === firstRef || d.orderNo === firstRef || String(d.id).endsWith(firstRef));
-                                    if (linkedDoc && linkedDoc.invoiceType !== 'Non-GST') isNonGstReceipt = false;
-                                }
-                            }
-
-                            if ((record.invoiceType === 'Non-GST' && isNonGstReceipt) || (record.invoiceType !== 'Non-GST' && !isNonGstReceipt)) {
-                                let amt = parseFloat(c.amount) || 0;
-                                let impact = isCustomer ? (c.type === 'in' ? amt : -amt) : (c.type === 'out' ? amt : -amt);
-                                if (impact > 0) {
-                                    const refs = String(c.invoiceRef).split(',').map(r => r.trim()).filter(Boolean);
-                                    if (refs.length > 0) {
-                                        let remainingPayment = impact;
-                                        refs.forEach(ref => {
-                                            const linkedDoc = allDocs.find(d => d.id === ref || d.invoiceNo === ref || d.poNo === ref || d.orderNo === ref || String(d.id).endsWith(ref));
-                                            let applyAmt = 0;
-                                            if (c.allocationMap && c.allocationMap[ref] !== undefined) {
-                                                applyAmt = parseFloat(c.allocationMap[ref]) || 0;
-                                                remainingPayment -= applyAmt;
-                                            } else {
-                                                let docTotal = linkedDoc ? (parseFloat(linkedDoc.grandTotal) || 0) : (impact / refs.length);
-                                                applyAmt = Math.min(docTotal, remainingPayment);
-                                                if (applyAmt > 0) remainingPayment -= applyAmt;
-                                            }
-                                            if (applyAmt > 0) {
-                                                fastPaymentMap[ref] = (fastPaymentMap[ref] || 0) + applyAmt;
-                                            }
-                                        });
-                                        if (remainingPayment > 0.01 && refs[0] && !(c.allocationMap && Object.keys(c.allocationMap).length > 0)) fastPaymentMap[refs[0]] = (fastPaymentMap[refs[0]] || 0) + remainingPayment;
-                                    }
-                                }
-                            }
-                        }
-                    });
-
-                    const fastReturnMap = {};
-                    allDocs.forEach(d => {
-                        if (d.firmId === app.state.firmId && d[type === 'sales' ? 'customerId' : 'supplierId'] === partyId && d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
-                            fastReturnMap[d.orderNo] = (fastReturnMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
-                        }
-                    });
-
-                    // (Global advance auto-offset disabled; explicit allocations applied above)
-                }
-
                 if (linkedReceipts.length > 0) {
                     linkedReceipts.sort((a,b) => new Date(a.date||0) - new Date(b.date||0));
                     historyCard.classList.remove('hidden');
@@ -6105,39 +6021,7 @@ if (type === 'sales' && data.documentType !== 'return' && data.status === 'Compl
         };
 
         const splitModal = document.getElementById('split-tender-modal');
-        const splitOverlay = document.getElementById('split-overlay');
-        const rawSplitSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
-        const splitSrc = (rawSplitSrc && rawSplitSrc.isConnected && rawSplitSrc.offsetParent !== null) ? rawSplitSrc : null;
-        if (false && splitModal && splitSrc && document.startViewTransition) {
-            splitModal._morphSource = splitSrc;
-            UI.state.lastTappedTrigger = null;
-            splitModal.style.transition = 'none';
-            splitModal.style.display = 'none';
-            if (splitOverlay) splitOverlay.style.display = 'none';
-            splitSrc.style.viewTransitionName = 'app-morph';
-            splitModal.style.viewTransitionName = '';
-            const vtOpen = document.startViewTransition(() => {
-                splitSrc.style.viewTransitionName = '';
-                if (splitOverlay && splitOverlay.isConnected) splitOverlay.style.display = 'block';
-                if (splitModal.isConnected) {
-                    splitModal.style.display = 'flex';
-                    splitModal.classList.add('open');
-                    splitModal.style.viewTransitionName = 'app-morph';
-                }
-            });
-            vtOpen.finished.then(() => {
-                if (splitSrc.isConnected) splitSrc.style.viewTransitionName = '';
-                if (splitModal.isConnected) splitModal.style.viewTransitionName = '';
-            }).catch(() => {
-                if (splitSrc.isConnected) splitSrc.style.viewTransitionName = '';
-                if (splitModal.isConnected) {
-                    splitModal.style.viewTransitionName = '';
-                    splitModal.style.display = 'flex';
-                    splitModal.classList.add('open');
-                }
-                if (splitOverlay && splitOverlay.isConnected) splitOverlay.style.display = 'block';
-            });
-        } else if (splitModal) {
+        if (splitModal) {
             setTimeout(() => splitModal.classList.add('open'), 10);
         }
         const cleanup = (onDone) => {
@@ -6149,31 +6033,10 @@ if (type === 'sales' && data.documentType !== 'return' && data.status === 'Compl
                 return;
             }
             m._morphClosing = true;
-            const src = m._morphSource;
             m._morphSource = null;
-            if (false && document.startViewTransition && src && src.isConnected && src.offsetParent !== null) {
-                m.style.viewTransitionName = 'app-morph';
-                src.style.viewTransitionName = '';
-                const vtClose = document.startViewTransition(() => {
-                    m.style.viewTransitionName = '';
-                    m.remove();
-                    if (ov) ov.remove();
-                    if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
-                });
-                vtClose.finished.then(() => {
-                    if (src.isConnected) src.style.viewTransitionName = '';
-                    if (onDone) onDone();
-                }).catch(() => {
-                    if (src.isConnected) src.style.viewTransitionName = '';
-                    if (m.isConnected) m.remove();
-                    if (ov && ov.isConnected) ov.remove();
-                    if (onDone) onDone();
-                });
-            } else {
-                m.remove();
-                if (ov) ov.remove();
-                if (onDone) onDone();
-            }
+            m.remove();
+            if (ov) ov.remove();
+            if (onDone) onDone();
         };
         document.getElementById('split-cancel-btn').onclick = () => { cleanup(() => resolve(false)); };
         document.getElementById('split-confirm-btn').onclick = () => {
@@ -6559,10 +6422,32 @@ if (data.id && splitConfirmed) {
                 // ENTERPRISE FIX: The Invisible Expense Cashbook Blackhole!
                 // ALL expenses (even those without inventory items, like Rent or Salary) MUST route through the Transaction Engine!
                 // Otherwise, the money never leaves the Bank/Cashbook, causing massive artificial inflation of company funds!
+                let expenseReceiptCommittedAtomically = false;
                 if (type === 'expense') {
-                    if (typeof saveInvoiceTransaction === 'function') await saveInvoiceTransaction(storeName, data);
-                    else if (window.saveInvoiceTransaction) await window.saveInvoiceTransaction(storeName, data);
-                    else await saveRecord(storeName, data);
+                    const expenseReceipt = {
+                        id: 'exp-rec-' + data.id,
+                        firmId: app.state.firmId,
+                        date: data.date,
+                        ledgerId: 'internal-expense',
+                        ledgerName: 'Internal Expense',
+                        type: 'out',
+                        amount: data.amount,
+                        mode: 'Expense',
+                        accountId: data.accountId,
+                        ref: '',
+                        desc: `Expense: ${data.category}`,
+                        isAutoGenerated: true,
+                        invoiceRef: data.id
+                    };
+                    if (typeof saveInvoiceTransaction === 'function') {
+                        await saveInvoiceTransaction(storeName, data, [{ store: 'receipts', data: expenseReceipt }]);
+                        expenseReceiptCommittedAtomically = true;
+                    } else if (window.saveInvoiceTransaction) {
+                        await window.saveInvoiceTransaction(storeName, data, [{ store: 'receipts', data: expenseReceipt }]);
+                        expenseReceiptCommittedAtomically = true;
+                    } else {
+                        await saveRecord(storeName, data);
+                    }
                 } else {
                     await saveRecord(storeName, data);
                 }
@@ -6631,7 +6516,7 @@ if (data.id && splitConfirmed) {
                 // --------------------------------------------------------------
 
                 // Automatically log Expenses as "Money Out" in the Cashbook
-                if (type === 'expense') {
+                if (type === 'expense' && !expenseReceiptCommittedAtomically) {
                     const expenseReceipt = {
                         id: 'exp-rec-' + data.id,
                         firmId: app.state.firmId,
@@ -7023,6 +6908,7 @@ if (data.id && splitConfirmed) {
                             await app.refreshAll();
                             return;
                         }
+                        if ((parseFloat(document.getElementById(`pay-${type}-amount`).value) || 0) <= 0) return;
                     }
                         const checkAmt = parseFloat(document.getElementById(`pay-${type}-amount`).value) || 0;
                         if (checkAmt <= 0) {
@@ -7289,7 +7175,7 @@ if (data.id && splitConfirmed) {
 
                                     // 🚨 ENTERPRISE FIX: Fulfillment-Aware Auto-Close
                                     // Purchases and Unpaid sales invoices bypass the strict Shipped check!
-                                    if ((totalPaid + totalReturned) >= parseFloat(linkedInvoice.grandTotal) - 0.5) { 
+                                    if ((totalPaid + totalReturned) >= parseFloat(linkedInvoice.grandTotal) - 0.01) { 
                                         if (linkedInvoice.status === 'Shipped' || linkedInvoice.status === 'Unpaid') {
                                             // 🚨 FIX: Apply the Status Memory Shield to Manual Payments too!
                                             linkedInvoice._preCompleteStatus = linkedInvoice._preCompleteStatus || linkedInvoice.status;
@@ -7741,18 +7627,18 @@ if (data.id && splitConfirmed) {
             // 🚨 STRICT BILL LINKING: Only complete bills that have explicitly linked payments/returns
             
             if (finalBal <= 0.01) {
-                const canAutoComplete = (item.doc.status === 'Shipped');
+                const canAutoComplete = (item.doc.status === 'Shipped' || item.doc.status === 'Unpaid');
                 if (canAutoComplete) {
-                    item.doc._preCompleteStatus = item.doc._preCompleteStatus || item.doc.status; 
+                    item.doc._preCompleteStatus = item.doc._preCompleteStatus || item.doc.status;
                     item.doc.status = 'Completed';
                     const fallbackDate = (window.Utils && window.Utils.getLocalDate) ? window.Utils.getLocalDate() : new Date().toISOString().split('T')[0];
-                    item.doc.completedDate = triggerDate || fallbackDate; 
+                    item.doc.completedDate = triggerDate || fallbackDate;
                     await saveRecord(storeName, item.doc);
                 }
             } else {
-                if (item.doc.status === 'Completed') {
-                    item.doc._preCompleteStatus = item.doc._preCompleteStatus || 'Shipped';
-                    item.doc.status = item.doc._preCompleteStatus || (storeName === 'purchases' ? 'Unpaid' : 'Shipped'); 
+                if (item.doc.status === 'Completed' && item.doc._preCompleteStatus) {
+                    const fallbackStatus = storeName === 'purchases' ? 'Unpaid' : 'Shipped';
+                    item.doc.status = item.doc._preCompleteStatus || fallbackStatus;
                     item.doc.completedDate = '';
                     await saveRecord(storeName, item.doc);
                 }
@@ -8059,6 +7945,7 @@ if (data.id && splitConfirmed) {
 
         // ORPHAN PROTECTION: Validate linked receipts before deleting, then delete them AFTER main delete succeeds
         let deferredReceiptsToDelete = [];
+        let deferredDocUpdates = [];
         if (type === 'sales' || type === 'purchase') {
             const uniqueRefs = [...new Set([record.orderNo, record.invoiceNo, record.poNo, record.id].filter(Boolean).map(String))];
             const partyId = type === 'sales' ? record.customerId : record.supplierId;
@@ -8086,11 +7973,7 @@ if (data.id && splitConfirmed) {
                     deferredReceiptsToDelete.push(...linkedManualReceipts);
                 }
 
-                const linkedAutoReceipts = receipts.filter(r => {
-                    const refs = [...String(r.invoiceRef || '').split(','), ...String(r.linkedInvoice || '').split(',')].map(x => x.trim()).filter(Boolean);
-                    return refs.some(ref => uniqueRefs.includes(ref)) && String(r.ledgerId) === String(partyId) && r.isAutoGenerated === true;
-                });
-                deferredReceiptsToDelete.push(...linkedAutoReceipts);
+                // Auto-generated receipts are already atomically trashed/deleted by db.js deleteRecordById.
             }
         }
 
@@ -8145,9 +8028,9 @@ if (data.id && splitConfirmed) {
                         });
                         
                         if (totalPaidRemaining < ((parseFloat(linkedDoc.grandTotal) || 0) - 0.01)) {
-                            linkedDoc.status = docStore === 'purchases' ? 'Shipped' : (linkedDoc._preCompleteStatus || 'Shipped'); 
+                            linkedDoc.status = linkedDoc._preCompleteStatus || (docStore === 'purchases' ? 'Unpaid' : 'Shipped');
                             linkedDoc.completedDate = '';
-                            await saveRecord(docStore, linkedDoc);
+                            deferredDocUpdates.push({ store: docStore, data: linkedDoc });
                         }
                     }
                 }
@@ -8217,6 +8100,9 @@ if (data.id && splitConfirmed) {
         // Delete from main active database
         const deleted = await deleteRecordById(storeName, id);
         if (deleted === false) return;
+        for (const upd of deferredDocUpdates) {
+            await saveRecord(upd.store, upd.data);
+        }
         if (deferredReceiptsToDelete.length > 0) {
             const nowIso = new Date().toISOString();
             const trashPuts = deferredReceiptsToDelete.map(r => ({ store: 'trash', data: { ...r, _module: 'receipts', _deletedAt: nowIso, _lastModified: nowIso } }));
@@ -8499,31 +8385,9 @@ if (data.id && splitConfirmed) {
         }).join('');
         overlay.innerHTML = `<div class="sub-modal-card" onclick="event.stopPropagation()" style="width: 86%; max-width: 340px; max-height: 75vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;"><div style="padding: 18px 20px; font-size: 17px; font-weight: 800; color: var(--md-on-surface); border-bottom: 1px solid var(--md-outline-variant); display: flex; justify-content: space-between; align-items: center;"><span>Analytics Period</span><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('ai-analytics-modal-select'); if(el && window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(el); else if(el) el.remove();"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button></div><div style="flex: 1; overflow-y: auto; padding: 4px 0;">${optsHtml}</div></div>`;
         const morphSrc = document.getElementById('deep-analytics-period-badge');
-        const swapCard = (swapFromOverlay && swapFromOverlay.isConnected) ? (swapFromOverlay.querySelector('.sollo-mp-card, .sub-modal-card') || swapFromOverlay.firstElementChild) : null;
-        const fromEl = swapCard || morphSrc;
-        const card = overlay.querySelector('.sub-modal-card');
         if (morphSrc && morphSrc.isConnected) overlay._morphSource = morphSrc;
-        if (false && document.startViewTransition && card && fromEl && fromEl.isConnected && fromEl.offsetParent !== null) {
-            fromEl.style.viewTransitionName = 'app-morph';
-            card.style.viewTransitionName = '';
-            const vt = document.startViewTransition(() => {
-                fromEl.style.viewTransitionName = '';
-                if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
-                document.body.appendChild(overlay);
-                card.style.viewTransitionName = 'app-morph';
-            });
-            vt.finished.then(() => {
-                card.style.viewTransitionName = '';
-            }).catch(() => {
-                fromEl.style.viewTransitionName = '';
-                card.style.viewTransitionName = '';
-                if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
-                if (!overlay.isConnected) document.body.appendChild(overlay);
-            });
-        } else {
-            if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
-            document.body.appendChild(overlay);
-        }
+        if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
+        document.body.appendChild(overlay);
     },
     applyDeepAnalyticsFilter: (mode, customVal) => {
         const modal = document.getElementById('ai-analytics-modal-select');
@@ -9168,6 +9032,9 @@ if (data.id && splitConfirmed) {
 
         const receipt = await window.getRecordById('receipts', targetId);
         if (!receipt) return window.Utils ? window.Utils.showToast("⚠️ Receipt not found. Please save it first.") : null;
+        if ((String(receipt.id || '').startsWith('exp-rec-') || receipt.ledgerId === 'internal-expense') && window.Utils && typeof window.Utils.generateExpenseVoucherPDF === 'function') {
+            return window.Utils.generateExpenseVoucherPDF(String(receipt.id).replace(/^exp-rec-/, ''));
+        }
         
         window.Utils.showToast("⚡ Generating High-Speed Vector PDF...");
 
@@ -9176,6 +9043,8 @@ if (data.id && splitConfirmed) {
         const title = isMoneyIn ? 'PAYMENT RECEIPT' : 'PAYMENT VOUCHER';
         const safeDocNo = receipt.receiptNo || String(receipt.id).substring(0, 12).toUpperCase();
         const bizLocationStr = [biz.city, biz.state].filter(Boolean).join(', ') + (biz.pincode ? ' - ' + biz.pincode : '');
+        const recAccounts = (await window.getAllRecords('accounts').catch(() => [])) || [];
+        const recAccount = recAccounts.find(a => String(a.id) === String(receipt.accountId)) || { name: 'Cash Drawer' };
         
         let party = null;
         let partyLocationStr = '';
@@ -9207,7 +9076,7 @@ if (data.id && splitConfirmed) {
                     const billNo = (doc.invoiceNo || doc.poNo || '').trim();
                     const ordNo = (doc.orderNo || '').trim();
                     const refLbl = store === 'sales' ? 'Ord' : 'PO';
-                    const docNo = (billNo && ordNo && billNo !== ordNo) ? `${billNo} | ${refLbl}: ${ordNo}` : (billNo || ordNo || 'Bill of Supply');
+                    const docNo = (billNo && ordNo && billNo !== ordNo) ? `${billNo} | ${refLbl}: ${ordNo}` : (billNo || ordNo || (store === 'sales' ? 'Bill of Supply' : 'Purchase Bill (Non-GST)'));
                     const docDate = window.Utils && window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(doc.date) : doc.date;
                     const docTotal = parseFloat(doc.grandTotal) || 0;
 
@@ -9222,7 +9091,7 @@ if (data.id && splitConfirmed) {
                         {text: docNo, style: 'td', bold: true},
                         {text: docDate, style: 'td', alignment: 'center'},
                         {text: '₹' + docTotal.toLocaleString('en-IN', {minimumFractionDigits: 2}), style: 'td', alignment: 'right'},
-                        {text: '₹' + settledAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), style: 'td', alignment: 'right', bold: true, color: '#16a34a'}
+                        {text: '₹' + settledAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), style: 'td', alignment: 'right', bold: true, color: '#111827'}
                     ]);
                 }
             });
@@ -9320,144 +9189,280 @@ if (data.id && splitConfirmed) {
         // --- 3. VECTOR DOCUMENT DEFINITION ---
         const amountInWords = window.Utils && window.Utils.numberToWords ? window.Utils.numberToWords(receiptAmt) : "Rupees " + receiptAmt.toFixed(2);
 
+        const inkDark = '#111827';
+        const inkBody = '#1f2937';
+        const inkMuted = '#4b5563';
+        const borderDark = '#111827';
+        const borderInner = '#9ca3af';
+        const formattedReceiptDate = window.Utils && window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(receipt.date) : receipt.date;
+        const settledCount = linkedDocsBody.length > 1 ? linkedDocsBody.length - 1 : 0;
+        const refExtraH = receipt.ref ? Math.ceil(String(receipt.ref).length / 26) * 11 : 0;
+        const splitExtraH = splitStack.length * 14;
+        const descExtraH = receipt.desc ? Math.ceil(String(receipt.desc).length / 45) * 11 + 16 : 0;
+        const approxUsedH = 445 + (settledCount > 0 ? 44 + (settledCount * 20) : 0) + refExtraH + splitExtraH + descExtraH;
+        const fillerHeight = Math.max(0, Math.min(260, 745 - approxUsedH));
+        const settledTableBody = linkedDocsBody.length > 1 ? [...linkedDocsBody, ...(fillerHeight > 12 ? [[{ text: ' ', margin: [0, fillerHeight, 0, 0] }, { text: '' }, { text: '' }, { text: '' }, { text: '' }]] : [])] : [];
         const docDefinition = {
             pageSize: 'A4',
-            pageMargins: [24, 20, 24, 20],
-            defaultStyle: { font: 'Roboto', fontSize: 9.5, color: '#0f172a' },
+            pageMargins: [22, 20, 22, 28],
+            footer: function (currentPage, pageCount) {
+                return {
+                    columns: [
+                        { text: 'This is a Computer Generated Document', fontSize: 7.5, color: inkMuted },
+                        { text: `Page ${currentPage} of ${pageCount}`, alignment: 'right', fontSize: 7.5, color: inkMuted }
+                    ],
+                    margin: [22, 4, 22, 0]
+                };
+            },
+            defaultStyle: { font: 'Roboto', fontSize: 8.8, color: inkDark },
             styles: {
-                h1: { fontSize: 16, bold: true, color: '#0f172a', margin: [0, 0, 0, 3] },
-                title: { fontSize: 18, bold: true, color: '#0f172a', margin: [0, 0, 0, 6], alignment: 'right' },
-                sub: { fontSize: 8.5, color: '#334155', lineHeight: 1.25 },
-                subBold: { fontSize: 8.5, bold: true, color: '#0f172a' },
-                sectionTitle: { fontSize: 9.5, bold: true, color: '#0f172a', margin: [0, 0, 0, 4], decoration: 'underline' },
-                th: { fillColor: '#f1f5f9', bold: true, fontSize: 8.5, color: '#0f172a', margin: [2, 3] },
-                td: { fontSize: 8.5, margin: [2, 2.5] },
-                totLabel: { fontSize: 8.5, color: '#475569', bold: true },
-                totVal: { fontSize: 9.5, bold: true, alignment: 'right' }
+                h1: { fontSize: 15, bold: true, color: inkDark, characterSpacing: 0.6 },
+                sub: { fontSize: 8.2, color: inkBody, lineHeight: 1.3 },
+                subBold: { fontSize: 8.2, bold: true, color: inkDark },
+                lbl: { fontSize: 7.5, bold: true, color: inkMuted, characterSpacing: 0.6 },
+                th: { fillColor: '#f3f4f6', bold: true, fontSize: 8, color: inkDark, margin: [4, 4] },
+                td: { fontSize: 8.3, color: inkDark, margin: [4, 4] },
+                metaLbl: { fontSize: 8.2, color: inkMuted, margin: [4, 2.5] },
+                metaVal: { fontSize: 8.4, color: inkDark, bold: true, alignment: 'right', margin: [4, 2.5] },
+                totLabel: { fontSize: 8.3, color: inkBody, margin: [4, 3] },
+                totVal: { fontSize: 8.6, bold: true, color: inkDark, alignment: 'right', margin: [4, 3] }
             },
             content: [
-                // Header
+                // Official Tally / Printed Voucher Outer Box
                 {
-                    columns: [
-                        {
-                            width: '60%',
-                            stack: [
-                                (biz.logo && biz.logo.startsWith('data:image')) ? { image: biz.logo, fit: [150, 60], margin: [0, 0, 0, 10] } : null,
-                                { text: biz.name || 'Company Name', style: 'h1' },
-                                { text: (biz.address ? biz.address + '\n' : '') + bizLocationStr, style: 'sub' },
-                                { text: 'Ph: ' + (biz.phone || '') + (biz.email ? ' | Email: ' + biz.email : ''), style: 'sub' }
-                            ].filter(Boolean)
-                        },
-                        {
-                            width: '40%',
-                            stack: [
-                                { text: title, style: 'title' },
-                                { text: isMoneyIn ? 'RECEIPT' : 'VOUCHER', alignment: 'right', fontSize: 10, bold: true, color: '#64748b', margin: [0, -5, 0, 10] },
-                                {
-                                    table: {
-                                        widths: ['*', 'auto'],
-                                        body: [
-                                            [{text: 'Receipt No:', fillColor: '#f1f5f9', bold: true, fontSize: 9}, {text: safeDocNo, alignment: 'right', bold: true, fontSize: 10}],
-                                            [{text: 'Date:', fillColor: '#f1f5f9', bold: true, fontSize: 9}, {text: window.Utils && window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(receipt.date) : receipt.date, alignment: 'right', bold: true, fontSize: 10}],
-                                            [{text: 'Mode:', fillColor: '#f1f5f9', bold: true, fontSize: 9}, {text: receipt.mode || 'Cash', alignment: 'right', bold: true, fontSize: 10}],
-                                            [{text: 'Ref:', fillColor: '#f1f5f9', bold: true, fontSize: 9}, {text: receipt.ref || '-', alignment: 'right', bold: true, fontSize: 10}]
-                                        ]
-                                    },
-                                    layout: 'lightHorizontalLines'
-                                }
-                            ]
-                        }
-                    ],
-                    margin: [0, 0, 0, 12]
-                },
-                // Party Info
-                {
-                    stack: [
-                        { text: isMoneyIn ? 'RECEIVED FROM' : 'PAID TO', style: 'sectionTitle' },
-                        { text: receipt.ledgerName, bold: true, fontSize: 10.5, margin: [0, 0, 0, 3] },
-                        { text: (party && party.address ? party.address + '\n' : '') + partyLocationStr + (party && party.phone ? '\nPh: ' + party.phone : ''), style: 'sub' }
-                    ],
-                    margin: [0, 0, 0, 12]
-                },
-                // Linked Docs Table (if any)
-                ...(linkedDocsBody.length > 0 ? [
-                    { text: 'LINKED DOCUMENTS SETTLED', style: 'sectionTitle' },
-                    {
-                        table: { headerRows: 1, dontBreakRows: true, widths: ['auto', '*', 'auto', 'auto', 'auto'], body: linkedDocsBody },
-                        layout: { hLineWidth: () => 1, vLineWidth: () => 1, hLineColor: () => '#0f172a', vLineColor: () => '#0f172a' },
-                        margin: [0, 0, 0, 12]
-                    }
-                ] : []),
-                
-                // Flex Layout: Words & Notes (Left) / Amount & Balances (Right)
-                {
-                    columns: [
-                        {
-                            width: '55%',
-                            stack: [
-                                { text: 'FORMAL DECLARATION', style: 'sectionTitle' },
-                                { text: `${isMoneyIn ? 'We acknowledge with thanks the receipt of' : 'This confirms the payment of'} ${amountInWords} ${isMoneyIn ? 'from' : 'to'} ${receipt.ledgerName} via ${receipt.mode || 'Cash'} on ${window.Utils && window.Utils.formatDateDisplay ? window.Utils.formatDateDisplay(receipt.date) : receipt.date}.`, style: 'sub', margin: [0, 0, 0, 15], alignment: 'justify' },
-                                ...(receipt.desc ? [
-                                    { text: 'NOTES:', style: 'sectionTitle' },
-                                    { text: receipt.desc, style: 'sub' }
-                                ] : [])
-                            ],
-                            margin: [0, 0, 15, 0]
-                        },
-                        {
-                            width: '45%',
-                            stack: [
-                                {
-                                    table: {
-                                        widths: ['*', 'auto'],
-                                        body: [
-                                            [{ text: `AMOUNT ${isMoneyIn ? 'RECEIVED' : 'PAID'}`, bold: true, fillColor: '#f1f5f9', color: '#475569', margin: [4, 8] }, { text: '₹' + receiptAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), bold: true, fillColor: '#f1f5f9', color: isMoneyIn ? '#16a34a' : '#dc2626', alignment: 'right', fontSize: 14, margin: [4, 8] }]
-                                        ]
-                                    },
-                                    layout: 'noBorders',
-                                    margin: [0, 0, 0, 10]
-                                },
-                                ...(party ? [
+                    table: {
+                        widths: ['*'],
+                        body: [
+                            // ROW 1: Compact Full-Width Corporate Letterhead (Zero Empty Space)
+                            [{
+                                margin: [8, 8, 8, 8],
+                                columns: [
                                     {
-                                        table: {
-                                            widths: ['*', 'auto'],
-                                            body: [
-                                                [{ text: 'Previous Balance', style: 'totLabel' }, { text: `₹${Math.abs(prevBal).toLocaleString('en-IN', {minimumFractionDigits: 2})} ${prevStatus ? `(${prevStatus})` : ''}`, style: 'totVal' }],
-                                                [{ text: `Amount ${isMoneyIn ? 'Received' : 'Paid'}`, style: 'totLabel' }, { text: `- ₹${receiptAmt.toLocaleString('en-IN', {minimumFractionDigits: 2})}`, style: 'totVal', color: isMoneyIn ? '#16a34a' : '#dc2626' }],
-                                                [{ text: 'CURRENT BALANCE', bold: true, color: '#0f172a', margin: [0, 5, 0, 0] }, { text: `₹${Math.abs(bal).toLocaleString('en-IN', {minimumFractionDigits: 2})} ${currStatus ? `(${currStatus})` : '(Settled)'}`, bold: true, color: currColor, alignment: 'right', fontSize: 12, margin: [0, 5, 0, 0] }]
+                                        width: '66%',
+                                        columns: [
+                                            ...(biz.logo && biz.logo.startsWith('data:image') ? [{ image: biz.logo, fit: [52, 52], width: 60, margin: [0, 2, 8, 0] }] : []),
+                                            {
+                                                width: '*',
+                                                stack: [
+                                                    { text: (biz.name || 'Company Name').toUpperCase(), style: 'h1', margin: [0, 0, 0, 2] },
+                                                    biz.address ? { text: biz.address, style: 'sub' } : null,
+                                                    bizLocationStr ? { text: bizLocationStr, style: 'sub' } : null,
+                                                    (biz.phone || biz.email) ? { text: [biz.phone ? 'Ph: ' + biz.phone : '', biz.email ? 'Email: ' + biz.email : ''].filter(Boolean).join('  |  '), style: 'sub', margin: [0, 1, 0, 0] } : null,
+                                                    biz.gst ? { text: 'GSTIN / UIN: ' + biz.gst, style: 'subBold', margin: [0, 2, 0, 0] } : null
+                                                ].filter(Boolean)
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        width: '34%',
+                                        stack: [
+                                            { text: title, fontSize: 13.5, bold: true, characterSpacing: 1.2, alignment: 'right', color: inkDark, margin: [0, 6, 0, 3] },
+                                            { text: isMoneyIn ? 'ORIGINAL FOR PAYER' : 'ORIGINAL FOR PAYEE', alignment: 'right', fontSize: 7.2, bold: true, color: inkMuted, characterSpacing: 0.8, margin: [0, 0, 0, 6] },
+                                            { text: (isMoneyIn ? 'Receipt No: ' : 'Voucher No: ') + safeDocNo, alignment: 'right', fontSize: 8.5, bold: true, color: inkDark }
+                                        ]
+                                    }
+                                ]
+                            }],
+                            // ROW 2: Party Details (Left) & Voucher Meta Grid (Right)
+                            [{
+                                margin: [-4, -2, -4, -2],
+                                table: {
+                                    widths: ['52%', '48%'],
+                                    body: [[
+                                        {
+                                            margin: [8, 6, 8, 6],
+                                            stack: [
+                                                { text: isMoneyIn ? 'RECEIVED WITH THANKS FROM' : 'PAID TO', style: 'lbl', margin: [0, 0, 0, 3] },
+                                                { text: receipt.ledgerName, bold: true, fontSize: 10.5, color: inkDark, margin: [0, 0, 0, 2] },
+                                                (party && party.address) ? { text: party.address, style: 'sub' } : null,
+                                                partyLocationStr ? { text: partyLocationStr, style: 'sub' } : null,
+                                                (party && (party.phone || party.gst)) ? { text: [party.phone ? 'Ph: ' + party.phone : '', party.gst ? 'GSTIN: ' + party.gst : ''].filter(Boolean).join('  |  '), style: 'subBold', margin: [0, 2, 0, 0] } : null
+                                            ].filter(Boolean)
+                                        },
+                                        {
+                                            margin: [2, 2, 2, 2],
+                                            table: {
+                                                widths: ['36%', '64%'],
+                                                body: [
+                                                    [{ text: isMoneyIn ? 'Receipt No.' : 'Voucher No.', style: 'metaLbl' }, { text: safeDocNo, style: 'metaVal' }],
+                                                    [{ text: 'Date', style: 'metaLbl' }, { text: formattedReceiptDate, style: 'metaVal' }],
+                                                    [{ text: 'Payment Mode', style: 'metaLbl' }, { text: receipt.mode || 'Cash', style: 'metaVal' }],
+                                                    [{ text: isMoneyIn ? 'Received In' : 'Paid From', style: 'metaLbl' }, { text: recAccount.name || 'Cash Drawer', style: 'metaVal' }],
+                                                    ...(receipt.ref ? [[{ text: 'Reference No.', style: 'metaLbl' }, { text: receipt.ref, style: 'metaVal' }]] : [])
+                                                ]
+                                            },
+                                            layout: {
+                                                hLineWidth: (i, node) => (i === 0 || i === node.table.body.length) ? 0 : 0.4,
+                                                vLineWidth: () => 0,
+                                                hLineColor: () => '#e5e7eb'
+                                            }
+                                        }
+                                    ]]
+                                },
+                                layout: {
+                                    hLineWidth: () => 0,
+                                    vLineWidth: (i) => i === 1 ? 0.6 : 0,
+                                    vLineColor: () => borderDark
+                                }
+                            }],
+                            // ROW 4: Structured Sum & Amount in Words Row
+                            [{
+                                margin: [-4, -2, -4, -2],
+                                table: {
+                                    widths: ['68%', '32%'],
+                                    body: [[
+                                        {
+                                            margin: [8, 7, 8, 7],
+                                            stack: [
+                                                { text: 'THE SUM OF RUPEES (IN WORDS)', style: 'lbl', margin: [0, 0, 0, 2] },
+                                                { text: amountInWords, fontSize: 9.2, bold: true, italics: true, color: inkDark }
                                             ]
                                         },
-                                        layout: 'lightHorizontalLines',
-                                        margin: [0, 0, 0, 5]
-                                    },
-                                    ...(splitStack.length > 0 ? [
                                         {
-                                            table: {
-                                                widths: ['*'],
-                                                body: [[{ stack: splitStack, fillColor: '#f8fafc', alignment: 'right', margin: [4, 4] }]]
-                                            },
-                                            layout: 'noBorders'
+                                            fillColor: '#f3f4f6',
+                                            margin: [8, 7, 8, 7],
+                                            stack: [
+                                                { text: isMoneyIn ? 'AMOUNT RECEIVED' : 'AMOUNT PAID', style: 'lbl', alignment: 'right', margin: [0, 0, 0, 2] },
+                                                { text: '₹ ' + receiptAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), fontSize: 13.5, bold: true, color: inkDark, alignment: 'right' }
+                                            ]
                                         }
-                                    ] : [])
-                                ] : [])
-                            ]
-                        }
-                    ]
-                },
-                // Signature
-                {
-                    columns: [
-                        { width: '*', text: '' }, // Spacer
-                        {
-                            width: 200,
-                            stack: [
-                                biz.signature ? { image: biz.signature, fit: [140, 44], alignment: 'center', margin: [0, 10, 0, 4] } : { text: '\n\n', margin: [0, 10, 0, 4] },
-                                { text: 'Authorized Signatory', style: 'subBold', alignment: 'center', margin: [0, 4, 0, 0] },
-                                { text: 'For ' + (biz.name || 'Company Name'), style: 'sub', alignment: 'center' }
-                            ]
-                        }
-                    ],
-                    margin: [0, 10, 0, 0]
+                                    ]]
+                                },
+                                layout: {
+                                    hLineWidth: () => 0,
+                                    vLineWidth: (i) => i === 1 ? 0.6 : 0,
+                                    vLineColor: () => borderDark
+                                }
+                            }],
+                            // ROW 5: Linked Documents Settled (Full-Height A4 Balanced)
+                            ...(settledTableBody.length > 0 ? [[{
+                                margin: [4, 6, 4, 6],
+                                stack: [
+                                    { text: 'AGAINST / SETTLED DOCUMENTS', style: 'lbl', margin: [2, 0, 0, 4] },
+                                    {
+                                        table: { headerRows: 1, dontBreakRows: true, widths: ['auto', '*', 'auto', 'auto', 'auto'], body: settledTableBody },
+                                        layout: {
+                                            hLineWidth: (i, node) => (fillerHeight > 12 && i === node.table.body.length - 1) ? 0 : 0.5,
+                                            vLineWidth: () => 0.5,
+                                            hLineColor: () => borderInner,
+                                            vLineColor: () => borderInner
+                                        }
+                                    }
+                                ]
+                            }]] : [[{
+                                margin: [8, 8, 8, 8],
+                                stack: [
+                                    { text: 'PARTICULARS', style: 'lbl', margin: [0, 0, 0, 4] },
+                                    { text: isMoneyIn ? 'On-Account Payment Received' : 'On-Account Payment Issued', style: 'subBold' },
+                                    ...(fillerHeight > 12 ? [{ text: ' ', margin: [0, fillerHeight, 0, 0] }] : [])
+                                ]
+                            }]]),
+                
+                            // ROW 6: Declaration & Narration (Left) / Account Balance Grid (Right)
+                            [{
+                                margin: [-4, -2, -4, -2],
+                                table: {
+                                    widths: ['55%', '45%'],
+                                    body: [[
+                                        {
+                                            margin: [8, 7, 8, 7],
+                                            stack: [
+                                                ...(receipt.desc ? [
+                                                    { text: 'NARRATION / REMARKS', style: 'lbl', margin: [0, 0, 0, 2] },
+                                                    { text: receipt.desc, style: 'sub', margin: [0, 0, 0, 8] }
+                                                ] : []),
+                                                { text: 'DECLARATION', style: 'lbl', margin: [0, 0, 0, 2] },
+                                                { text: `${isMoneyIn ? 'Received with thanks' : 'Paid'} ${amountInWords} ${isMoneyIn ? 'from' : 'to'} ${receipt.ledgerName} via ${receipt.mode || 'Cash'} on ${formattedReceiptDate}. Subject to realization of cheque / bank transfer where applicable.`, style: 'sub', alignment: 'justify' }
+                                            ]
+                                        },
+                                        {
+                                            margin: [4, 5, 4, 5],
+                                            stack: [
+                                                { text: 'ACCOUNT BALANCE SUMMARY', style: 'lbl', margin: [4, 0, 0, 3] },
+                                                ...(party ? [
+                                                    {
+                                                        table: {
+                                                            widths: ['*', 'auto'],
+                                                            body: [
+                                                                [{ text: 'Previous Balance', style: 'totLabel' }, { text: `₹${Math.abs(prevBal).toLocaleString('en-IN', {minimumFractionDigits: 2})} ${prevStatus ? `(${prevStatus})` : ''}`, style: 'totVal' }],
+                                                                [{ text: `Less: Amount ${isMoneyIn ? 'Received' : 'Paid'}`, style: 'totLabel' }, { text: `- ₹${receiptAmt.toLocaleString('en-IN', {minimumFractionDigits: 2})}`, style: 'totVal' }],
+                                                                [{ text: 'Closing Balance', fontSize: 8.5, bold: true, color: inkDark, fillColor: '#f3f4f6', margin: [4, 4] }, { text: `₹${Math.abs(bal).toLocaleString('en-IN', {minimumFractionDigits: 2})} ${currStatus ? `(${currStatus})` : '(Settled)'}`, bold: true, color: inkDark, fillColor: '#f3f4f6', alignment: 'right', fontSize: 9.2, margin: [4, 4] }]
+                                                            ]
+                                                        },
+                                                        layout: {
+                                                            hLineWidth: (i, node) => (i === 0 || i === node.table.body.length || i === node.table.body.length - 1) ? 0.6 : 0.35,
+                                                            vLineWidth: () => 0,
+                                                            hLineColor: () => borderInner
+                                                        }
+                                                    },
+                                                    ...(splitStack.length > 0 ? [{ stack: splitStack, alignment: 'right', margin: [0, 4, 4, 0] }] : [])
+                                                ] : [
+                                                    {
+                                                        table: {
+                                                            widths: ['*', 'auto'],
+                                                            body: [[
+                                                                { text: `Total ${isMoneyIn ? 'Received' : 'Paid'}`, fontSize: 8.5, bold: true, color: inkDark, fillColor: '#f3f4f6', margin: [4, 4] },
+                                                                { text: '₹' + receiptAmt.toLocaleString('en-IN', {minimumFractionDigits: 2}), bold: true, color: inkDark, fillColor: '#f3f4f6', alignment: 'right', fontSize: 9.2, margin: [4, 4] }
+                                                            ]]
+                                                        },
+                                                        layout: { hLineWidth: () => 0.5, vLineWidth: () => 0, hLineColor: () => borderInner }
+                                                    }
+                                                ])
+                                            ]
+                                        }
+                                    ]]
+                                },
+                                layout: {
+                                    hLineWidth: () => 0,
+                                    vLineWidth: (i) => i === 1 ? 0.6 : 0,
+                                    vLineColor: () => borderDark
+                                }
+                            }],
+                            // ROW 7: Full-Width Bordered Signature Footer
+                            [{
+                                unbreakable: true,
+                                margin: [-4, -2, -4, -2],
+                                table: {
+                                    widths: ['50%', '50%'],
+                                    body: [[
+                                        {
+                                            margin: [8, 8, 8, 8],
+                                            stack: !isMoneyIn ? [
+                                                { text: "RECEIVER'S ACKNOWLEDGEMENT", style: 'lbl', alignment: 'center', margin: [0, 0, 0, 34] },
+                                                { canvas: [{ type: 'line', x1: 30, y1: 0, x2: 215, y2: 0, lineWidth: 0.6, lineColor: borderDark }], margin: [0, 0, 0, 4] },
+                                                { text: "Receiver's Signature", style: 'subBold', alignment: 'center' },
+                                                { text: '(Sign to confirm payment received)', fontSize: 7.5, color: inkMuted, alignment: 'center' }
+                                            ] : [
+                                                { text: 'PREPARED / VERIFIED BY', style: 'lbl', alignment: 'center', margin: [0, 0, 0, 34] },
+                                                { canvas: [{ type: 'line', x1: 30, y1: 0, x2: 215, y2: 0, lineWidth: 0.6, lineColor: borderDark }], margin: [0, 0, 0, 4] },
+                                                { text: 'Accounts / Cashier', style: 'subBold', alignment: 'center' }
+                                            ]
+                                        },
+                                        {
+                                            margin: [8, 8, 8, 8],
+                                            stack: [
+                                                { text: 'For ' + (biz.name || 'Company Name').toUpperCase(), style: 'subBold', alignment: 'center', margin: [0, 0, 0, 4] },
+                                                biz.signature ? { image: biz.signature, fit: [120, 38], alignment: 'center', margin: [0, 2, 0, 4] } : { text: ' ', margin: [0, 26, 0, 0] },
+                                                { canvas: [{ type: 'line', x1: 30, y1: 0, x2: 215, y2: 0, lineWidth: 0.6, lineColor: borderDark }], margin: [0, 0, 0, 4] },
+                                                { text: 'Authorised Signatory', style: 'subBold', alignment: 'center' }
+                                            ]
+                                        }
+                                    ]]
+                                },
+                                layout: {
+                                    hLineWidth: () => 0,
+                                    vLineWidth: (i) => i === 1 ? 0.6 : 0,
+                                    vLineColor: () => borderDark
+                                }
+                            }]
+                        ]
+                    },
+                    layout: {
+                        hLineWidth: () => 0.7,
+                        vLineWidth: () => 0.7,
+                        hLineColor: () => borderDark,
+                        vLineColor: () => borderDark
+                    }
                 }
             ]
         };
@@ -9914,7 +9919,9 @@ if (data.id && splitConfirmed) {
             const R = (v) => window.Money ? window.Money.round(v) : (Math.round((parseFloat(v) || 0) * 100) / 100);
             const A = (...v) => window.Money ? window.Money.add(...v) : R(v.reduce((s, x) => s + (parseFloat(x) || 0), 0));
             const b2bMap = {};
+            const b2clMap = {};
             const cdnrMap = {};
+            const cdnur = [];
             const buildItems = (doc, isInter) => {
                 const rateMap = {};
                 const rawSub = (doc.items || []).reduce((s, it) => A(s, (parseFloat(it.qty) || 0) * (parseFloat(it.rate) || 0)), 0);
@@ -9950,26 +9957,37 @@ if (data.id && splitConfirmed) {
             allLedgersGstr.forEach(l => { if (l && l.id !== undefined && l.id !== null) gstrLedgerById.set(String(l.id), l); });
             (report.rawSales || []).forEach(doc => {
                 if (doc.invoiceType === 'Non-GST' || doc.documentType === 'quotation' || doc.documentType === 'estimate') return;
-                let rawCtin = doc.customerGst || doc.gstin || '';
-                if (!rawCtin && doc.customerId) {
-                    const custObj = gstrLedgerById.get(String(doc.customerId));
-                    if (custObj && custObj.gst) rawCtin = custObj.gst;
-                }
+                const custObj = doc.customerId ? gstrLedgerById.get(String(doc.customerId)) : null;
+                let rawCtin = doc.customerGst || doc.gstin || (custObj && custObj.gst ? custObj.gst : '');
                 const ctin = String(rawCtin).trim().toUpperCase();
-                if (!gstinRe.test(ctin)) return;
-                const pos = ctin.slice(0, 2);
-                const isInter = pos !== bizPos || doc.isIGST === true || (parseFloat(doc.igstTotal) || 0) > 0.009;
+                const isReg = gstinRe.test(ctin);
+                const rawPos = doc.placeOfSupply || doc.customerState || (custObj && custObj.state) || '';
+                const pos = isReg ? ctin.slice(0, 2) : (window.resolveGstStateCode ? window.resolveGstStateCode(rawPos, bizPos) : ((String(rawPos).match(/\d{2}/) || [])[0] || bizPos));
+                const isInter = pos !== bizPos || doc.isIGST === true || doc.gstType === 'IGST' || (parseFloat(doc.igstTotal) || 0) > 0.009;
                 const itms = buildItems(doc, isInter);
                 if (!itms.length) return;
-                if (doc.documentType === 'return') {
-                    if (!cdnrMap[ctin]) cdnrMap[ctin] = [];
-                    cdnrMap[ctin].push({ ntty: 'C', nt_num: String(doc.invoiceNo || doc.orderNo || doc.id).slice(0, 16), nt_dt: fmtDt(doc.date), val: R(Math.abs(parseFloat(doc.grandTotal) || 0)), pos, rchrg: 'N', inv_typ: 'R', itms });
-                } else {
-                    if (!b2bMap[ctin]) b2bMap[ctin] = [];
-                    b2bMap[ctin].push({ inum: String(doc.invoiceNo || doc.orderNo || doc.id).slice(0, 16), idt: fmtDt(doc.date), val: R(Math.abs(parseFloat(doc.grandTotal) || 0)), pos, rchrg: 'N', inv_typ: 'R', itms });
+                const totalTaxable = itms.reduce((s, x) => A(s, x.itm_det.txval), 0);
+                const docVal = R(Math.abs(parseFloat(doc.grandTotal) || 0));
+                const docNum = String(doc.invoiceNo || doc.orderNo || doc.id).slice(0, 16);
+                if (isReg) {
+                    if (doc.documentType === 'return') {
+                        if (!cdnrMap[ctin]) cdnrMap[ctin] = [];
+                        cdnrMap[ctin].push({ ntty: 'C', nt_num: docNum, nt_dt: fmtDt(doc.date), val: docVal, pos, rchrg: 'N', inv_typ: 'R', itms });
+                    } else {
+                        if (!b2bMap[ctin]) b2bMap[ctin] = [];
+                        b2bMap[ctin].push({ inum: docNum, idt: fmtDt(doc.date), val: docVal, pos, rchrg: 'N', inv_typ: 'R', itms });
+                    }
+                } else if (isInter && totalTaxable > 100000) {
+                    if (doc.documentType === 'return') {
+                        cdnur.push({ typ: 'B2CL', ntty: 'C', nt_num: docNum, nt_dt: fmtDt(doc.date), val: docVal, pos, itms });
+                    } else {
+                        if (!b2clMap[pos]) b2clMap[pos] = [];
+                        b2clMap[pos].push({ inum: docNum, idt: fmtDt(doc.date), val: docVal, itms });
+                    }
                 }
             });
             const b2b = Object.keys(b2bMap).map(ctin => ({ ctin, inv: b2bMap[ctin] }));
+            const b2cl = Object.keys(b2clMap).map(pos => ({ pos, inv: b2clMap[pos] }));
             const cdnr = Object.keys(cdnrMap).map(ctin => ({ ctin, nt: cdnrMap[ctin] }));
             const b2cs = ((report.portal1 && report.portal1.b2csRateWise) || []).map(r => {
                 const pos = window.resolveGstStateCode ? window.resolveGstStateCode(r.pos, bizPos) : ((String(r.pos || '').match(/\d{2}/) || [])[0] || bizPos);
@@ -9993,7 +10011,7 @@ if (data.id && splitConfirmed) {
                     samt: R(r.sgst),
                     csamt: 0
                 }));
-            const payload = { gstin, fp, version: 'GST3.1.6', hash: 'hash', b2b, b2cs, cdnr, hsn: { data: hsnData } };
+            const payload = { gstin, fp, version: 'GST3.1.6', hash: 'hash', b2b, b2cl, b2cs, cdnr, cdnur, hsn: { data: hsnData } };
             const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -10003,7 +10021,7 @@ if (data.id && splitConfirmed) {
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 15000);
-            if (window.Utils && window.Utils.showToast) window.Utils.showToast(`GSTR-1 JSON exported (${b2b.length} B2B, ${b2cs.length} B2CS, ${cdnr.length} CDNR, ${hsnData.length} HSN)`);
+            if (window.Utils && window.Utils.showToast) window.Utils.showToast(`GSTR-1 JSON exported (${b2b.length} B2B, ${b2cl.length} B2CL, ${b2cs.length} B2CS, ${cdnr.length} CDNR, ${cdnur.length} CDNUR, ${hsnData.length} HSN)`);
         } catch (err) {
             console.error('GSTR-1 JSON Export Error:', err);
             if (window.Utils && window.Utils.showToast) window.Utils.showToast('Failed to export GSTR-1 JSON');
@@ -10251,7 +10269,8 @@ if (data.id && splitConfirmed) {
         const escAttr = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
         const emptyB = { count: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, totalTax: 0 };
         const p3 = report.portal3b || { t31a: emptyB, t31c: 0, t4a: emptyB, t4b: emptyB, t4c: emptyB, openingItc: { igst: 0, cgst: 0, sgst: 0, total: 0 }, t61: { paidByItc: { igst: 0, cgst: 0, sgst: 0, total: 0 }, cashPayable: { igst: 0, cgst: 0, sgst: 0, total: 0 }, closingItc: { igst: 0, cgst: 0, sgst: 0, total: 0 } } };
-        const p1 = report.portal1 || { b2b: emptyB, b2cs: emptyB, cdnr: emptyB, cdnur: emptyB, nilRated: 0, b2csRateWise: [], docs: { invNos: [], cnNos: [], invCancelled: 0, cnCancelled: 0 } };
+        const p1 = report.portal1 || { b2b: emptyB, b2cl: emptyB, b2cs: emptyB, cdnr: emptyB, cdnur: emptyB, nilRated: 0, b2csRateWise: [], docs: { invNos: [], cnNos: [], invCancelled: 0, cnCancelled: 0 } };
+        const p1B2cl = p1.b2cl || emptyB;
         const p2 = report.portal2b || { eligible: emptyB, reversed: emptyB, urd: emptyB, net: emptyB, suppliers: [] };
         const ng = report.nonGst || { salesCount: 0, salesTotal: 0, purchCount: 0, purchTotal: 0 };
         const warn = report.warnings || { gstr1BadGst: { count: 0, ids: [] }, gstr2bMissingGst: { count: 0, blockedItc: 0, ids: [] } };
@@ -10403,6 +10422,7 @@ if (data.id && splitConfirmed) {
                 <thead><tr><th>Portal Table</th><th class="number-col">Bills</th><th class="number-col">Taxable</th><th class="number-col">IGST</th><th class="number-col">CGST</th><th class="number-col">SGST</th></tr></thead>
                 <tbody>
                     <tr ${tap('p1_b2b')}><td><strong>4A — B2B Invoices</strong></td><td class="number-col">${p1.b2b.count}</td><td class="number-col">${num(p1.b2b.taxable)}</td><td class="number-col">${num(p1.b2b.igst)}</td><td class="number-col">${num(p1.b2b.cgst)}</td><td class="number-col">${num(p1.b2b.sgst)}</td></tr>
+                    <tr ${tap('p1_b2cl')}><td><strong>5A — B2CL (Unreg. &gt; ₹1L)</strong></td><td class="number-col">${p1B2cl.count}</td><td class="number-col">${num(p1B2cl.taxable)}</td><td class="number-col">${num(p1B2cl.igst)}</td><td class="number-col">${num(p1B2cl.cgst)}</td><td class="number-col">${num(p1B2cl.sgst)}</td></tr>
                     <tr ${tap('p1_b2cs')}><td><strong>7 — B2CS (Unreg.)</strong></td><td class="number-col">${p1.b2cs.count}</td><td class="number-col">${num(p1.b2cs.taxable)}</td><td class="number-col">${num(p1.b2cs.igst)}</td><td class="number-col">${num(p1.b2cs.cgst)}</td><td class="number-col">${num(p1.b2cs.sgst)}</td></tr>
                     <tr ${tap('p1_cdnr')}><td><strong>9B — CDNR (Reg. Ret)</strong></td><td class="number-col">${p1.cdnr.count}</td><td class="number-col">-${num(p1.cdnr.taxable)}</td><td class="number-col">-${num(p1.cdnr.igst)}</td><td class="number-col">-${num(p1.cdnr.cgst)}</td><td class="number-col">-${num(p1.cdnr.sgst)}</td></tr>
                     <tr ${tap('p1_cdnur')}><td><strong>9B — CDNUR (Unreg. Ret)</strong></td><td class="number-col">${p1.cdnur.count}</td><td class="number-col">-${num(p1.cdnur.taxable)}</td><td class="number-col">-${num(p1.cdnur.igst)}</td><td class="number-col">-${num(p1.cdnur.cgst)}</td><td class="number-col">-${num(p1.cdnur.sgst)}</td></tr>
@@ -10466,6 +10486,8 @@ if (data.id && splitConfirmed) {
             }
             return String(g || '').trim().toUpperCase();
         };
+        const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+        const isValidGst = (g) => gstinRegex.test(g);
         const getTax = (doc) => Math.abs(parseFloat(doc.totalGst) || ((parseFloat(doc.igstTotal) || 0) + (parseFloat(doc.cgstTotal) || 0) + (parseFloat(doc.sgstTotal) || 0)) || 0);
         let title = 'GST Bill Details';
         let docType = 'sales';
@@ -10479,19 +10501,19 @@ if (data.id && splitConfirmed) {
         } else if (kind === 't4a' || kind === 'p2_elig') {
             title = 'Eligible B2B ITC Purchases';
             docType = 'purchase';
-            list = gstPurchases.filter(p => p.documentType !== 'return' && getGst(p, false).length === 15);
+            list = gstPurchases.filter(p => p.documentType !== 'return' && isValidGst(getGst(p, false)));
         } else if (kind === 't4b' || kind === 'p2_rev') {
             title = 'ITC Reversed (Purchase Returns)';
             docType = 'purchase';
-            list = gstPurchases.filter(p => p.documentType === 'return' && getGst(p, false).length === 15);
+            list = gstPurchases.filter(p => p.documentType === 'return' && isValidGst(getGst(p, false)));
         } else if (kind === 't4c' || kind === 'p2_net') {
             title = 'Net Eligible ITC Purchases';
             docType = 'purchase';
-            list = gstPurchases.filter(p => getGst(p, false).length === 15);
+            list = gstPurchases.filter(p => isValidGst(getGst(p, false)));
         } else if (kind === 'p2_urd') {
             title = 'Unregistered Purchases (No ITC)';
             docType = 'purchase';
-            list = gstPurchases.filter(p => getGst(p, false).length !== 15);
+            list = gstPurchases.filter(p => !isValidGst(getGst(p, false)));
         } else if (kind === 'p2_sup') {
             const supGst = String(arg || '').trim().toUpperCase();
             docType = 'purchase';
@@ -10500,16 +10522,34 @@ if (data.id && splitConfirmed) {
             title = first ? `${first.supplierName || 'Supplier'} (${supGst})` : `Supplier ${supGst}`;
         } else if (kind === 'p1_b2b') {
             title = '4A — B2B Invoices';
-            list = gstSales.filter(s => s.documentType !== 'return' && getGst(s, true).length === 15);
+            list = gstSales.filter(s => s.documentType !== 'return' && isValidGst(getGst(s, true)));
+        } else if (kind === 'p1_b2cl') {
+            title = '5A — B2CL (Unregistered > ₹1L Inter-State)';
+            list = gstSales.filter(s => {
+                if (s.documentType === 'return' || isValidGst(getGst(s, true)) || getTax(s) <= 0.001) return false;
+                const isInter = (parseFloat(s.igstTotal) || 0) > 0.009 || s.isIGST === true || s.gstType === 'IGST';
+                const taxable = Math.abs(parseFloat(s.subtotal) || Math.max(0, (parseFloat(s.grandTotal) || 0) - getTax(s)));
+                return isInter && taxable > 100000;
+            });
         } else if (kind === 'p1_b2cs') {
             title = '7 — B2CS (Unregistered)';
-            list = gstSales.filter(s => s.documentType !== 'return' && getGst(s, true).length !== 15);
+            list = gstSales.filter(s => {
+                if (isValidGst(getGst(s, true)) || getTax(s) <= 0.001) return false;
+                const isInter = (parseFloat(s.igstTotal) || 0) > 0.009 || s.isIGST === true || s.gstType === 'IGST';
+                const taxable = Math.abs(parseFloat(s.subtotal) || Math.max(0, (parseFloat(s.grandTotal) || 0) - getTax(s)));
+                return !(isInter && taxable > 100000);
+            });
         } else if (kind === 'p1_cdnr') {
             title = '9B — CDNR (Registered Returns)';
-            list = gstSales.filter(s => s.documentType === 'return' && getGst(s, true).length === 15);
+            list = gstSales.filter(s => s.documentType === 'return' && isValidGst(getGst(s, true)));
         } else if (kind === 'p1_cdnur') {
             title = '9B — CDNUR (Unregistered Returns)';
-            list = gstSales.filter(s => s.documentType === 'return' && getGst(s, true).length !== 15);
+            list = gstSales.filter(s => {
+                if (s.documentType !== 'return' || isValidGst(getGst(s, true)) || getTax(s) <= 0.001) return false;
+                const isInter = (parseFloat(s.igstTotal) || 0) > 0.009 || s.isIGST === true || s.gstType === 'IGST';
+                const taxable = Math.abs(parseFloat(s.subtotal) || Math.max(0, (parseFloat(s.grandTotal) || 0) - getTax(s)));
+                return isInter && taxable > 100000;
+            });
         } else if (kind === 'p1_inv') {
             title = 'Table 13 — Outward GST Invoices';
             list = allSales.filter(s => s.invoiceType !== 'Non-GST' && s.documentType !== 'return');
@@ -10776,6 +10816,7 @@ if (data.id && splitConfirmed) {
                         [{ text: 'GSTR-1 — OUTWARD SUPPLIES SUMMARY (GST BILLS ONLY)', colSpan: 6, style: 'th', alignment: 'left', fillColor: '#d97706' }, {}, {}, {}, {}, {}],
                         [{ text: 'Portal Table', bold: true, fontSize: 9 }, { text: 'Bills', bold: true, fontSize: 9, alignment: 'right' }, { text: 'Taxable (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'IGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'CGST (₹)', bold: true, fontSize: 9, alignment: 'right' }, { text: 'SGST (₹)', bold: true, fontSize: 9, alignment: 'right' }],
                         [{ text: '4A — B2B Invoices', fontSize: 9 }, { text: String(p1.b2b.count), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2b.taxable), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2b.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2b.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2b.sgst), fontSize: 9, alignment: 'right' }],
+                        [{ text: '5A — B2CL (Unreg. > ₹1L)', fontSize: 9 }, { text: String((p1.b2cl || {}).count || 0), fontSize: 9, alignment: 'right' }, { text: fmt((p1.b2cl || {}).taxable || 0), fontSize: 9, alignment: 'right' }, { text: fmt((p1.b2cl || {}).igst || 0), fontSize: 9, alignment: 'right' }, { text: fmt((p1.b2cl || {}).cgst || 0), fontSize: 9, alignment: 'right' }, { text: fmt((p1.b2cl || {}).sgst || 0), fontSize: 9, alignment: 'right' }],
                         [{ text: '7 — B2CS (Unreg.)', fontSize: 9 }, { text: String(p1.b2cs.count), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2cs.taxable), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2cs.igst), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2cs.cgst), fontSize: 9, alignment: 'right' }, { text: fmt(p1.b2cs.sgst), fontSize: 9, alignment: 'right' }],
                         [{ text: '9B — CDNR (Reg. Ret)', fontSize: 9 }, { text: String(p1.cdnr.count), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnr.taxable), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnr.igst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnr.cgst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnr.sgst), fontSize: 9, alignment: 'right' }],
                         [{ text: '9B — CDNUR (Unreg. Ret)', fontSize: 9 }, { text: String(p1.cdnur.count), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnur.taxable), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnur.igst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnur.cgst), fontSize: 9, alignment: 'right' }, { text: '-' + fmt(p1.cdnur.sgst), fontSize: 9, alignment: 'right' }],
@@ -12537,10 +12578,10 @@ if (data.id && splitConfirmed) {
             
             // REVERSE EVERY TRANSACTION THAT HAPPENED *AFTER* THE TARGET DATE
             sales.forEach(s => {
-                if (s.status !== 'Open' && s.status !== 'Cancelled' && window.Utils.safeDate(s.date) > targetDate) {
+                if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date && window.Utils.safeDate(s.date) > targetDate) {
                     const isReturn = s.documentType === 'return';
                     (s.items || []).forEach(row => {
-                        if (String(row.itemId) === String(item.id)) {
+                        if (String(row.itemId || row.id) === String(item.id)) {
                             const qty = Math.abs(parseFloat(row.qty) || 0);
                             historicalStock += isReturn ? -qty : qty;
                         }
@@ -12550,10 +12591,10 @@ if (data.id && splitConfirmed) {
             
             purchases.forEach(p => {
                 const pStockActive = p.status !== 'Open' && p.status !== 'Cancelled';
-                if (pStockActive && window.Utils.safeDate(p.date) > targetDate) {
+                if (pStockActive && p.date && window.Utils.safeDate(p.date) > targetDate) {
                     const isReturn = p.documentType === 'return';
                     (p.items || []).forEach(row => {
-                        if (String(row.itemId) === String(item.id)) {
+                        if (String(row.itemId || row.id) === String(item.id)) {
                             const qty = Math.abs(parseFloat(row.qty) || 0);
                             historicalStock += isReturn ? qty : -qty;
                         }
@@ -12562,16 +12603,16 @@ if (data.id && splitConfirmed) {
             });
             
             adjustments.forEach(a => {
-                if (window.Utils.safeDate(a.date) > targetDate && String(a.itemId) === String(item.id)) {
+                if (a.date && window.Utils.safeDate(a.date) > targetDate && String(a.itemId) === String(item.id)) {
                     const qty = Math.abs(parseFloat(a.qty) || 0);
                     historicalStock += (a.type === 'add') ? -qty : qty;
                 }
             });
             
             expenses.forEach(e => {
-                if (window.Utils.safeDate(e.date) > targetDate) {
+                if (e.date && window.Utils.safeDate(e.date) > targetDate) {
                     (e.items || []).forEach(row => {
-                        if (String(row.itemId) === String(item.id)) {
+                        if (String(row.itemId || row.id) === String(item.id)) {
                             historicalStock += Math.abs(parseFloat(row.qty) || 0);
                         }
                     });
@@ -14158,7 +14199,7 @@ if (data.id && splitConfirmed) {
                 const allSalesRaw = await window.getAllRecords('sales', 'firmId', firmId) || [];
                 const salesDocs = allSalesRaw.filter(s => {
                     const pDate = window.getSaleProfitDate(s);
-                    if (s.status === 'Open' || s.status === 'Cancelled' || pDate < fromDate || pDate > toDate) return false;
+                    if (s.status === 'Open' || s.status === 'Cancelled' || s.documentType === 'quotation' || s.documentType === 'estimate' || pDate < fromDate || pDate > toDate) return false;
                     const isNonGst = s.invoiceType === 'Non-GST';
                     if (taxFilter === 'gst' && isNonGst) return false;
                     if (taxFilter === 'nongst' && !isNonGst) return false;
@@ -14543,7 +14584,7 @@ if (data.id && splitConfirmed) {
                 allLedgers.forEach(l => { ledgerMap[String(l.id)] = l; });
                 const docs = (await window.getAllRecords('sales', 'firmId', firmId) || []).filter(s => {
                     const pDate = window.getSaleProfitDate(s);
-                    if (s.status === 'Open' || s.status === 'Cancelled' || pDate < fromDate || pDate > toDate) return false;
+                    if (s.status === 'Open' || s.status === 'Cancelled' || s.documentType === 'quotation' || s.documentType === 'estimate' || pDate < fromDate || pDate > toDate) return false;
                     const isNonGst = s.invoiceType === 'Non-GST';
                     if (taxFilter === 'gst' && isNonGst) return false;
                     if (taxFilter === 'nongst' && !isNonGst) return false;
@@ -15295,122 +15336,14 @@ if (data.id && splitConfirmed) {
         try {
             if (window.UI && typeof window.UI.openSmartSearch === 'function') {
                 window.UI.openSmartSearch('bank_ledger_report', 'bank_ledger_report');
-                return;
             }
-            const activeFirmId = app.state.firmId;
-            let allAccounts = [];
-            if (typeof window.getAllRecords === 'function') {
-                allAccounts = await window.getAllRecords('accounts') || [];
-            }
-            const accounts = allAccounts.filter(a => a.firmId === activeFirmId);
-            
-            // Ensure default cash drawer is always listed
-            const menuCashId = window.getCashAccountId ? window.getCashAccountId(activeFirmId) : 'cash';
-            const isMenuCash = (aid) => window.isCashAccountId ? window.isCashAccountId(aid) : (!aid || aid === 'cash');
-            const displayAccounts = [...accounts];
-            if (!displayAccounts.find(a => isMenuCash(a.id))) {
-                displayAccounts.unshift({ id: menuCashId, name: 'Cash Drawer', type: 'Cash', openingBalance: 0 });
-            }
-
-            // Clean up any old ghost menus to prevent duplicates
-            const oldSheet = document.getElementById('sheet-bank-ledger-select');
-            if (oldSheet) oldSheet.remove();
-            const oldOverlay = document.getElementById('bank-ledger-overlay');
-            if (oldOverlay) oldOverlay.remove();
-
-            let sheetHTML = `<div id="sheet-bank-ledger-select" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
-                <div style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
-                    <div class="sheet-sticky-glass sheet-sticky-flush">
-                        <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:12px;">
-                            <div>
-                                <strong style="font-size:17px; font-weight:700; color:var(--md-on-surface); display:block;">Bank &amp; Cash Ledgers</strong>
-                                <small style="color:var(--md-text-muted); font-size:12px;">Select an account to view passbook</small>
-                            </div>
-                            <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bank-ledger-select')"><span class="material-symbols-outlined" style="font-size:20px; font-weight:700;">close</span></button>
-                        </div>
-                    </div>
-                    ${displayAccounts.map(a => `
-                        <div class="tap-target" style="padding:14px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;"
-                             onclick="if(window.UI) window.UI.closeBottomSheet('sheet-bank-ledger-select'); if(window.app) window.app.openAccountLedger('${a.id}');">
-                            <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
-                                <div class="icon-circle" style="width:38px; height:38px; background:rgba(0, 97, 164, 0.1); color:var(--md-primary); box-shadow:none; flex-shrink:0;">
-                                    <span class="material-symbols-outlined" style="font-size:20px;">${isMenuCash(a.id) ? 'payments' : 'account_balance'}</span>
-                                </div>
-                                <div style="min-width:0; flex:1;">
-                                    <strong style="font-size:15px; color:var(--md-on-surface); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${window.escHtml(a.name)}</strong>
-                                    <small style="color:var(--md-text-muted); font-size:12px;">${window.escHtml(a.type || 'Bank')}</small>
-                                </div>
-                            </div>
-                            <span class="material-symbols-outlined" style="color:var(--md-text-muted); flex-shrink:0;">chevron_right</span>
-                        </div>
-                    `).join('')}
-                </div>
-            </div>`;
-            document.body.insertAdjacentHTML('beforeend', sheetHTML);
-            if (window.UI) window.UI.openBottomSheet('sheet-bank-ledger-select');
         } catch (error) {
             console.error("Bank Ledger Error:", error);
-            if(window.Utils) window.Utils.showToast("Error loading bank ledgers.");
+            if (window.Utils) window.Utils.showToast("Error loading bank ledgers.");
         }
     }
 
 }; // <--- THIS IS THE CRITICAL CLOSING BRACKET FOR THE APP OBJECT
-
-// ==========================================
-// NEW: KHATA (LEDGER) STATEMENT ENGINE
-// ==========================================
-window.triggerKhataReport = async () => {
-    if (!UI.state.rawData.ledgers) return window.Utils.showToast("No data available yet!");
-    
-    // 1. Get all Customers and Suppliers safely
-    const parties = UI.state.rawData.ledgers.filter(l => {
-        const type = String(l.type).toLowerCase();
-        return type === 'customer' || type === 'supplier';
-    });
-    if (parties.length === 0) return window.Utils.showToast("No Customers or Suppliers found!");
-
-    // STRICT ERP LOGIC: Destroy old instances to prevent catastrophic DOM memory leaks!
-    const oldSheet = document.getElementById('sheet-khata-select');
-    if (oldSheet) oldSheet.remove();
-    const oldOverlay = document.getElementById('khata-overlay');
-    if (oldOverlay) oldOverlay.remove();
-
-    let sheetHTML = `<div id="sheet-khata-select" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true">
-        <div style="flex:1 1 auto; overflow-y:auto; padding:0; background:var(--md-surface);">
-            <div class="sheet-sticky-glass sheet-sticky-flush">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                    <div>
-                        <strong style="font-size:17px; font-weight:700; color:var(--md-on-surface); display:block;">Khata Statement</strong>
-                        <small style="color:var(--md-text-muted); font-size:12px;">Select a party to generate report</small>
-                    </div>
-                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-khata-select')"><span class="material-symbols-outlined" style="font-size:20px; font-weight:700;">close</span></button>
-                </div>
-                <div class="search-container" style="position:relative; margin-bottom:0; flex-shrink:0;">
-                    <span class="material-symbols-outlined" style="position:absolute; left:16px; top:50%; transform:translateY(-50%); color:var(--md-outline);">search</span>
-                    <input type="text" id="khata-party-search" placeholder="Search customer or supplier..." autocomplete="off" oninput="const c=this.nextElementSibling;if(c)c.style.display=this.value?'inline-flex':'none';const t=this.value.trim().toLowerCase();let vis=0;document.querySelectorAll('#khata-party-list > div:not(#khata-party-empty)').forEach(r=>{const hit=!t||(window.fuzzyMatch?window.fuzzyMatch(t,r.textContent):r.textContent.toLowerCase().includes(t));r.style.display=hit?'flex':'none';if(hit)vis++;});const em=document.getElementById('khata-party-empty');if(em)em.style.display=vis===0?'block':'none';" style="width:100%; border:none; font-size:15.5px; background:transparent; outline:none; padding-right:36px;">
-                    <span id="khata-party-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('khata-party-search');if(i){i.value='';i.blur();i.oninput();}" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); font-size:18px; color:var(--md-outline); cursor:pointer; display:none;">close</span>
-                </div>
-            </div>
-            <div id="khata-party-list">
-                ${parties.map(p => `
-                    <div class="tap-target" style="padding:14px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--md-outline-variant); cursor:pointer;"
-                         onclick="if(window.UI) window.UI.closeBottomSheet('sheet-khata-select'); window.executeKhataReport('${window.escJsAttr(p.id)}', '${window.escJsAttr(p.name || 'Unknown')}', '${window.escJsAttr(p.type)}');">
-                        <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
-                            <div class="icon-circle" style="width:38px; height:38px; background:${String(p.type).toLowerCase() === 'customer' ? 'rgba(0, 97, 164, 0.1)' : 'rgba(186, 26, 26, 0.1)'}; color:${String(p.type).toLowerCase() === 'customer' ? '#42a5f5' : 'var(--md-error)'}; box-shadow:none; flex-shrink:0;">
-                                <span class="material-symbols-outlined" style="font-size:20px;">${String(p.type).toLowerCase() === 'customer' ? 'person' : 'storefront'}</span>
-                            </div>
-                            <strong style="font-size:15px; color:var(--md-on-surface); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${window.escHtml ? window.escHtml(p.name || 'Unknown') : String(p.name || 'Unknown').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</strong>
-                        </div>
-                        <span class="material-symbols-outlined" style="color:var(--md-text-muted); flex-shrink:0;">print</span>
-                    </div>
-                `).join('')}
-                <div id="khata-party-empty" style="display:none; padding:28px 16px; text-align:center; font-size:13px; color:var(--md-text-muted);">No matching parties found.</div>
-            </div>
-        </div>
-    </div>`;
-    document.body.insertAdjacentHTML('beforeend', sheetHTML);
-    if (window.UI) window.UI.openBottomSheet('sheet-khata-select');
-};
 
 
 // ==========================================
@@ -15667,10 +15600,6 @@ window.executeAccountReport = async (accountId) => {
 };
 // --- NEW CODE: Module Initialization ---
 window.app = app; // Explicitly map to window to protect your HTML buttons
-
-// BRIDGE FOR CLOUD.JS: Expose the database engine so Google Drive can access it
-window.exportDatabase = exportDatabase;
-window.importDatabase = importDatabase;
 
 // ==========================================
 // THE MASTER BOOTSTRAPPER (RE-ACTIVATED)
@@ -16009,121 +15938,6 @@ document.addEventListener('click', (e) => {
 // Sweep the labels instantly when a form is naturally reset
 document.addEventListener('reset', () => setTimeout(window.refreshFloatingLabels, 50));
 // ==========================================
-// 🚨 ENTERPRISE AI: BUSINESS INTELLIGENCE & ANALYTICS
-// (READ-ONLY ENGINE - ZERO DATABASE CORRUPTION)
-// ==========================================
-
-window.AnalyticsEngine = {
-    showReportModal: (title, summaryText, summaryColor, htmlContent) => {
-        // 🚨 ENTERPRISE FIX: Give the modal a strict ID so the Close button never fails!
-        const modalId = 'ai-analytics-modal-' + Date.now();
-        const overlay = document.createElement('div');
-        overlay.id = modalId;
-        overlay.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.7); z-index:999999; display:flex; align-items:center; justify-content:center; padding:20px;';
-        
-        overlay.innerHTML = `
-            <div style="background:var(--md-surface, #ffffff); color:var(--md-on-surface, #0f172a); padding:0; border-radius:16px; width:100%; max-width:440px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.35);">
-                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--md-outline-variant); padding: 16px 20px;">
-                    <h3 style="margin:0; color:var(--md-on-surface); font-size:17px; font-weight:800;">${title}</h3>
-                    <button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="const el=document.getElementById('${modalId}'); if(el && window.closeSolloModalWithMorph) window.closeSolloModalWithMorph(el, () => { if(window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow(); }); else { if(el) el.remove(); if(window.UI && window.UI._syncBodyOverflow) window.UI._syncBodyOverflow(); }"><span class="material-symbols-outlined" style="font-size: 20px; font-weight: 700;">close</span></button>
-                </div>
-                <div style="background:var(--md-surface); border-bottom: 1px solid var(--md-outline-variant); color:${summaryColor}; padding:14px 20px; font-weight:800; font-size: 14px; text-align:center;">
-                    ${summaryText}
-                </div>
-                <div style="overflow-y:auto; flex:1; padding:0;">
-                    ${htmlContent || '<div style="text-align:center; padding:40px 20px; color:var(--md-success); font-weight:bold;"><span class="material-symbols-outlined" style="font-size:48px; margin-bottom:10px;">verified</span><br>Perfect! No issues found.</div>'}
-                </div>
-            </div>
-        `;
-        document.body.style.overflow = 'hidden';
-        const rawSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
-        const src = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
-        const card = overlay.firstElementChild;
-        if (false && document.startViewTransition && src && card) {
-            overlay._morphSource = src;
-            UI.state.lastTappedTrigger = null;
-            src.style.viewTransitionName = 'app-morph';
-            const vt = document.startViewTransition(() => {
-                src.style.viewTransitionName = '';
-                document.body.appendChild(overlay);
-                card.style.viewTransitionName = 'app-morph';
-            });
-            vt.finished.then(() => {
-                if (src.isConnected) src.style.viewTransitionName = '';
-                if (card.isConnected) card.style.viewTransitionName = '';
-            }).catch(() => {
-                if (src.isConnected) src.style.viewTransitionName = '';
-                if (card.isConnected) card.style.viewTransitionName = '';
-            });
-        } else {
-            document.body.appendChild(overlay);
-        }
-    },
-
-    runProfitLeakageAudit: async () => {
-        if (window.Utils) window.Utils.showToast("Scanning historical sales for profit leakage... ⏳");
-        const activeFirmId = (window.app && window.app.state) ? window.app.state.firmId : 'firm1';
-        const sales = await window.getAllRecords('sales', 'firmId', activeFirmId);
-        const items = await window.getAllRecords('items', 'firmId', activeFirmId);
-        
-        let leakageHtml = '';
-        let totalLeakage = 0;
-        let flaggedCount = 0;
-
-        sales.forEach(sale => {
-            if (sale.status === 'Open' || sale.status === 'Cancelled' || sale.documentType === 'return') return;
-
-            let invoiceLeakage = 0;
-            let invoiceIssues = [];
-
-            // Accurately calculate the true discount applied to this invoice
-            let rawSubtotal = 0;
-            (sale.items || []).forEach(row => rawSubtotal += (Math.abs(parseFloat(row.qty))||0) * (parseFloat(row.rate)||0));
-            const escAudit = (s) => (window.Utils && window.Utils.sanitizeHTML) ? window.Utils.sanitizeHTML(s) : String(s || '');
-            let discountAmt = sale.discountType === '%' ? (rawSubtotal * ((parseFloat(sale.discount)||0)/100)) : (parseFloat(sale.discount)||0);
-            if (discountAmt > rawSubtotal) discountAmt = rawSubtotal;
-            if (discountAmt < 0) discountAmt = 0;
-            let discountRatio = rawSubtotal > 0 ? (discountAmt / rawSubtotal) : 0;
-
-            (sale.items || []).forEach(row => {
-                const buyPrice = Math.abs(parseFloat(row.buyPrice) || 0);
-                if (buyPrice > 0) {
-                    const sellPrice = parseFloat(row.rate) || 0;
-                    const netSellPrice = sellPrice - (sellPrice * discountRatio); // True Selling Price after invoice discount
-                    
-                    if (netSellPrice < buyPrice && buyPrice > 0) {
-                        const lossPerItem = buyPrice - netSellPrice;
-                        const totalLoss = lossPerItem * Math.abs(parseFloat(row.qty) || 0);
-                        invoiceLeakage += totalLoss;
-                        invoiceIssues.push(`• <strong>${escAudit(row.name)}</strong><br>Sold @ ₹${window.fmtINR(netSellPrice)} (Cost: ₹${window.fmtINR(buyPrice)})`);
-                    }
-                }
-            });
-
-            if (invoiceLeakage > 0) {
-                totalLeakage += invoiceLeakage;
-                flaggedCount++;
-                leakageHtml += `
-                    <div style="border-bottom: 1px solid var(--md-outline-variant); background: transparent; padding: 14px 20px;">
-                        <div style="display: flex; justify-content: space-between; font-weight: 800; color: var(--md-on-surface); margin-bottom: 4px; font-size: 14px;">
-                            <span>Inv: ${escAudit(sale.invoiceNo || 'N/A')} <span style="color:var(--md-text-muted); font-size:11px; font-weight:600;">(${window.Utils.formatDateDisplay(sale.date)})</span></span>
-                            <span style="color: var(--md-error); font-variant-numeric: tabular-nums;">Loss: -₹${window.fmtINR(invoiceLeakage)}</span>
-                        </div>
-                        <div style="font-size: 12px; color: var(--md-text-muted); font-weight: 600;">Customer: ${escAudit(sale.customerName || 'Cash Sale')}</div>
-                        <div style="font-size: 12px; color: var(--md-on-surface); margin-top: 6px; line-height: 1.5;">${invoiceIssues.join('<br>')}</div>
-                    </div>
-                `;
-            }
-        });
-
-        const summaryColor = totalLeakage > 0 ? '#dc2626' : '#16a34a';
-        const summaryText = totalLeakage > 0 ? `⚠️ Found ₹${window.fmtINR(totalLeakage)} in Profit Leakage across ${flaggedCount} Invoices.` : '✅ All sales are mathematically profitable!';
-        window.AnalyticsEngine.showReportModal('Gross Profit Audit', summaryText, summaryColor, leakageHtml);
-    },
-
-    // (Legacy Dead Stock Scanner removed to make way for the new Visual Dashboard Engine)
-};
-// ==========================================
 // 🚨 BATTERY OPTIMIZATION: PRODUCTION SILENCER
 // ==========================================
 // Destroys hidden background memory leaks caused by console logging during intensive data operations!
@@ -16190,7 +16004,7 @@ window.openBalanceSheetPreview = async function() {
         const addDelta = (key, delta) => { if (key) stockDeltaById[key] = (stockDeltaById[key] || 0) + delta; };
         const resolveItemKey = (it) => String(it.itemId || it.id || (it.name && bsNameToId[it.name]) || '');
         (window.UI.state.rawData.sales || []).forEach(s => {
-            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.date > asOfDate && (!activeFirmId || s.firmId === activeFirmId)) {
+            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'quotation' && s.documentType !== 'estimate' && s.date > asOfDate && (!activeFirmId || s.firmId === activeFirmId)) {
                 (s.items || []).forEach(it => {
                     const q = Math.abs(parseFloat(it.qty) || 0);
                     addDelta(resolveItemKey(it), s.documentType === 'return' ? -q : q);
@@ -16219,17 +16033,35 @@ window.openBalanceSheetPreview = async function() {
                 });
             }
         });
+        const bsPdfAvgCost = new Map();
+        (window.UI.state.rawData.purchases || []).forEach(p => {
+            if (p.status === 'Open' || p.status === 'Cancelled' || p.documentType === 'quotation' || p.documentType === 'estimate' || !inRange(p.date) || (activeFirmId && p.firmId !== activeFirmId)) return;
+            const pSub = (p.items || []).reduce((s, it) => s + (Math.abs(parseFloat(it.qty) || 0) * Math.abs(parseFloat(it.rate) || 0)), 0);
+            const discRaw = Math.abs(parseFloat(p.discount) || 0);
+            const discRatio = pSub > 0 ? Math.min(1, p.discountType === '%' ? (discRaw / 100) : (discRaw / pSub)) : 0;
+            (p.items || []).forEach(row => {
+                const k = String(row.itemId || row.id || '');
+                if (!k) return;
+                const entry = bsPdfAvgCost.get(k) || { qty: 0, val: 0 };
+                const q = Math.abs(parseFloat(row.qty) || 0);
+                const r = Math.max(0, (parseFloat(row.rate) || 0) * (1 - discRatio));
+                if (p.documentType === 'return') { entry.qty -= q; entry.val -= (q * r); }
+                else { entry.qty += q; entry.val += (q * r); }
+                bsPdfAvgCost.set(k, entry);
+            });
+        });
         bsItems.forEach(i => {
-            {
-                let stock = (parseFloat(i.stock) || 0) + (stockDeltaById[String(i.id)] || 0);
-                if (stock > 0) closingStockValue += (stock * (parseFloat(i.buyPrice) || 0));
-            }
+            const stock = (parseFloat(i.stock) || 0) + (stockDeltaById[String(i.id)] || 0);
+            const rawBuy = parseFloat(i.buyPrice) || 0;
+            const pCost = bsPdfAvgCost.get(String(i.id));
+            const buy = rawBuy > 0 ? rawBuy : (pCost && pCost.qty > 0 && pCost.val > 0 ? (pCost.val / pCost.qty) : 0);
+            if (stock > 0) closingStockValue += (stock * buy);
         });
         let outputTax = 0, inputTax = 0;
         const bsPdfGstinRe = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
         const bsPdfLedgers = window.UI.state.rawData.ledgers || [];
         (window.UI.state.rawData.sales || []).forEach(s => {
-            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.invoiceType !== 'Non-GST' && inRange(s.date) && (!activeFirmId || s.firmId === activeFirmId)) {
+            if (s.status !== 'Open' && s.status !== 'Cancelled' && s.documentType !== 'quotation' && s.documentType !== 'estimate' && s.invoiceType !== 'Non-GST' && inRange(s.date) && (!activeFirmId || s.firmId === activeFirmId)) {
                 const mult = s.documentType === 'return' ? -1 : 1;
                 const gst = parseFloat(s.totalGst) || ((parseFloat(s.cgstTotal) || 0) + (parseFloat(s.sgstTotal) || 0) + (parseFloat(s.igstTotal) || 0));
                 outputTax += Math.abs(gst) * mult;
@@ -16279,7 +16111,7 @@ window.openBalanceSheetPreview = async function() {
             let balNon = !isAdv ? ob : -ob;
             const pDocs = isCust ? (window.UI.state.rawData.sales || []) : (window.UI.state.rawData.purchases || []);
             pDocs.forEach(d => {
-                if (d.status !== 'Open' && d.status !== 'Cancelled' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? String(d.customerId) === String(l.id) : String(d.supplierId) === String(l.id))) {
+                if (d.status !== 'Open' && d.status !== 'Cancelled' && d.documentType !== 'quotation' && d.documentType !== 'estimate' && inRange(d.date) && (!activeFirmId || d.firmId === activeFirmId) && (isCust ? String(d.customerId) === String(l.id) : String(d.supplierId) === String(l.id))) {
                     const amt = Math.abs(parseFloat(d.grandTotal) || 0);
                     const imp = d.documentType === 'return' ? -amt : amt;
                     if (d.invoiceType === 'Non-GST') balNon += imp; else balGST += imp;
@@ -16591,7 +16423,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
     let fullBtnLabel = 'Open Full Ledger';
     let fullBtnClick = '';
     if (type === 'stock') {
-        const prod = (raw.items || []).find(i => i.id === id) || { name: rawName, uom: 'units', openingStock: 0, buyPrice: 0 };
+        const prod = (raw.items || []).find(i => String(i.id) === String(id)) || { name: rawName, uom: 'units', openingStock: 0, buyPrice: 0 };
         const uom = prod.uom || 'units';
         const buy = parseFloat(prod.buyPrice) || 0;
         const openQty = parseFloat(prod.openingStock) || 0;
@@ -16617,7 +16449,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
             });
         });
         (raw.adjustments || []).forEach(a => {
-            if (a.itemId === id && firmOk(a.firmId) && inAsOf(a.date)) {
+            if (String(a.itemId) === String(id) && firmOk(a.firmId) && inAsOf(a.date)) {
                 const qty = Math.abs(parseFloat(a.qty) || 0);
                 rows.push({ date: a.date, title: `Stock Adjustment (${a.pool === 'gst' ? 'GST' : 'Non-GST'})`, sub: a.notes || 'Manual Correction', delta: a.type === 'add' ? qty : -qty, isStock: true });
             }
@@ -16625,7 +16457,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
         (raw.expenses || []).forEach(e => {
             if (!firmOk(e.firmId) || !inAsOf(e.date)) return;
             (e.items || []).forEach(it => {
-                if (it.itemId === id) rows.push({ date: e.date, title: `Expense • ${e.expenseNo || 'EXP'}`, sub: e.category || 'Consumed', delta: -Math.abs(parseFloat(it.qty) || 0), isStock: true });
+                if (String(it.itemId || it.id) === String(id)) rows.push({ date: e.date, title: `Expense • ${e.expenseNo || 'EXP'}`, sub: e.category || 'Consumed', delta: -Math.abs(parseFloat(it.qty) || 0), isStock: true });
             });
         });
         rows.sort((a, b) => a.date === 'Opening' ? -1 : (b.date === 'Opening' ? 1 : String(a.date || '').localeCompare(String(b.date || ''))));
@@ -16663,7 +16495,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
         fullBtnClick = `if(window.UI) window.UI.closeBottomSheet('sheet-bs-detail'); if(window.app) window.app.openAccountLedger('${safeId}', {from:'',to:'${safeBsAsOf}'});`;
     } else {
         const isCust = String(partyType).toLowerCase() === 'customer';
-        const party = (raw.ledgers || []).find(l => l.id === id) || { openingBalance: 0, balanceType: '' };
+        const party = (raw.ledgers || []).find(l => String(l.id) === String(id)) || { openingBalance: 0, balanceType: '' };
         sheetTitle = pool ? `${rawName} (${pool})` : rawName;
         const ob = Math.abs(parseFloat(party.openingBalance) || 0);
         const bType = String(party.balanceType || '').toLowerCase();
@@ -16672,7 +16504,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
         const pDocs = isCust ? (raw.sales || []) : (raw.purchases || []);
         pDocs.forEach(d => {
             if (d.status === 'Open' || d.status === 'Cancelled' || !firmOk(d.firmId) || !inAsOf(d.date)) return;
-            if ((isCust ? d.customerId : d.supplierId) !== id) return;
+            if (String(isCust ? d.customerId : d.supplierId) !== String(id)) return;
             const docPool = d.invoiceType === 'Non-GST' ? 'Non-GST' : 'GST';
             if (pool && docPool !== pool) return;
             const amt = Math.abs(parseFloat(d.grandTotal) || 0);
@@ -16681,7 +16513,7 @@ window.app.openBSDetailSheet = function(type, id, rawName, partyType, pool, bsAs
             rows.push({ date: d.date, title: `${isRet ? (isCust ? 'Sales Return' : 'Purchase Return') : (isCust ? 'Sales Invoice' : 'Purchase Bill')}${docNo ? ' • ' + docNo : ''}`, sub: docPool, delta: isRet ? -amt : amt });
         });
         (raw.cashbook || []).forEach(r => {
-            if (r.ledgerId !== id || !firmOk(r.firmId) || !inAsOf(r.date)) return;
+            if (String(r.ledgerId) !== String(id) || !firmOk(r.firmId) || !inAsOf(r.date)) return;
             let isNon = r.taxPool === 'Non-GST';
             const legacyRef = r.invoiceRef || r.linkedInvoice;
             if (!r.taxPool || r.taxPool === 'All') {

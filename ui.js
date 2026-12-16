@@ -888,62 +888,10 @@ const UI = {
             }
         };
 
-        const rawTap = (UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
-        const recentTap = (rawTap && !rawTap.closest('.activity-header, .sheet-header')) ? rawTap : null;
-        const morphCard = (UI.state.lastClickedCard && UI.state.lastClickedCard.isConnected && UI.state.lastClickedCard.offsetParent !== null) ? UI.state.lastClickedCard : ((recentTap && recentTap.isConnected && recentTap.offsetParent !== null) ? recentTap : null);
         UI.state.lastClickedCard = null;
         UI.state.lastTappedTrigger = null;
-        if (false && morphCard) {
-            const card = morphCard;
-            a._morphSource = card;
-            UI.state.lastOpenedCard = card;
-            let highestZ = 4000;
-            document.querySelectorAll('.activity-screen.open, .bottom-sheet.open, #sheet-party-due-aging').forEach(el => {
-                const z = parseInt(window.getComputedStyle(el).zIndex, 10);
-                if (!isNaN(z) && z > highestZ) highestZ = z;
-            });
-            if (activityId === 'activity-sales-form') UI.state.activeActivity = 'sales';
-            else if (activityId === 'activity-purchase-form') UI.state.activeActivity = 'purchase';
-            else if (activityId === 'activity-payment-in-form' && (!window.app || !window.app.state.currentReceiptId)) {
-                const disp = document.getElementById('pay-in-bills-display');
-                if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
-            } else if (activityId === 'activity-payment-out-form' && (!window.app || !window.app.state.currentReceiptId)) {
-                const disp = document.getElementById('pay-out-bills-display');
-                if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
-            }
-            a.style.zIndex = highestZ + 10;
-            a.classList.remove('hidden');
-            a.style.display = 'flex';
-            document.body.style.overflow = 'hidden';
-            requestAnimationFrame(() => {
-                if (!a.isConnected || a.classList.contains('open')) return;
-                const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
-                document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
-                document.documentElement.classList.add('morph-open');
-                card.style.viewTransitionName = 'app-morph';
-                a.style.viewTransitionName = '';
-                const transition = document.startViewTransition(() => {
-                    card.style.viewTransitionName = '';
-                    a.style.viewTransitionName = 'app-morph';
-                    a.style.setProperty('transition', 'none', 'important');
-                    a.style.setProperty('animation', 'none', 'important');
-                    a.classList.add('open');
-                });
-                const clearActOpen = () => {
-                    if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-open');
-                    a.style.viewTransitionName = '';
-                    a.style.removeProperty('transition');
-                    a.style.removeProperty('animation');
-                };
-                transition.finished.then(clearActOpen).catch(() => {
-                    card.style.viewTransitionName = '';
-                    clearActOpen();
-                });
-            });
-        } else {
-            a._morphSource = null;
-            applyOpen();
-        }
+        a._morphSource = null;
+        applyOpen();
     },
 
     closeActivity: async (activityId) => {
@@ -1898,8 +1846,9 @@ const UI = {
             if (document.getElementById('sum-sales')) document.getElementById('sum-sales').innerText = `${data.length} • \u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
-            if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
-            if(sortOption === 'date-asc') data.sort((a,b) => new Date(a.date || 0) - new Date(b.date || 0));
+            const _sd = (d) => (window.Utils && window.Utils.safeDate) ? (d ? window.Utils.safeDate(d) : new Date(0)) : new Date(d || 0);
+            if(sortOption === 'date-desc') data.sort((a,b) => _sd(b.date) - _sd(a.date));
+            if(sortOption === 'date-asc') data.sort((a,b) => _sd(a.date) - _sd(b.date));
             if(sortOption === 'amt-desc') data.sort((a,b) => (parseFloat(b.grandTotal) || 0) - (parseFloat(a.grandTotal) || 0));
             if(sortOption === 'amt-asc') data.sort((a,b) => (parseFloat(a.grandTotal) || 0) - (parseFloat(b.grandTotal) || 0));
             // NEW CODE: Smart Document Sorting (Order No primary, Invoice No fallback)
@@ -2130,8 +2079,9 @@ const UI = {
             if (document.getElementById('sum-purchases')) document.getElementById('sum-purchases').innerText = `${data.length} • \u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
-            if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
-            if(sortOption === 'date-asc') data.sort((a,b) => new Date(a.date || 0) - new Date(b.date || 0));
+            const _sd = (d) => (window.Utils && window.Utils.safeDate) ? (d ? window.Utils.safeDate(d) : new Date(0)) : new Date(d || 0);
+            if(sortOption === 'date-desc') data.sort((a,b) => _sd(b.date) - _sd(a.date));
+            if(sortOption === 'date-asc') data.sort((a,b) => _sd(a.date) - _sd(b.date));
             if(sortOption === 'amt-desc') data.sort((a,b) => (parseFloat(b.grandTotal) || 0) - (parseFloat(a.grandTotal) || 0));
             if(sortOption === 'amt-asc') data.sort((a,b) => (parseFloat(a.grandTotal) || 0) - (parseFloat(b.grandTotal) || 0));
             // NEW CODE: Smart Document Sorting (Order/PO No primary, Invoice No fallback)
@@ -2759,8 +2709,9 @@ const UI = {
             if (document.getElementById('sum-expenses')) document.getElementById('sum-expenses').innerText = `\u20B9${window.fmtINR(sumValue)}`;
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
-            if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
-            if(sortOption === 'date-asc') data.sort((a,b) => new Date(a.date || 0) - new Date(b.date || 0));
+            const _sd = (d) => (window.Utils && window.Utils.safeDate) ? (d ? window.Utils.safeDate(d) : new Date(0)) : new Date(d || 0);
+            if(sortOption === 'date-desc') data.sort((a,b) => _sd(b.date) - _sd(a.date));
+            if(sortOption === 'date-asc') data.sort((a,b) => _sd(a.date) - _sd(b.date));
             if(sortOption === 'amt-desc') data.sort((a,b) => (parseFloat(b.amount) || 0) - (parseFloat(a.amount) || 0));
             // NEW: Added Low to High sorting for expenses
             if(sortOption === 'amt-asc') data.sort((a,b) => (parseFloat(a.amount) || 0) - (parseFloat(b.amount) || 0));
@@ -2946,8 +2897,9 @@ const UI = {
             // (Legacy #sum-cashbook badge removed; totals render in netCard above)
 
             // BULLETPROOF SORTING: Prevents WebView crashes!
-            if(sortOption === 'date-desc') data.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
-            if(sortOption === 'date-asc') data.sort((a,b) => new Date(a.date || 0) - new Date(b.date || 0));
+            const _sd = (d) => (window.Utils && window.Utils.safeDate) ? (d ? window.Utils.safeDate(d) : new Date(0)) : new Date(d || 0);
+            if(sortOption === 'date-desc') data.sort((a,b) => _sd(b.date) - _sd(a.date));
+            if(sortOption === 'date-asc') data.sort((a,b) => _sd(a.date) - _sd(b.date));
 
             const container = document.getElementById(containerId);
             if (container) {
@@ -6352,7 +6304,7 @@ const UI = {
         UI.state.rawData.purchases.filter(p => (!activeFirmId || p.firmId === activeFirmId) && p.date === targetDate && p.status !== 'Open' && p.status !== 'Cancelled').forEach(p => {
             const isRet = p.documentType === 'return';
             const isNonGST = p.invoiceType === 'Non-GST';
-            const docLabel = isRet ? 'Debit Note' : (isNonGST ? 'Bill of Supply' : 'Purchase Bill');
+            const docLabel = isRet ? 'Debit Note' : (isNonGST ? 'Purchase Bill (Non-GST)' : 'Purchase Bill');
             dailyActivity.push({ time: p.id, type: docLabel, desc: p.supplierName, amount: p.grandTotal, icon: isRet ? 'assignment_returned' : 'local_shipping', color: isRet ? 'var(--md-success)' : 'var(--md-error)', sign: isRet ? '+' : '-' });
         });
         
@@ -6381,7 +6333,7 @@ const UI = {
         html += dailyActivity.map(t => {
             let dayClick = '';
             if (t.type === 'Sales Invoice' || t.type === 'Credit Note' || (t.type === 'Bill of Supply' && t.sign === '+')) dayClick = `window.openInvoiceOverview('sales', '${t.time}')`;
-            else if (t.type === 'Purchase Bill' || t.type === 'Debit Note' || (t.type === 'Bill of Supply' && t.sign === '-')) dayClick = `window.openInvoiceOverview('purchase', '${t.time}')`;
+            else if (t.type === 'Purchase Bill' || t.type === 'Purchase Bill (Non-GST)' || t.type === 'Debit Note' || (t.type === 'Bill of Supply' && t.sign === '-')) dayClick = `window.openInvoiceOverview('purchase', '${t.time}')`;
             else if (t.type === 'Expense') dayClick = `app.openForm('expense', '${t.time}')`;
             else if (t.type === 'Money In' || t.type === 'Money Out') dayClick = `app.openReceipt('${t.time}', '${t.type === 'Money In' ? 'in' : 'out'}')`;
             return `
@@ -6596,15 +6548,34 @@ const UI = {
                 });
             }
         });
+        const bsAvgCost = new Map();
+        (UI.state.rawData.purchases || []).forEach(p => {
+            if (p.status === 'Open' || p.status === 'Cancelled' || p.documentType === 'quotation' || p.documentType === 'estimate' || !inRange(p.date) || (activeFirmId && p.firmId !== activeFirmId)) return;
+            const pSub = (p.items || []).reduce((s, it) => s + (Math.abs(parseFloat(it.qty) || 0) * Math.abs(parseFloat(it.rate) || 0)), 0);
+            const discRaw = Math.abs(parseFloat(p.discount) || 0);
+            const discRatio = pSub > 0 ? Math.min(1, p.discountType === '%' ? (discRaw / 100) : (discRaw / pSub)) : 0;
+            (p.items || []).forEach(row => {
+                const k = String(row.itemId || row.id || '');
+                if (!k) return;
+                const entry = bsAvgCost.get(k) || { qty: 0, val: 0 };
+                const q = Math.abs(parseFloat(row.qty) || 0);
+                const r = Math.max(0, (parseFloat(row.rate) || 0) * (1 - discRatio));
+                if (p.documentType === 'return') { entry.qty -= q; entry.val -= (q * r); }
+                else { entry.qty += q; entry.val += (q * r); }
+                bsAvgCost.set(k, entry);
+            });
+        });
         (UI.state.rawData.items || []).forEach(i => {
             if (i.skipStockTracking) return;
             if (!activeFirmId || i.firmId === activeFirmId) {
                 const stock = (parseFloat(i.stock) || 0) + (deltaById.get(String(i.id)) || 0) + (i.name ? (deltaByName.get(i.name) || 0) : 0);
-                const buy = parseFloat(i.buyPrice) || 0;
+                const rawBuy = parseFloat(i.buyPrice) || 0;
+                const pCost = bsAvgCost.get(String(i.id));
+                const buy = rawBuy > 0 ? rawBuy : (pCost && pCost.qty > 0 && pCost.val > 0 ? (pCost.val / pCost.qty) : 0);
                 if (stock > 0) {
                     const val = stock * buy;
                     closingStockValue += val;
-                    window.UI.state.bsBreakdown.stock.push({ id: i.id, rawName: i.name, name: i.name, desc: `${stock} ${i.uom || 'units'} @ ₹${buy}`, amount: val });
+                    window.UI.state.bsBreakdown.stock.push({ id: i.id, rawName: i.name, name: i.name, desc: `${stock} ${i.uom || 'units'} @ ₹${Math.round(buy * 100) / 100}`, amount: val });
                 }
             }
         });
@@ -6805,7 +6776,7 @@ const UI = {
             
             UI.state.rawData.purchases.filter(p => (!activeFirmId || p.firmId === activeFirmId) && p.date === dateInput && p.status !== 'Open' && p.status !== 'Cancelled').forEach(p => {
                 const isRet = p.documentType === 'return';
-                const docLabel = isRet ? 'Debit Note' : (p.invoiceType === 'Non-GST' ? 'Bill of Supply' : 'Purchase Bill');
+                const docLabel = isRet ? 'Debit Note' : (p.invoiceType === 'Non-GST' ? 'Purchase Bill (Non-GST)' : 'Purchase Bill');
                 dailyActivity.push({ type: docLabel, desc: p.supplierName, amount: p.grandTotal, sign: isRet ? '+' : '-' });
             });
             
@@ -7350,16 +7321,39 @@ document.addEventListener('DOMContentLoaded', () => {
                     case 'update':
                         if (window.Utils) window.Utils.showToast('Checking for updates... 🔄');
                         localStorage.removeItem('sollo_last_tab');
-                        localStorage.setItem('sollo_just_updated', '1');
                         if ('serviceWorker' in navigator) {
-                            navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => {
-                                if (r.waiting) r.waiting.postMessage({type: 'SKIP_WAITING'});
-                                r.update().then(() => {
-                                    if (r.waiting) r.waiting.postMessage({type: 'SKIP_WAITING'});
-                                });
-                            }));
-                            setTimeout(() => window.location.reload(), 1500);
+                            let reloading = false;
+                            const doSafeReload = () => {
+                                if (reloading) return;
+                                reloading = true;
+                                localStorage.setItem('sollo_just_updated', '1');
+                                window.location.reload();
+                            };
+                            navigator.serviceWorker.addEventListener('controllerchange', doSafeReload, { once: true });
+                            navigator.serviceWorker.getRegistrations().then(async regs => {
+                                let foundUpdate = false;
+                                for (const r of regs) {
+                                    if (r.waiting) { foundUpdate = true; r.waiting.postMessage({ type: 'SKIP_WAITING' }); continue; }
+                                    try { await r.update(); } catch (err) { console.warn('SW update error:', err); }
+                                    if (r.waiting) { foundUpdate = true; r.waiting.postMessage({ type: 'SKIP_WAITING' }); }
+                                    else if (r.installing) {
+                                        foundUpdate = true;
+                                        const sw = r.installing;
+                                        sw.addEventListener('statechange', () => {
+                                            if (sw.state === 'installed' && navigator.serviceWorker.controller) sw.postMessage({ type: 'SKIP_WAITING' });
+                                        });
+                                    }
+                                }
+                                if (foundUpdate) {
+                                    if (window.Utils) window.Utils.showToast('Installing latest version... ⏳');
+                                    setTimeout(doSafeReload, 6000);
+                                } else {
+                                    navigator.serviceWorker.removeEventListener('controllerchange', doSafeReload);
+                                    if (window.Utils) window.Utils.showToast('App is already up to date! ✅');
+                                }
+                            });
                         } else {
+                            localStorage.setItem('sollo_just_updated', '1');
                             window.location.reload();
                         }
                         break;
@@ -7968,7 +7962,7 @@ document.addEventListener('click', (e) => {
         const action = target.getAttribute('onclick') || '';
         if (action.includes('openBottomSheet') || action.includes('openActivity') || action.includes('openForm') ||
             action.includes('openNewPayment') || action.includes('openReceipt') || action.includes('openPartyLedger') ||
-            action.includes('openAccountLedger') || action.includes('openSmartSearch') || action.includes('triggerKhataReport') ||
+            action.includes('openAccountLedger') || action.includes('openSmartSearch') ||
             action.includes('executeKhataReport') || action.includes('executeAccountReport') || action.includes('openMasterView') ||
             action.includes('openExpenseReport') || action.includes('openReorderReport') || action.includes('openItemProfitReport') ||
             action.includes('openPartyTaxReport') || action.includes('openGSTReport') || action.includes('manageSimpleMaster') ||
@@ -8980,7 +8974,7 @@ window.openInvoiceOverview = function(type, id) {
         else if (doc.status === 'Open') { stampText = 'DRAFT'; stampColor = '#64748b'; }
         const docTypeBadge = doc.documentType === 'return'
             ? (isSales ? 'Credit Note' : 'Debit Note')
-            : (doc.status === 'Open' ? (isSales ? 'Draft Estimate' : 'Draft PO') : (isSales ? (isNonGST ? 'Bill of Supply' : 'Tax Invoice') : 'Purchase Bill'));
+            : (doc.status === 'Open' ? (isSales ? 'Draft Estimate' : 'Draft PO') : (isSales ? (isNonGST ? 'Bill of Supply' : 'Tax Invoice') : (isNonGST ? 'Purchase Bill (Non-GST)' : 'Purchase Bill')));
         const step1Done = true;
         const step2Done = Boolean(safeShipDate || doc.status === 'Shipped' || doc.status === 'Completed');
         const step3Done = Boolean(statusText === 'Paid' || statusText === 'Advance Paid');
@@ -9259,9 +9253,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 🚨 PRECISION SHIELD: Only trigger drag if they touch the left edge (the drag handle)!
         // This ensures they can still tap inputs and buttons normally on the right side.
+        if (e.target.closest('input, select, textarea, button, .tap-target')) return;
+        const handleStyle = window.getComputedStyle(target, '::before');
+        if (!handleStyle || handleStyle.display === 'none' || handleStyle.content === 'none') return;
         const rect = target.getBoundingClientRect();
         const clientX = e.type.includes('mouse') ? e.clientX : e.touches[0].clientX;
-        if (clientX - rect.left > 40) return; 
+        if (clientX - rect.left > 40) return;
 
         e.preventDefault(); // Stop normal background scrolling
         isDragging = true;
@@ -9560,7 +9557,7 @@ window.openSolloSelectModal = function(sel, swapFromOverlay) {
     const overlay = document.createElement('div');
     overlay.id = 'ai-analytics-modal-select';
     overlay.className = 'sub-modal-overlay';
-    overlay.style.cssText = 'display: flex; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.55); z-index: 999999; align-items: center; justify-content: center; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);';
+    overlay.style.cssText = 'display: flex; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.55); z-index: 999999; align-items: center; justify-content: center;';
     overlay.onclick = function() { window.closeSolloModalWithMorph(overlay); };
     let title = 'Select Option';
     const row = sel.closest('.premium-row');
@@ -9656,7 +9653,13 @@ window.tagSolloCustomSelects = function(root = document) {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => window.tagSolloCustomSelects());
 else window.tagSolloCustomSelects();
 if (typeof MutationObserver !== 'undefined') {
-    const _selObs = new MutationObserver(() => window.tagSolloCustomSelects());
+    let _selObsTimer = null;
+    const _selObs = new MutationObserver((mutations) => {
+        const hasSelect = mutations.some(m => Array.from(m.addedNodes).some(n => n.nodeType === 1 && (n.tagName === 'SELECT' || (n.querySelector && n.querySelector('select')))));
+        if (!hasSelect) return;
+        if (_selObsTimer) clearTimeout(_selObsTimer);
+        _selObsTimer = setTimeout(() => { _selObsTimer = null; window.tagSolloCustomSelects(); }, 50);
+    });
     if (document.body) _selObs.observe(document.body, { childList: true, subtree: true });
     else document.addEventListener('DOMContentLoaded', () => { if (document.body) _selObs.observe(document.body, { childList: true, subtree: true }); });
 }

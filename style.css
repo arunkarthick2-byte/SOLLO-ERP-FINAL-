@@ -14284,10 +14284,15 @@ html body.dark-mode #sheet-invoice-more-options .material-symbols-outlined[style
 html body.dark-mode #sheet-invoice-more-options .material-symbols-outlined[style*="#ba1a1a"]:not(#_):not(#__):not(#___) {
     color: #f87171 !important;
 }
-html body #in-app-pdf-viewer #pdf-preview-content:not(#_):not(#__):not(#___) {
+html body #in-app-pdf-viewer #pdf-preview-content:not(#_):not(#__):not(#___),
+html body #in-app-excel-viewer #excel-preview-content:not(#_):not(#__):not(#___) {
     -webkit-overflow-scrolling: touch !important;
-    overscroll-behavior: contain !important;
+    overscroll-behavior: auto !important;
+    touch-action: pan-x pan-y pinch-zoom !important;
     padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)) !important;
+}
+html body #in-app-pdf-viewer #pdf-preview-content canvas:not(#_):not(#__):not(#___) {
+    touch-action: pan-x pan-y pinch-zoom !important;
 }
 html body #in-app-pdf-viewer #pdf-header-actions .tap-target:active:not(#_):not(#__):not(#___) {
     transform: scale(0.9) !important;
@@ -14949,7 +14954,7 @@ html body #sollo-pdf-date-modal > div:not(#_),
 html body #sollo-item-date-modal > div:not(#_),
 html body #in-app-pdf-viewer:not(#_),
 html body #in-app-excel-viewer:not(#_) {
-    animation: solloComposePop 0.095s ease-out both !important;
+    animation: solloComposePop 0.095s ease-out backwards !important;
 }
 html body #sales-items-body .item-entry-card:not(#_),
 html body #purchase-items-body .item-entry-card:not(#_) {
