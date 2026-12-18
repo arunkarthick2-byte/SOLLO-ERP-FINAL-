@@ -7218,7 +7218,9 @@ body.dark-mode .pin-pad-btn:active {
     left: 50% !important;
     right: auto !important;
     bottom: auto !important;
-    transform: translate(-50%, -50%) !important;
+    transform: translate3d(-50%, -50%, 0) scale(1, 1) !important;
+    backface-visibility: hidden !important;
+    -webkit-backface-visibility: hidden !important;
     z-index: 999990 !important;
     margin: 0 !important;
     animation: none !important;
@@ -7226,124 +7228,6 @@ body.dark-mode .pin-pad-btn:active {
 }
 body.dark-mode #sollo-fp-backdrop {
     background: rgba(0, 0, 0, 0.68) !important;
-}
-::view-transition-group(fp-morph) {
-    z-index: 10;
-    animation-duration: 0.30s;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-    overflow: visible;
-    border-radius: 0;
-    box-shadow: none;
-}
-::view-transition-image-pair(fp-morph) {
-    isolation: isolate;
-    overflow: clip;
-    animation: solloFpPairOpen 0.30s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-html:has(body.dark-mode)::view-transition-image-pair(fp-morph) {
-    animation: solloFpPairOpenDark 0.30s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-::view-transition-old(fp-morph),
-::view-transition-new(fp-morph) {
-    height: auto;
-    width: 100%;
-    top: 0;
-    left: 0;
-    mix-blend-mode: normal;
-}
-::view-transition-old(fp-morph) {
-    animation: solloMorphOut 0.10s ease-out both;
-}
-::view-transition-new(fp-morph) {
-    animation: solloMorphIn 0.20s cubic-bezier(0.2, 0, 0, 1) 0.04s both;
-}
-html.fp-closing::view-transition-group(fp-morph) {
-    animation-duration: 0.24s;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-    overflow: visible;
-    border-radius: 0;
-    box-shadow: none;
-}
-html.fp-closing::view-transition-image-pair(fp-morph) {
-    animation: solloFpPairClose 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-html.fp-closing:has(body.dark-mode)::view-transition-image-pair(fp-morph) {
-    animation: solloFpPairCloseDark 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-html.fp-closing::view-transition-old(fp-morph) {
-    animation: solloMorphOut 0.14s cubic-bezier(0.4, 0, 1, 1) both;
-}
-html.fp-closing::view-transition-new(fp-morph) {
-    animation: solloMorphIn 0.14s ease-out 0.06s both;
-}
-html.fp-closing::view-transition-old(root),
-html.fp-closing::view-transition-new(root) {
-    animation-duration: 0.24s;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-@keyframes solloFpPairOpen {
-    from {
-        border-radius: 6px;
-        background: transparent;
-        box-shadow: none;
-    }
-    35% {
-        background: #ffffff;
-    }
-    to {
-        border-radius: 24px;
-        background: #ffffff;
-        box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(148, 163, 184, 0.14);
-    }
-}
-@keyframes solloFpPairOpenDark {
-    from {
-        border-radius: 6px;
-        background: transparent;
-        box-shadow: none;
-    }
-    35% {
-        background: #18181b;
-    }
-    to {
-        border-radius: 24px;
-        background: #18181b;
-        box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12);
-    }
-}
-@keyframes solloFpPairClose {
-    from {
-        border-radius: 24px;
-        background: #ffffff;
-        box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(148, 163, 184, 0.14);
-    }
-    60% {
-        border-radius: 10px;
-        background: #ffffff;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-    }
-    to {
-        border-radius: 6px;
-        background: transparent;
-        box-shadow: none;
-    }
-}
-@keyframes solloFpPairCloseDark {
-    from {
-        border-radius: 24px;
-        background: #18181b;
-        box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12);
-    }
-    60% {
-        border-radius: 10px;
-        background: #18181b;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-    }
-    to {
-        border-radius: 6px;
-        background: transparent;
-        box-shadow: none;
-    }
 }
 @keyframes solloMorphOut {
     from { opacity: 1; }
@@ -7746,6 +7630,9 @@ body.dark-mode .sollo-mp-overlay {
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35) !important;
     overflow: hidden !important;
     font-family: var(--app-font) !important;
+    transform: translate3d(0, 0, 0) !important;
+    backface-visibility: hidden !important;
+    -webkit-backface-visibility: hidden !important;
 }
 body.dark-mode .sollo-mp-card {
     background: #18181B !important;
@@ -9674,25 +9561,21 @@ html body.dark-mode #expense-history-container .m3-card:active:not(#_) {
     background: rgba(255, 255, 255, 0.05) !important;
 }
 html body .activity-screen .activity-header:not(#_) {
-    background: rgba(247, 249, 252, 0.88) !important;
-    backdrop-filter: blur(14px) !important;
-    -webkit-backdrop-filter: blur(14px) !important;
+    background: rgba(247, 249, 252, 0.96) !important;
     border-bottom: 1px solid var(--md-outline-variant) !important;
     box-shadow: none !important;
 }
 html body.dark-mode .activity-screen .activity-header:not(#_) {
-    background: rgba(0, 0, 0, 0.86) !important;
+    background: rgba(0, 0, 0, 0.94) !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 html body #main-bottom-nav.bottom-nav:not(#_) {
-    background: rgba(255, 255, 255, 0.92) !important;
-    backdrop-filter: blur(8px) !important;
-    -webkit-backdrop-filter: blur(8px) !important;
+    background: rgba(255, 255, 255, 0.98) !important;
     border-top: 1px solid var(--md-outline-variant) !important;
     box-shadow: none !important;
 }
 html body.dark-mode #main-bottom-nav.bottom-nav:not(#_) {
-    background: rgba(0, 0, 0, 0.9) !important;
+    background: rgba(0, 0, 0, 0.96) !important;
     border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 html body .bottom-sheet:not(#_) {
@@ -9706,8 +9589,6 @@ html body.dark-mode .bottom-sheet:not(#_) {
 }
 html body #sheet-overlay.sheet-overlay:not(#_) {
     background: rgba(0, 0, 0, 0.45) !important;
-    backdrop-filter: blur(4px) !important;
-    -webkit-backdrop-filter: blur(4px) !important;
 }
 html body.dark-mode #sheet-overlay.sheet-overlay:not(#_) {
     background: rgba(0, 0, 0, 0.72) !important;
@@ -9726,14 +9607,12 @@ html body #tab-dashboard .dash-royal-hero:not(#_) {
     box-shadow: none !important;
 }
 html body .form-sticky-footer:not(#_) {
-    background: rgba(255, 255, 255, 0.9) !important;
-    backdrop-filter: blur(14px) !important;
-    -webkit-backdrop-filter: blur(14px) !important;
+    background: rgba(255, 255, 255, 0.98) !important;
     border-top: 1px solid var(--md-outline-variant) !important;
     box-shadow: none !important;
 }
 html body.dark-mode .form-sticky-footer:not(#_) {
-    background: rgba(0, 0, 0, 0.9) !important;
+    background: rgba(0, 0, 0, 0.96) !important;
     border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 html body #app-shell #tab-workspace .search-bar:not(#_),
@@ -9741,23 +9620,19 @@ html body #activity-report-viewer .search-bar:not(#_) {
     position: sticky !important;
     top: 0 !important;
     z-index: 40 !important;
-    background: rgba(247, 249, 252, 0.94) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
+    background: rgba(247, 249, 252, 0.98) !important;
     border-bottom: 1px solid var(--md-outline-variant) !important;
 }
 html body.dark-mode #app-shell #tab-workspace .search-bar:not(#_),
 html body.dark-mode #activity-report-viewer .search-bar:not(#_) {
-    background: rgba(0, 0, 0, 0.92) !important;
+    background: rgba(0, 0, 0, 0.96) !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 html body #activity-item-ledger .activity-content > div:has(#adv-item-search):not(#_) {
     position: sticky !important;
     top: 0 !important;
     z-index: 40 !important;
-    background: rgba(247, 249, 252, 0.94) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
+    background: rgba(247, 249, 252, 0.98) !important;
     border: 1px solid var(--md-outline-variant) !important;
 }
 html body.dark-mode #activity-item-ledger .activity-content > div:has(#adv-item-search):not(#_) {
@@ -14838,9 +14713,8 @@ html body .bottom-sheet.hidden {
     color: inherit !important;
 }
 /* === HIGH-PRIORITY GPU & RAM CRASH SHIELD (KEEPS MORPH, FIXES AW SNAP) === */
-html body *:not(#_):not(#__):not(#___):not(#____),
-html body *::before:not(#_):not(#__):not(#___):not(#____),
-html body *::after:not(#_):not(#__):not(#___):not(#____) {
+html body :is(.bottom-sheet, .activity-header, .main-header, header, .bottom-nav, .form-sticky-footer, .search-bar, .toast, .sub-modal-overlay, #sheet-overlay, #khata-overlay, #app-lock-screen, th):not(#_):not(#__):not(#___):not(#____),
+html body #activity-item-ledger .activity-content > div:has(#adv-item-search):not(#_):not(#__):not(#___):not(#____) {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
 }
@@ -14945,13 +14819,8 @@ html body #sheet-overlay.sheet-overlay:not(#_):not(#__):not(#___):not(#____) {
 html body #sheet-overlay.sheet-overlay.open:not(#_):not(#__):not(#___):not(#____) {
     transition: opacity 0.08s ease, visibility 0s linear 0s !important;
 }
-html body .sub-modal-card:not(#_),
-html body .sollo-mp-card:not(#_),
-html body .flatpickr-calendar.open:not(#_),
-html body #split-tender-modal:not(#_),
 html body #custom-confirm-modal.open .modal-content:not(#_),
 html body #sollo-pdf-date-modal > div:not(#_),
-html body #sollo-item-date-modal > div:not(#_),
 html body #in-app-pdf-viewer:not(#_),
 html body #in-app-excel-viewer:not(#_) {
     animation: solloComposePop 0.095s ease-out backwards !important;

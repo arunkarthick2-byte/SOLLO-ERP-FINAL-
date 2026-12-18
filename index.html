@@ -58,6 +58,15 @@
             };
             const checkOfflineReady = async () => {
                 const missing = [];
+                const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+                if (isNative) {
+                    for (let i = 0; i < REQUIRED_CDNS.length; i++) {
+                        const fname = REQUIRED_CDNS[i].split('/').pop();
+                        const ok = await fetch('./libs/' + fname, { method: 'HEAD' }).then(r => r.ok).catch(() => false);
+                        if (!ok) missing.push(fname);
+                    }
+                    return { ready: REQUIRED_CDNS.length - missing.length, total: REQUIRED_CDNS.length, missing };
+                }
                 if (typeof caches === 'undefined') return { ready: 0, total: REQUIRED_CDNS.length, missing: REQUIRED_CDNS.slice() };
                 for (let i = 0; i < REQUIRED_CDNS.length; i++) {
                     const hit = await caches.match(REQUIRED_CDNS[i], { ignoreSearch: true }).catch(() => null);
@@ -127,24 +136,68 @@
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js" integrity="sha512-K/oyQtMXpxI4+K0W7H25UopjM8pzq0yrVdFdG21Fh5dBe91I40pDd9A4lzNlHPHBIP2cwZuoxaUSX0GJSObvGA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="preload" as="image" href="./icon-512.png">
     <style>
-        html body #splash-screen.custom-splash { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 999999 !important; display: flex !important; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 42%, #101f4d 0%, #070e26 68%) !important; overflow: hidden !important; transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important; }
+        html body #splash-screen.custom-splash { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 999999 !important; display: flex !important; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 44%, #11214a 0%, #0a1224 52%, #070d1b 100%) !important; overflow: hidden !important; transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1) !important; }
+        html body #splash-screen.custom-splash::before { content: ''; position: absolute; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(37, 99, 235, 0.1) 42%, transparent 72%); pointer-events: none; opacity: 0; transform: translate3d(0, -24px, 0) scale(0.55); animation: solloAuraGlow 1.0s ease-out 0.65s both; z-index: 1; }
         html body #splash-screen.custom-splash.fade-out { opacity: 0 !important; pointer-events: none !important; }
         html body #splash-screen.custom-splash.hidden { display: none !important; opacity: 0 !important; pointer-events: none !important; }
-        #splash-screen .splash-zoom-card { position: relative; width: 108px; height: 108px; border-radius: 26px; overflow: hidden; background: #070e26; margin-bottom: 22px; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08); transform: translate3d(0, 0, 0) scale(2.8); backface-visibility: hidden; will-change: transform, opacity; animation: solloSmoothZoom 0.62s cubic-bezier(0.22, 1, 0.36, 1) both; transition: transform 0.16s ease-in, opacity 0.16s ease-in; z-index: 2; }
-        #splash-screen .splash-logo-img { width: 100%; height: 100%; object-fit: cover; display: block; animation: none !important; }
-        #splash-screen .splash-title { color: #ffffff !important; font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 24px !important; font-weight: 800 !important; letter-spacing: 2.5px !important; margin: 0 0 6px 0 !important; opacity: 0; animation: solloTextReveal 0.34s ease-out 0.3s both; transition: transform 0.14s ease-in, opacity 0.14s ease-in; }
-        #splash-screen .splash-tagline { color: rgba(148, 163, 184, 0.88) !important; font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 11px !important; font-weight: 600 !important; letter-spacing: 3px !important; margin: 0 !important; opacity: 0; animation: solloTextReveal 0.34s ease-out 0.4s both; transition: transform 0.14s ease-in, opacity 0.14s ease-in; }
-        #splash-screen .splash-progress { position: absolute; bottom: max(44px, env(safe-area-inset-bottom, 24px)); width: 104px; height: 3px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); overflow: hidden; opacity: 0; animation: solloTextReveal 0.3s ease-out 0.42s both; transition: opacity 0.14s ease-in; }
-        #splash-screen .splash-progress span { display: block; width: 46%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #818cf8); animation: solloProgressSlide 1.05s ease-in-out infinite; }
+        #splash-screen .splash-zoom-card { position: relative; width: 132px; height: 132px; border-radius: 0; overflow: visible; background: transparent; border: none; box-shadow: none; margin-bottom: 18px; transform: translate3d(0, 0, 0) scale(2.35); backface-visibility: hidden; will-change: transform, opacity, filter; animation: solloFullZoomBack 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both; transition: transform 0.22s ease-in, opacity 0.22s ease-in; z-index: 2; }
+        #splash-screen .splash-logo-img { width: 100%; height: 100%; object-fit: contain; display: block; border: none; outline: none; box-shadow: none; -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 72%, rgba(0, 0, 0, 0.85) 82%, transparent 100%); mask-image: radial-gradient(circle closest-side at 50% 50%, #000 72%, rgba(0, 0, 0, 0.85) 82%, transparent 100%); animation: none !important; }
+        #splash-screen .splash-title { position: relative; z-index: 2; display: inline-flex; align-items: center; justify-content: center; color: #f8fafc !important; font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 25px !important; font-weight: 800 !important; letter-spacing: 3.5px !important; text-shadow: 0 2px 18px rgba(56, 189, 248, 0.26); margin: 0 0 12px 0 !important; padding-bottom: 10px; transition: transform 0.18s ease-in, opacity 0.18s ease-in; }
+        #splash-screen .splash-title::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 44px; height: 2px; border-radius: 999px; background: linear-gradient(90deg, transparent, #38bdf8, transparent); transform: translateX(-50%) scaleX(0); opacity: 0; animation: solloLineReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) 1.2s both; }
+        #splash-screen .splash-ch { display: inline-block; opacity: 0; will-change: transform, opacity; animation: solloCharMorph 0.42s cubic-bezier(0.22, 1, 0.36, 1) calc(0.76s + var(--i) * 55ms) both; }
+        #splash-screen .splash-space { display: inline-block; width: 10px; }
+        #splash-screen .splash-tagline { position: relative; z-index: 2; color: rgba(186, 210, 238, 0.78) !important; font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 10.5px !important; font-weight: 600 !important; letter-spacing: 3.6px !important; margin: 0 !important; opacity: 0; animation: solloTextReveal 0.42s ease-out 1.32s both; transition: transform 0.18s ease-in, opacity 0.18s ease-in; }
         #splash-screen.splash-content-out .splash-zoom-card { opacity: 0 !important; transform: translate3d(0, 0, 0) scale(0.92) !important; }
-        #splash-screen.splash-content-out .splash-title, #splash-screen.splash-content-out .splash-tagline, #splash-screen.splash-content-out .splash-progress { opacity: 0 !important; transform: translate3d(0, -6px, 0) !important; }
+        #splash-screen.splash-content-out .splash-title, #splash-screen.splash-content-out .splash-tagline { opacity: 0 !important; transform: translate3d(0, -6px, 0) !important; }
         #tab-dashboard.dashboard-reveal { animation: solloDashReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
-        @keyframes solloSmoothZoom { 0% { opacity: 0.15; transform: translate3d(0, 0, 0) scale(2.8); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+        @keyframes solloFullZoomBack { 0% { opacity: 1; transform: translate3d(0, 0, 0) scale(5.6); } 12% { opacity: 1; transform: translate3d(0, 0, 0) scale(5.2); } 84% { opacity: 1; transform: translate3d(0, 0, 0) scale(0.96); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+        @keyframes solloAuraGlow { 0% { opacity: 0; transform: translate3d(0, -24px, 0) scale(0.55); } 100% { opacity: 1; transform: translate3d(0, -24px, 0) scale(1); } }
+        @keyframes solloCharMorph { 0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.72); } 60% { opacity: 1; transform: translate3d(0, -2px, 0) scale(1.06); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+        @keyframes solloLineReveal { 0% { opacity: 0; transform: translateX(-50%) scaleX(0); } 100% { opacity: 1; transform: translateX(-50%) scaleX(1); } }
         @keyframes solloTextReveal { 0% { opacity: 0; transform: translate3d(0, 8px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
-        @keyframes solloProgressSlide { 0% { transform: translate3d(-110%, 0, 0); } 100% { transform: translate3d(240%, 0, 0); } }
         @keyframes solloDashReveal { 0% { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.99); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
     </style>
     <link rel="stylesheet" href="style.css">
+    <style id="sollo-native-polish">
+        html, body { overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-variant-numeric: tabular-nums; }
+        * { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; scrollbar-width: none; }
+        *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+        input, textarea, select, [contenteditable="true"], .selectable-text { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+        button, .tap-target, .nav-item, .m3-btn, .fab { transition: transform 110ms cubic-bezier(0.2, 0, 0, 1), opacity 110ms ease; }
+        button:active, .tap-target:active, .nav-item:active { transform: scale(0.97); }
+        .list-card { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+        #in-app-pdf-viewer > div:first-child, #in-app-excel-viewer > div:first-child { padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important; }
+        #pdf-preview-content { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important; }
+        body.dark-mode #in-app-pdf-viewer, body.dark-mode #in-app-excel-viewer { background-color: #0b1120 !important; }
+        body.dark-mode #in-app-pdf-viewer > div:first-child, body.dark-mode #in-app-excel-viewer > div:first-child { background: #111827 !important; color: #f8fafc !important; border-bottom-color: #1f2937 !important; }
+        body.dark-mode #in-app-pdf-viewer #preview-action-print, body.dark-mode #in-app-pdf-viewer #preview-action-download { color: #e2e8f0 !important; }
+        body.dark-mode #in-app-pdf-viewer #preview-action-share { color: #38bdf8 !important; }
+        html body #splash-screen.custom-splash { z-index: 1000005 !important; }
+        #app-lock-screen.lock-screen-container { z-index: 1000000 !important; background: radial-gradient(circle at 50% 24%, #eef5ff 0%, #f8fafc 58%, #f1f5f9 100%) !important; padding: calc(28px + env(safe-area-inset-top, 0px)) 24px calc(32px + env(safe-area-inset-bottom, 0px)) !important; gap: 10px; }
+        body.dark-mode #app-lock-screen.lock-screen-container { background: radial-gradient(circle at 50% 24%, #132245 0%, #0b1222 55%, #070d1b 100%) !important; }
+        #app-lock-screen .lock-icon-box { width: 76px !important; height: 76px !important; border-radius: 24px !important; background: linear-gradient(145deg, #0061a4, #0ea5e9) !important; color: #ffffff !important; box-shadow: 0 12px 30px rgba(0, 97, 164, 0.28), 0 0 0 8px rgba(14, 165, 233, 0.12) !important; margin-bottom: 10px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+        #app-lock-screen .lock-icon-symbol { font-size: 34px !important; color: #ffffff !important; }
+        #app-lock-screen .lock-title { font-size: 22px !important; font-weight: 800 !important; letter-spacing: -0.3px !important; color: #0f172a !important; }
+        body.dark-mode #app-lock-screen .lock-title { color: #f8fafc !important; }
+        #app-lock-screen .lock-subtitle { font-size: 13.5px !important; color: #64748b !important; margin: 0 0 16px 0 !important; }
+        body.dark-mode #app-lock-screen .lock-subtitle { color: #94a3b8 !important; }
+        #app-lock-screen .pin-dot { width: 15px !important; height: 15px !important; border-width: 2px !important; transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, border-color 140ms ease !important; }
+        #app-lock-screen .pin-pad-btn { height: 62px !important; border-radius: 50% !important; width: 62px !important; margin: 0 auto !important; font-size: 22px !important; font-weight: 700 !important; background: rgba(255, 255, 255, 0.92) !important; border: 1px solid rgba(15, 23, 42, 0.08) !important; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important; color: #0f172a !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+        body.dark-mode #app-lock-screen .pin-pad-btn { background: rgba(255, 255, 255, 0.08) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important; color: #f8fafc !important; }
+        #app-lock-screen .pin-pad-btn:active { transform: scale(0.9) !important; background: rgba(0, 97, 164, 0.14) !important; }
+        body.dark-mode #app-lock-screen .pin-pad-btn:active { background: rgba(56, 189, 248, 0.24) !important; }
+        #lock-unlock-action-btn.lock-unlock-btn { background: linear-gradient(135deg, #0061a4 0%, #0284c7 100%) !important; color: #ffffff !important; border: none !important; box-shadow: 0 10px 26px rgba(0, 97, 164, 0.34) !important; letter-spacing: 0.3px !important; margin-top: 8px !important; }
+        #lock-unlock-action-btn.lock-unlock-btn:active { transform: scale(0.96) !important; box-shadow: 0 4px 12px rgba(0, 97, 164, 0.28) !important; }
+        #sollo-premium-toast { view-transition-name: sollo-toast; }
+        #main-bottom-nav.bottom-nav { background: rgba(255, 255, 255, 0.84) !important; -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); border-top: 1px solid rgba(15, 23, 42, 0.07) !important; }
+        body.dark-mode #main-bottom-nav.bottom-nav { background: rgba(15, 23, 42, 0.82) !important; border-top: 1px solid rgba(255, 255, 255, 0.08) !important; }
+        .sub-modal-overlay, #pin-setup-backdrop { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+        body.dark-mode .m3-card, body.dark-mode .list-card { border-color: rgba(255, 255, 255, 0.08) !important; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28) !important; }
+        input:focus, textarea:focus, select:focus { outline: none !important; box-shadow: 0 0 0 3px rgba(0, 97, 164, 0.16) !important; border-color: var(--md-primary, #0061a4) !important; transition: box-shadow 150ms ease, border-color 150ms ease; }
+        body.dark-mode input:focus, body.dark-mode textarea:focus, body.dark-mode select:focus { box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22) !important; border-color: #38bdf8 !important; }
+        .skeleton { position: relative; overflow: hidden; background: linear-gradient(90deg, rgba(148, 163, 184, 0.14) 25%, rgba(148, 163, 184, 0.28) 50%, rgba(148, 163, 184, 0.14) 75%) !important; background-size: 200% 100% !important; animation: solloShimmer 1.35s ease-in-out infinite !important; }
+        @keyframes solloShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    </style>
 
 </head>
 
@@ -206,9 +259,8 @@
         <div class="splash-zoom-card">
             <img src="./icon-512.png" alt="SOLLO ERP" class="splash-logo-img" decoding="sync" fetchpriority="high">
         </div>
-        <h1 class="splash-title">SOLLO ERP</h1>
+        <h1 class="splash-title" aria-label="SOLLO ERP"><span class="splash-ch" style="--i:0">S</span><span class="splash-ch" style="--i:1">O</span><span class="splash-ch" style="--i:2">L</span><span class="splash-ch" style="--i:3">L</span><span class="splash-ch" style="--i:4">O</span><span class="splash-space"></span><span class="splash-ch" style="--i:5">E</span><span class="splash-ch" style="--i:6">R</span><span class="splash-ch" style="--i:7">P</span></h1>
         <p class="splash-tagline">GST • INVENTORY • KHATA</p>
-        <div class="splash-progress"><span></span></div>
     </div>
     <div id="app-shell">
         <div id="offline-banner" class="offline-banner">
@@ -1356,7 +1408,10 @@ Data & Security</strong>
 
         const clearAnyStuckBlur = () => {
             const shell = document.getElementById('app-shell');
-            if (shell) shell.classList.remove('privacy-blur-active');
+            if (shell) {
+                shell.classList.remove('privacy-blur-active');
+                shell.style.visibility = 'visible';
+            }
             const sheetOverlay = document.getElementById('sheet-overlay');
             const openSheets = document.querySelectorAll('.bottom-sheet.open');
             if (sheetOverlay && openSheets.length === 0) {
@@ -2144,7 +2199,7 @@ Data & Security</strong>
                     <div class="tap-target" style="padding: 14px; display: flex; align-items: center; justify-content: center; background: rgba(0, 97, 164, 0.04); border: 1px solid rgba(0, 97, 164, 0.3); border-radius: 8px; margin-bottom: 8px; transition: all 0.2s ease;" onclick="if(window.UI) UI.openSmartSearch('item', 'sales')">
                         <span class="material-symbols-outlined" style="color: var(--md-primary); margin-right: 8px; font-size: 20px;">add_circle</span>
                         <span style="font-size: 15px; color: var(--md-primary); font-weight: 700;">Add Product</span>
-                        <span class="material-symbols-outlined" style="color: var(--md-outline); margin-left: auto;" onclick="event.stopPropagation(); if(window.app) window.app.openForm('product')">post_add</span>
+                        <span class="tap-target" style="margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: rgba(0, 97, 164, 0.10); color: var(--md-primary); font-size: 12px; font-weight: 700; line-height: 1;" onclick="event.stopPropagation(); if(window.UI && UI.state) { UI.state.lastClickedCard = this; UI.state.lastTappedTrigger = this; UI.state.lastTappedAt = Date.now(); } if(window.app) window.app.openForm('product')"><span class="material-symbols-outlined" style="font-size: 15px;">inventory_2</span>New</span>
                     </div>
                     <div id="sales-items-body" style="display: flex; flex-direction: column;"></div>
                     <div id="sales-empty-items" style="padding: 24px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No items added yet. Search above to begin.</div>
@@ -2380,7 +2435,7 @@ Data & Security</strong>
                     <div class="tap-target" style="padding: 14px; display: flex; align-items: center; justify-content: center; background: rgba(245, 127, 23, 0.04); border: 1px solid rgba(245, 127, 23, 0.3); border-radius: 8px; margin-bottom: 8px; transition: all 0.2s ease;" onclick="if(window.UI) UI.openSmartSearch('item', 'purchase')">
                         <span class="material-symbols-outlined" style="color: #f57f17; margin-right: 8px; font-size: 20px;">add_circle</span>
                         <span style="font-size: 15px; color: #f57f17; font-weight: 700;">Add Product</span>
-                        <span class="material-symbols-outlined" style="color: var(--md-outline); margin-left: auto;" onclick="event.stopPropagation(); if(window.app) window.app.openForm('product')">post_add</span>
+                        <span class="tap-target" style="margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: rgba(245, 127, 23, 0.12); color: #f57f17; font-size: 12px; font-weight: 700; line-height: 1;" onclick="event.stopPropagation(); if(window.UI && UI.state) { UI.state.lastClickedCard = this; UI.state.lastTappedTrigger = this; UI.state.lastTappedAt = Date.now(); } if(window.app) window.app.openForm('product')"><span class="material-symbols-outlined" style="font-size: 15px;">inventory_2</span>New</span>
                     </div>
                     <div id="purchase-items-body" style="display: flex; flex-direction: column;"></div>
                     <div id="purchase-empty-items" style="padding: 24px; text-align: center; color: var(--md-text-muted); font-size: 13px;">No items added yet. Search above to begin.</div>
@@ -2528,7 +2583,7 @@ Data & Security</strong>
                                     <option value="" disabled selected>Select...</option>
                                 </select>
                             </div>
-                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); background: rgba(0, 97, 164, 0.12); padding: 4px; border-radius: 50%; font-size: 18px;" onclick="app.manageSimpleMaster('expenseCategories', 'Expense Categories')">add</span>
+                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); background: rgba(0, 97, 164, 0.12); padding: 4px; border-radius: 50%; font-size: 18px;" onclick="event.stopPropagation(); if(window.UI && UI.state) { UI.state.lastClickedCard = this; UI.state.lastTappedTrigger = this; UI.state.lastTappedAt = Date.now(); } app.manageSimpleMaster('expenseCategories', 'Expense Categories')">add</span>
                         </div>
                     </div>
 
@@ -2650,7 +2705,7 @@ Data & Security</strong>
                             <div class="premium-select-wrapper" style="flex: 1;">
                                 <select name="uom" id="product-uom-select" required class="premium-input premium-select"></select>
                             </div>
-                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); background: rgba(0, 97, 164, 0.12); padding: 6px; border-radius: 50%; font-size: 18px;" onclick="app.manageSimpleMaster('units', 'Units of Measure')">edit</span>
+                            <span class="material-symbols-outlined tap-target" style="color: var(--md-primary); background: rgba(0, 97, 164, 0.12); padding: 6px; border-radius: 50%; font-size: 18px;" onclick="event.stopPropagation(); if(window.UI && UI.state) { UI.state.lastClickedCard = this; UI.state.lastTappedTrigger = this; UI.state.lastTappedAt = Date.now(); } app.manageSimpleMaster('units', 'Units of Measure')">edit</span>
                         </div>
                     </div>
                     
@@ -3284,10 +3339,12 @@ Data & Security</strong>
                                         }
                                         lines.push(`Thank you,\n*${firmName}*`);
                                         const url = `https://wa.me/${waPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
-                                        const win = window.open(url, '_blank');
-                                        if (!win) window.location.href = url;
+                                        const win = window.open(url, '_blank', 'noopener');
+                                        if (!win && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) window.location.href = url;
                                     } catch (err) {
-                                        window.location.href = `https://wa.me/${waPhone}?text=${encodeURIComponent('Hello ' + (partyName || '') + ', sharing an update regarding your account.')}`;
+                                        const fallbackUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent('Hello ' + (partyName || '') + ', sharing an update regarding your account.')}`;
+                                        const w2 = window.open(fallbackUrl, '_blank', 'noopener');
+                                        if (!w2 && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) window.location.href = fallbackUrl;
                                     }
                                 };
                             }
@@ -4469,6 +4526,16 @@ Data & Security</strong>
                             document.getElementById('temp-sales-sort').value = targetSort;
                             document.getElementById('display-sales-sort').innerText = opt.querySelector('.sub-radio-text').innerText;
                         }
+                        const syncSeg = (inputId, groupName) => {
+                            const val = document.getElementById(inputId)?.value;
+                            if (!val) return;
+                            document.querySelectorAll(`.erp-segment-btn[data-group="${groupName}"]`).forEach(btn => {
+                                const oc = btn.getAttribute('onclick') || '';
+                                btn.classList.toggle('active', oc.includes(`'${val}'`));
+                            });
+                        };
+                        syncSeg('sales-tax-filter', 'sales-tax-type');
+                        syncSeg('sales-date-basis', 'sales-date-basis-type');
                     } 
                 } 
             });
@@ -5531,8 +5598,8 @@ Data & Security</strong>
                     <div style="flex: 1;"><label class="erp-section-label">To Date</label><input type="date" id="report-pnl-end" class="erp-date-input"></div>
                 </div>
                 <div id="adv-filter-bs-dates" class="hidden" style="display: flex; gap: 14px;">
-                    <div style="flex: 1;"><label class="erp-section-label">From Date</label><input type="date" id="report-bs-start" class="erp-date-input"></div>
-                    <div style="flex: 1;"><label class="erp-section-label">To Date</label><input type="date" id="report-bs-end" class="erp-date-input"></div>
+                    <input type="hidden" id="report-bs-start">
+                    <div style="flex: 1;"><label class="erp-section-label">As of Date</label><input type="date" id="report-bs-end" class="erp-date-input"></div>
                 </div>
             </div>
         </div>
@@ -5747,6 +5814,58 @@ Data & Security</strong>
     </div>
 
     <script>
+        (function() {
+            const syncSeg = (inputId, group) => {
+                const val = (document.getElementById(inputId) || {}).value || 'All';
+                document.querySelectorAll('[data-group="' + group + '"]').forEach(btn => {
+                    const oc = btn.getAttribute('onclick') || '';
+                    btn.classList.toggle('active', oc.includes("'" + val + "'"));
+                });
+            };
+            const syncQuickDate = (startId, endId, group) => {
+                const s = (document.getElementById(startId) || {}).value || '';
+                const e = (document.getElementById(endId) || {}).value || '';
+                const now = new Date();
+                const y = now.getFullYear(), m = now.getMonth();
+                const pad = n => String(n).padStart(2, '0');
+                const td = y + '-' + pad(m + 1) + '-' + pad(now.getDate());
+                const mS = y + '-' + pad(m + 1) + '-01';
+                const mE = y + '-' + pad(m + 1) + '-' + pad(new Date(y, m + 1, 0).getDate());
+                const lm = m === 0 ? 11 : m - 1, ly = m === 0 ? y - 1 : y;
+                const lmS = ly + '-' + pad(lm + 1) + '-01';
+                const lmE = ly + '-' + pad(lm + 1) + '-' + pad(new Date(ly, lm + 1, 0).getDate());
+                const fyY = m >= 3 ? y : y - 1;
+                const fyS = fyY + '-04-01', fyE = (fyY + 1) + '-03-31';
+                let activeKey = '';
+                if (!s && !e) activeKey = 'all';
+                else if (s === td && e === td) activeKey = 'today';
+                else if (s === mS && e === mE) activeKey = 'month';
+                else if (s === lmS && e === lmE) activeKey = 'last_month';
+                else if (s === fyS && e === fyE) activeKey = 'fy';
+                document.querySelectorAll('[data-group="' + group + '"]').forEach(btn => {
+                    const dv = btn.getAttribute('data-val') || '';
+                    const oc = btn.getAttribute('onclick') || '';
+                    const isMatch = activeKey ? (dv === activeKey || oc.includes("'" + activeKey + "'")) : false;
+                    btn.classList.toggle('active', isMatch);
+                });
+            };
+            const sheets = [
+                { id: 'sheet-expenses-filter', s: 'expenses-start-date', e: 'expenses-end-date', q: 'expenses-quick-date', segs: [] },
+                { id: 'sheet-cashbook-filter', s: 'cashbook-start-date', e: 'cashbook-end-date', q: 'cashbook-quick-date', segs: [['cashbook-mode-filter', 'cashbook-mode-type']] },
+                { id: 'sheet-sales-filter', s: 'sales-start-date', e: 'sales-end-date', q: 'sales-quick-date', segs: [] },
+                { id: 'sheet-purchases-filter', s: 'purchases-start-date', e: 'purchases-end-date', q: 'purchase-quick-date', segs: [['purchases-tax-filter', 'purchases-tax-type']] },
+                { id: 'sheet-timeline-filter', s: 'timeline-start-date', e: 'timeline-end-date', q: 'timeline-quick-date', segs: [['timeline-tax-filter', 'timeline-tax-type']] }
+            ];
+            sheets.forEach(cfg => {
+                const el = document.getElementById(cfg.id);
+                if (!el) return;
+                el.addEventListener('sollo-sheet-open', function(ev) {
+                    if (ev.target !== this || !this.classList.contains('open')) return;
+                    syncQuickDate(cfg.s, cfg.e, cfg.q);
+                    cfg.segs.forEach(pair => syncSeg(pair[0], pair[1]));
+                });
+            });
+        })();
         // 🚀 SMART QUICK-DATE ENGINE FOR BANK & CASHBOOK FILTERS
         window.setQuickDates = function(type, startId, endId, tabName, btnElement) {
             const today = new Date();
@@ -5943,19 +6062,100 @@ Data & Security</strong>
             const shell = document.getElementById('app-shell');
             if (shell) shell.classList.remove('privacy-blur-active');
         };
-        window.addEventListener('blur', function() {
-            const shell = document.getElementById('app-shell');
-            if (shell) shell.classList.add('privacy-blur-active');
-        });
         window.addEventListener('focus', clearPrivacyBlur);
         window.addEventListener('pageshow', clearPrivacyBlur);
-        window.addEventListener('pointerdown', clearPrivacyBlur, true);
         document.addEventListener('visibilitychange', function() {
             if (document.visibilityState === 'visible') clearPrivacyBlur();
         });
+        (function initCapacitorBlobDownloads() {
+            const origClick = HTMLAnchorElement.prototype.click;
+            HTMLAnchorElement.prototype.click = function() {
+                const cap = window.Capacitor;
+                const isNative = Boolean(cap && cap.isNativePlatform && cap.isNativePlatform());
+                const href = this.getAttribute('href') || this.href || '';
+                if (isNative && this.hasAttribute('download') && href.startsWith('blob:') && cap.Plugins && cap.Plugins.Filesystem) {
+                    const rawName = (this.getAttribute('download') || 'SOLLO_Export.dat').trim();
+                    const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'SOLLO_Export.dat';
+                    fetch(href).then(r => r.blob()).then(blob => new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => resolve(String(reader.result || '').split(',')[1] || '');
+                        reader.onerror = reject;
+                        reader.readAsDataURL(blob);
+                    })).then(base64 => cap.Plugins.Filesystem.writeFile({
+                        path: safeName,
+                        data: base64,
+                        directory: 'DOCUMENTS'
+                    }).then(() => {
+                        if (window.Utils) window.Utils.showToast('Saved to Documents: ' + safeName);
+                    }).catch(() => {
+                        if (!cap.Plugins.Share) throw new Error('Share unavailable');
+                        return cap.Plugins.Filesystem.writeFile({
+                            path: safeName,
+                            data: base64,
+                            directory: 'CACHE'
+                        }).then(res => cap.Plugins.Share.share({
+                            title: safeName,
+                            url: res.uri
+                        }));
+                    })).catch(() => {
+                        if (window.Utils) window.Utils.showToast('Could not save file on device.', 'error');
+                    });
+                    return;
+                }
+                return origClick.apply(this, arguments);
+            };
+        })();
     </script>
 
 
+    <script>
+        (function() {
+            var cap = window.Capacitor;
+            if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return;
+            var getPlugins = function() { return cap.Plugins || {}; };
+            try {
+                Object.defineProperty(navigator, 'canShare', {
+                    configurable: true,
+                    value: function() {
+                        var p = getPlugins();
+                        return !!(p.Share && p.Filesystem);
+                    }
+                });
+                Object.defineProperty(navigator, 'share', {
+                    configurable: true,
+                    value: async function(data) {
+                        var p = getPlugins();
+                        if (!p.Share) throw new Error('Share plugin unavailable');
+                        var payload = { title: (data && data.title) || 'SOLLO ERP', text: (data && data.text) || '' };
+                        if (data && data.url) payload.url = data.url;
+                        if (data && Array.isArray(data.files) && data.files.length > 0 && p.Filesystem) {
+                            var uris = [];
+                            for (var i = 0; i < data.files.length; i++) {
+                                var f = data.files[i];
+                                var safeName = ('sollo_' + Date.now() + '_' + (f.name || 'file.pdf')).replace(/[^a-zA-Z0-9._-]/g, '_');
+                                var b64 = await new Promise(function(resolve, reject) {
+                                    var reader = new FileReader();
+                                    reader.onloadend = function() {
+                                        var res = String(reader.result || '');
+                                        resolve(res.indexOf(',') !== -1 ? res.split(',')[1] : res);
+                                    };
+                                    reader.onerror = reject;
+                                    reader.readAsDataURL(f);
+                                });
+                                var saved = await p.Filesystem.writeFile({ path: safeName, data: b64, directory: 'CACHE' });
+                                if (saved && saved.uri) uris.push(saved.uri);
+                            }
+                            if (uris.length > 0) {
+                                payload.files = uris;
+                                payload.url = uris[0];
+                            }
+                        }
+                        return await p.Share.share(payload);
+                    }
+                });
+            } catch (e) {}
+        })();
+    </script>
     <script src="components.js"></script>
     <script src="db.js"></script>
     <script src="utils.js"></script>
@@ -5996,19 +6196,35 @@ Data & Security</strong>
                 });
                 return loadedMap[url];
             };
+            var loadWithFallback = function(localUrl, cdnUrl, integrity) {
+                var isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+                if (isNative) {
+                    return loadScriptOnce(localUrl).then(function(ok) {
+                        return ok ? true : loadScriptOnce(cdnUrl, integrity);
+                    });
+                }
+                return loadScriptOnce(cdnUrl, integrity);
+            };
             window.ensurePdfLibs = function() {
-                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js', 'sha384-VFQrHzqBh5qiJIU0uGU5CIW3+OWpdGGJM9LBnGbuIH2mkICcFZ7lPd/AAtI7SNf7')
-                    .then(function(ok) { return ok ? loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js', 'sha384-/RlQG9uf0M2vcTw3CX7fbqgbj/h8wKxw7C3zu9/GxcBPRKOEcESxaxufwRXqzq6n') : false; })
-                    .then(function(ok) { return ok ? loadScriptOnce('https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js') : false; });
+                return loadWithFallback('./libs/pdfmake.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js', 'sha384-VFQrHzqBh5qiJIU0uGU5CIW3+OWpdGGJM9LBnGbuIH2mkICcFZ7lPd/AAtI7SNf7')
+                    .then(function(ok) { return ok ? loadWithFallback('./libs/vfs_fonts.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js', 'sha384-/RlQG9uf0M2vcTw3CX7fbqgbj/h8wKxw7C3zu9/GxcBPRKOEcESxaxufwRXqzq6n') : false; })
+                    .then(function(ok) { return ok ? loadWithFallback('./libs/html-to-pdfmake.js', 'https://cdn.jsdelivr.net/npm/html-to-pdfmake@2.5.0/browser.js') : false; });
             };
             window.ensurePdfJsLib = function() {
-                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js');
+                var isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+                return loadWithFallback('./libs/pdf.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js').then(function(ok) {
+                    if (ok && window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+                        window.pdfjsLib.GlobalWorkerOptions.workerSrc = isNative ? './libs/pdf.worker.min.js' : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+                    }
+                    return ok;
+                });
             };
             window.ensureXlsxLib = function() {
-                return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==');
+                return loadWithFallback('./libs/xlsx.full.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==');
             };
             var warmHeavyLibs = function() {
                 window.ensurePdfLibs().then(function() {
+                    window.ensurePdfJsLib();
                     if (window.requestIdleCallback) requestIdleCallback(window.ensureXlsxLib, { timeout: 5000 });
                     else setTimeout(window.ensureXlsxLib, 1500);
                 });
@@ -6048,7 +6264,8 @@ Data & Security</strong>
 
         // UPGRADE 2: Stable Production Service Worker Registration
         let newWorker;
-        if ('serviceWorker' in navigator) {
+        const isNativeCapacitorApp = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+        if ('serviceWorker' in navigator && !isNativeCapacitorApp) {
             window.addEventListener('load', () => {
                 // ENTERPRISE UPGRADE: Dynamic Service Worker Registration
                 // 🚨 ENTERPRISE FIX: updateViaCache: 'none' forces the browser to always check sw.js directly!
@@ -6074,7 +6291,7 @@ Data & Security</strong>
                         if (document.hidden || !navigator.onLine) return;
                         try { reg.update(); } catch(e) {}
                     }, 3600000);
-                });
+                }).catch(() => {});
                 
                 // 🚨 ENTERPRISE UPGRADE: Listen for the Service Worker's Background Sync command!
                 navigator.serviceWorker.addEventListener('message', (event) => {
@@ -6333,8 +6550,10 @@ Data & Security</strong>
                                 fp.clear(false);
                                 if (fp.input) {
                                     fp.input.value = '';
-                                    fp.input.dispatchEvent(new Event('input', { bubbles: true }));
-                                    fp.input.dispatchEvent(new Event('change', { bubbles: true }));
+                                    fp._afterCloseCb = function() {
+                                        fp.input.dispatchEvent(new Event('input', { bubbles: true }));
+                                        fp.input.dispatchEvent(new Event('change', { bubbles: true }));
+                                    };
                                 }
                                 fp.close();
                             };
@@ -6381,19 +6600,41 @@ Data & Security</strong>
                                 if (!bd) {
                                     bd = document.createElement('div');
                                     bd.id = 'sollo-fp-backdrop';
-                                    bd.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(15,23,42,0.52);z-index:999989;';
+                                    bd.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(15,23,42,0.52);z-index:999989;opacity:0;transition:opacity 0.22s ease-out;';
                                     document.body.appendChild(bd);
                                 }
                                 return bd;
                             };
                             fp.config.onClose.push(function() {
+                                if (fp._isClosing) return;
                                 const bd = document.getElementById('sollo-fp-backdrop');
-                                if (bd) bd.style.display = 'none';
+                                if (bd) {
+                                    bd.style.opacity = '0';
+                                    bd.style.display = 'none';
+                                }
                             });
                             const rawOpen = fp.open.bind(fp);
                             const rawClose = fp.close.bind(fp);
+                            const bindTapMorph = function(targetEl) {
+                                if (!targetEl || targetEl._solloFpTapBound) return;
+                                targetEl._solloFpTapBound = true;
+                                targetEl.addEventListener('focus', function(ev) {
+                                    if (fp.isOpen || fp._isOpening) return;
+                                    ev.stopImmediatePropagation();
+                                }, true);
+                                targetEl.addEventListener('click', function(ev) {
+                                    if (fp.isOpen || fp._isOpening) return;
+                                    ev.preventDefault();
+                                    ev.stopImmediatePropagation();
+                                    if (targetEl.blur) targetEl.blur();
+                                    fp.open(ev, targetEl);
+                                }, true);
+                            };
+                            bindTapMorph(fp.altInput);
+                            bindTapMorph(fp.input);
                             fp.open = function(e, positionElement) {
                                 if (fp.isOpen || fp._isOpening) return;
+                                if (fp._morphTimer) { clearTimeout(fp._morphTimer); fp._morphTimer = null; }
                                 const baseSrc = (fp.altInput && fp.altInput.offsetParent !== null) ? fp.altInput : fp.input;
                                 const tapSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && UI.state.lastTappedTrigger.isConnected && UI.state.lastTappedTrigger.offsetParent !== null) ? UI.state.lastTappedTrigger : null;
                                 const src = (baseSrc && baseSrc.isConnected && baseSrc.offsetParent !== null) ? baseSrc : tapSrc;
@@ -6401,34 +6642,68 @@ Data & Security</strong>
                                 const cal = fp.calendarContainer;
                                 const bd = getFpBackdrop();
                                 bd.onclick = function() { fp.close(); };
-                                if (document.startViewTransition && cal && src && src.isConnected && src.offsetParent !== null) {
-                                    fp._isOpening = true;
-                                    document.documentElement.classList.remove('fp-closing');
-                                    src.style.viewTransitionName = 'fp-morph';
-                                    cal.style.viewTransitionName = '';
-                                    const vt = document.startViewTransition(function() {
-                                        src.style.viewTransitionName = '';
-                                        bd.style.display = 'block';
-                                        rawOpen(e, positionElement);
-                                        cal.style.viewTransitionName = 'fp-morph';
-                                    });
-                                    vt.finished.then(function() {
-                                        fp._isOpening = false;
-                                        cal.style.viewTransitionName = '';
-                                    }).catch(function() {
-                                        fp._isOpening = false;
-                                        src.style.viewTransitionName = '';
-                                        cal.style.viewTransitionName = '';
-                                        bd.style.display = 'block';
-                                        if (!fp.isOpen) rawOpen(e, positionElement);
-                                    });
-                                } else {
-                                    bd.style.display = 'block';
-                                    rawOpen(e, positionElement);
+                                const sr = (src && src.isConnected && src.offsetParent !== null) ? src.getBoundingClientRect() : null;
+                                if (cal) {
+                                    cal.style.setProperty('transition', 'none', 'important');
+                                    cal.style.setProperty('opacity', '0', 'important');
+                                    cal.style.removeProperty('visibility');
+                                    cal.style.removeProperty('transform');
+                                    cal.style.removeProperty('transform-origin');
+                                    cal.style.removeProperty('pointer-events');
                                 }
+                                rawOpen(e, positionElement);
+                                if (!cal) {
+                                    bd.style.transition = 'none';
+                                    bd.style.opacity = '0';
+                                    bd.style.display = 'block';
+                                    void bd.offsetWidth;
+                                    bd.style.transition = 'opacity 0.26s ease-out';
+                                    bd.style.opacity = '1';
+                                    return;
+                                }
+                                const cr = cal.getBoundingClientRect();
+                                let originVal = 'center center';
+                                let startTf = 'translate3d(-50%, -50%, 0) scale(0.86, 0.86)';
+                                if (sr && sr.width > 0 && cr.width > 0 && cr.height > 0) {
+                                    const ox = Math.round(Math.max(-80, Math.min(cr.width + 80, (sr.left + sr.width / 2) - cr.left)));
+                                    const oy = Math.round(Math.max(-180, Math.min(cr.height + 180, (sr.top + sr.height / 2) - cr.top)));
+                                    originVal = ox + 'px ' + oy + 'px';
+                                    startTf = 'translate3d(-50%, -50%, 0) scale(0.42, 0.42)';
+                                }
+                                fp._isOpening = true;
+                                cal.style.setProperty('transform-origin', originVal, 'important');
+                                cal.style.setProperty('transition', 'none', 'important');
+                                cal.style.setProperty('transform', startTf, 'important');
+                                cal.style.setProperty('opacity', '0', 'important');
+                                cal.style.setProperty('will-change', 'transform, opacity', 'important');
+                                bd.style.transition = 'none';
+                                bd.style.opacity = '0';
+                                bd.style.display = 'block';
+                                void bd.offsetWidth;
+                                void cal.offsetWidth;
+                                requestAnimationFrame(function() {
+                                    requestAnimationFrame(function() {
+                                        if (!fp._isOpening) return;
+                                        bd.style.transition = 'opacity 0.26s ease-out';
+                                        bd.style.opacity = '1';
+                                        cal.style.setProperty('transition', 'transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease-out', 'important');
+                                        cal.style.setProperty('transform', 'translate3d(-50%, -50%, 0) scale(1, 1)', 'important');
+                                        cal.style.setProperty('opacity', '1', 'important');
+                                        fp._morphTimer = setTimeout(function() {
+                                            fp._morphTimer = null;
+                                            fp._isOpening = false;
+                                            cal.style.removeProperty('transition');
+                                            cal.style.removeProperty('transform');
+                                            cal.style.removeProperty('opacity');
+                                            cal.style.removeProperty('transform-origin');
+                                            cal.style.removeProperty('will-change');
+                                        }, 360);
+                                    });
+                                });
                             };
                             fp.close = function() {
                                 if (!fp.isOpen || fp._isClosing) return;
+                                if (fp._morphTimer) { clearTimeout(fp._morphTimer); fp._morphTimer = null; fp._isOpening = false; }
                                 const baseSrc = (fp.altInput && fp.altInput.offsetParent !== null) ? fp.altInput : fp.input;
                                 const src = (baseSrc && baseSrc.isConnected && baseSrc.offsetParent !== null) ? baseSrc : fp._morphFallbackSrc;
                                 fp._morphFallbackSrc = null;
@@ -6439,37 +6714,62 @@ Data & Security</strong>
                                     fp._afterCloseCb = null;
                                     if (typeof cb === 'function') cb();
                                 };
-                                if (document.startViewTransition && cal && src && src.isConnected && src.offsetParent !== null) {
-                                    fp._isClosing = true;
-                                    document.documentElement.classList.add('fp-closing');
-                                    cal.style.viewTransitionName = 'fp-morph';
-                                    src.style.viewTransitionName = '';
-                                    const vt = document.startViewTransition(function() {
-                                        cal.style.viewTransitionName = '';
-                                        if (bd) bd.style.display = 'none';
-                                        rawClose();
-                                        if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'fp-morph';
-                                    });
-                                    vt.finished.then(function() {
-                                        fp._isClosing = false;
-                                        document.documentElement.classList.remove('fp-closing');
-                                        if (src.isConnected) src.style.viewTransitionName = '';
-                                        cal.style.viewTransitionName = '';
-                                        runAfter();
-                                    }).catch(function() {
-                                        fp._isClosing = false;
-                                        document.documentElement.classList.remove('fp-closing');
-                                        if (src.isConnected) src.style.viewTransitionName = '';
-                                        cal.style.viewTransitionName = '';
-                                        if (bd) bd.style.display = 'none';
-                                        if (fp.isOpen) rawClose();
-                                        runAfter();
-                                    });
-                                } else {
-                                    if (bd) bd.style.display = 'none';
+                                if (!cal) {
+                                    if (bd) { bd.style.opacity = '0'; bd.style.display = 'none'; }
                                     rawClose();
                                     runAfter();
+                                    return;
                                 }
+                                const sr = (src && src.isConnected && src.offsetParent !== null) ? src.getBoundingClientRect() : null;
+                                const cr = cal.getBoundingClientRect();
+                                let originVal = 'center center';
+                                let endTf = 'translate3d(-50%, -50%, 0) scale(0.86, 0.86)';
+                                if (sr && sr.width > 0 && cr.width > 0 && cr.height > 0) {
+                                    const ox = Math.round(Math.max(-80, Math.min(cr.width + 80, (sr.left + sr.width / 2) - cr.left)));
+                                    const oy = Math.round(Math.max(-180, Math.min(cr.height + 180, (sr.top + sr.height / 2) - cr.top)));
+                                    originVal = ox + 'px ' + oy + 'px';
+                                    endTf = 'translate3d(-50%, -50%, 0) scale(0.42, 0.42)';
+                                }
+                                fp._isClosing = true;
+                                cal.style.setProperty('pointer-events', 'none', 'important');
+                                cal.style.setProperty('transform-origin', originVal, 'important');
+                                cal.style.setProperty('will-change', 'transform, opacity', 'important');
+                                cal.style.setProperty('transition', 'none', 'important');
+                                cal.style.setProperty('transform', 'translate3d(-50%, -50%, 0) scale(1, 1)', 'important');
+                                cal.style.setProperty('opacity', '1', 'important');
+                                void cal.offsetWidth;
+                                requestAnimationFrame(function() {
+                                    requestAnimationFrame(function() {
+                                        if (!fp._isClosing) return;
+                                        if (bd) {
+                                            bd.style.transition = 'opacity 0.24s ease-out';
+                                            bd.style.opacity = '0';
+                                        }
+                                        cal.style.setProperty('transition', 'transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.20s ease-in 0.05s', 'important');
+                                        cal.style.setProperty('transform', endTf, 'important');
+                                        cal.style.setProperty('opacity', '0', 'important');
+                                        fp._morphTimer = setTimeout(function() {
+                                            fp._morphTimer = null;
+                                            fp._isClosing = false;
+                                            cal.style.setProperty('transition', 'none', 'important');
+                                            cal.style.setProperty('visibility', 'hidden', 'important');
+                                            rawClose();
+                                            if (bd) {
+                                                bd.style.transition = 'none';
+                                                bd.style.opacity = '0';
+                                                bd.style.display = 'none';
+                                            }
+                                            cal.style.removeProperty('transition');
+                                            cal.style.removeProperty('transform');
+                                            cal.style.removeProperty('opacity');
+                                            cal.style.removeProperty('transform-origin');
+                                            cal.style.removeProperty('will-change');
+                                            cal.style.removeProperty('pointer-events');
+                                            cal.style.removeProperty('visibility');
+                                            runAfter();
+                                        }, 300);
+                                    });
+                                });
                             };
                         }
                     };
@@ -6669,9 +6969,10 @@ Data & Security</strong>
                         const customOpt = df ? df.querySelector('option[value="custom"]') : null;
                         if (customOpt) customOpt.textContent = monthsShort[selMonth] + ' ' + selYear;
                     }
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
-                    closeMp();
+                    closeMp(function() {
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                    });
                 };
                 const swapOverlay = swapFromOverlay || window._solloPendingSwapOverlay || null;
                 window._solloPendingSwapOverlay = null;
@@ -6681,23 +6982,8 @@ Data & Security</strong>
                 const closeSrc = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
                 const fromEl = (swapCard && swapCard.isConnected && swapCard.offsetParent !== null) ? swapCard : closeSrc;
                 overlay._morphSource = closeSrc;
-                if (document.startViewTransition && card && fromEl) {
-                    fromEl.style.viewTransitionName = 'app-morph';
-                    card.style.viewTransitionName = '';
-                    const vt = document.startViewTransition(function() {
-                        fromEl.style.viewTransitionName = '';
-                        if (swapOverlay && swapOverlay.isConnected) swapOverlay.remove();
-                        document.body.appendChild(overlay);
-                        card.style.viewTransitionName = 'app-morph';
-                    });
-                    vt.finished.then(function() {
-                        card.style.viewTransitionName = '';
-                    }).catch(function() {
-                        fromEl.style.viewTransitionName = '';
-                        card.style.viewTransitionName = '';
-                        if (swapOverlay && swapOverlay.isConnected) swapOverlay.remove();
-                        if (!overlay.isConnected) document.body.appendChild(overlay);
-                    });
+                if (window._solloFlipOpen) {
+                    window._solloFlipOpen(overlay, card, fromEl, swapOverlay);
                 } else {
                     if (swapOverlay && swapOverlay.isConnected) swapOverlay.remove();
                     document.body.appendChild(overlay);
@@ -6774,9 +7060,12 @@ Data & Security</strong>
                 const syncStatusBar = () => {
                     const isDark = document.body.classList.contains('dark-mode');
                     
-                    // 1. If a bottom sheet is open, dim the status bar beautifully
+                    const applyBar = (c) => {
+                        if (window.UI && typeof window.UI.setStatusBarColor === 'function') window.UI.setStatusBarColor(c);
+                        else themeMeta.setAttribute('content', c);
+                    };
                     if (sheetOverlay && !sheetOverlay.classList.contains('hidden')) {
-                        themeMeta.setAttribute('content', isDark ? '#000000' : '#64748b');
+                        applyBar(isDark ? '#000000' : '#64748b');
                         return;
                     }
 
@@ -6788,14 +7077,14 @@ Data & Security</strong>
                             // Extract the exact color of the header and paint the status bar!
                             const bgColor = window.getComputedStyle(header).backgroundColor;
                             if (bgColor !== 'rgba(0, 0, 0, 0)' && bgColor !== 'transparent') {
-                                themeMeta.setAttribute('content', bgColor);
+                                applyBar(bgColor);
                                 return;
                             }
                         }
                     }
 
                     // 3. Default state (Dashboard/Home)
-                    themeMeta.setAttribute('content', isDark ? '#121212' : '#ffffff');
+                    applyBar(isDark ? '#121212' : '#FFFFFF');
                 };
 
                 // Watch for bottom sheets opening/closing
@@ -7375,7 +7664,8 @@ Data & Security</strong>
         // 🚨 SMART OVERPAYMENT ENGINE
         // If the user hasn't typed enough to cover the bills, auto-fill the total for them!
         if (window.isUsingAdvancePool && hasSelections) {
-            if (!amountInput.value) amountInput.value = '0';
+            amountInput.value = '0';
+            if (splitInput) splitInput.value = '';
             if (window.Utils && allocatedToBills > 0) window.Utils.showToast(`₹${allocatedToBills.toFixed(2)} queued from Advance Pool`);
             if (window.UI) window.UI.closeBottomSheet('sheet-settle-bills');
             return;
@@ -7753,10 +8043,13 @@ Data & Security</strong>
             }
             
             timeline.sort((a,b) => {
-                const dateA = new Date(a.date || 0).getTime();
-                const dateB = new Date(b.date || 0).getTime();
+                const dateA = window.Utils ? window.Utils.safeDate(a.date).getTime() : new Date(a.date || 0).getTime();
+                const dateB = window.Utils ? window.Utils.safeDate(b.date).getTime() : new Date(b.date || 0).getTime();
                 if (dateA !== dateB) return dateA - dateB;
-                return ((a.ref || '') > (b.ref || '')) ? 1 : -1;
+                const timeA = parseInt(String(a.recordId || '').split('-').pop()) || 0;
+                const timeB = parseInt(String(b.recordId || '').split('-').pop()) || 0;
+                if (timeA !== timeB) return timeA - timeB;
+                return String(a.ref || '').localeCompare(String(b.ref || ''));
             });
             
             // Save the Base Party Timeline to RAM
@@ -7827,7 +8120,7 @@ Data & Security</strong>
                 const curTo = document.getElementById('adv-item-to-date').value || '';
                 const overlay = document.createElement('div');
                 overlay.id = 'sollo-item-date-modal';
-                overlay.style.cssText = 'position:fixed;inset:0;z-index:999990;background:rgba(0,0,0,0.58);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:999980;background:rgba(0,0,0,0.58);display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
                 overlay.innerHTML = `<div style="width:100%;max-width:420px;background:${bgSurf};color:${fgMain};border:1px solid ${borderCol};border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,0.35);overflow:hidden;box-sizing:border-box;">
                     <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid ${borderCol};">
                         <strong style="font-size:15px;font-weight:700;color:${fgMain};">Filter Movement Period</strong>
@@ -7860,6 +8153,30 @@ Data & Security</strong>
                     </div>
                 </div>`;
                 document.body.appendChild(overlay);
+                const itemDrSrc = document.getElementById('btn-adv-item-date');
+                const itemDrCard = overlay.firstElementChild;
+                if (document.startViewTransition && itemDrCard && itemDrSrc && itemDrSrc.isConnected && itemDrSrc.offsetParent !== null) {
+                    document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
+                    document.documentElement.classList.add('morph-open');
+                    itemDrSrc.style.viewTransitionName = 'app-morph';
+                    itemDrCard.style.viewTransitionName = '';
+                    const vtOpen = document.startViewTransition(() => {
+                        itemDrSrc.style.viewTransitionName = '';
+                        overlay.style.display = 'flex';
+                        itemDrCard.style.viewTransitionName = 'app-morph';
+                    });
+                    vtOpen.finished.then(() => {
+                        document.documentElement.classList.remove('morph-open');
+                        itemDrCard.style.viewTransitionName = '';
+                    }).catch(() => {
+                        document.documentElement.classList.remove('morph-open');
+                        itemDrSrc.style.viewTransitionName = '';
+                        itemDrCard.style.viewTransitionName = '';
+                        overlay.style.display = 'flex';
+                    });
+                } else {
+                    overlay.style.display = 'flex';
+                }
                 let fpFrom = null, fpTo = null;
                 const fromInp = document.getElementById('item-dr-from');
                 const toInp = document.getElementById('item-dr-to');
@@ -7898,9 +8215,32 @@ Data & Security</strong>
                     };
                 });
                 const cleanup = () => {
-                    if (fpFrom) fpFrom.destroy();
-                    if (fpTo) fpTo.destroy();
-                    overlay.remove();
+                    const doRemove = () => {
+                        if (fpFrom) fpFrom.destroy();
+                        if (fpTo) fpTo.destroy();
+                        overlay.remove();
+                    };
+                    if (document.startViewTransition && itemDrCard && itemDrSrc && itemDrSrc.isConnected && itemDrSrc.offsetParent !== null) {
+                        document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
+                        document.documentElement.classList.add('morph-close');
+                        itemDrCard.style.viewTransitionName = 'app-morph';
+                        itemDrSrc.style.viewTransitionName = '';
+                        const vtClose = document.startViewTransition(() => {
+                            itemDrCard.style.viewTransitionName = '';
+                            doRemove();
+                            if (itemDrSrc.isConnected && itemDrSrc.offsetParent !== null) itemDrSrc.style.viewTransitionName = 'app-morph';
+                        });
+                        vtClose.finished.then(() => {
+                            document.documentElement.classList.remove('morph-close');
+                            if (itemDrSrc.isConnected) itemDrSrc.style.viewTransitionName = '';
+                        }).catch(() => {
+                            document.documentElement.classList.remove('morph-close');
+                            if (itemDrSrc.isConnected) itemDrSrc.style.viewTransitionName = '';
+                            doRemove();
+                        });
+                    } else {
+                        doRemove();
+                    }
                 };
                 overlay.onclick = (e) => { if (e.target === overlay) cleanup(); };
                 document.getElementById('item-dr-close').onclick = cleanup;

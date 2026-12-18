@@ -4,23 +4,59 @@
 window.escHtml = (str) => String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 window.fmtINR = (n) => (parseFloat(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 if (!document._solloVTPatched) {
+    const _nativeVT = typeof document.startViewTransition === 'function' ? document.startViewTransition.bind(document) : null;
+    let _activeVT = null;
+    let _vtTimer = null;
     const _clearAllMorphNames = () => {
         document.querySelectorAll('[style*="view-transition-name"]').forEach(el => {
             el.style.viewTransitionName = '';
         });
-        document.documentElement.classList.remove('morph-open', 'morph-close', 'morph-close-row', 'morph-close-sheet', 'fp-closing', 'slide-left', 'slide-right');
+        document.documentElement.classList.remove('morph-open', 'morph-close', 'morph-close-row', 'morph-close-sheet', 'slide-left', 'slide-right');
     };
-    window._solloSkipActiveVT = _clearAllMorphNames;
+    window._solloSkipActiveVT = () => {
+        if (_vtTimer) { clearTimeout(_vtTimer); _vtTimer = null; }
+        if (_activeVT) { try { _activeVT.skipTransition(); } catch (e) {} _activeVT = null; }
+        _clearAllMorphNames();
+    };
     document.startViewTransition = function(callback) {
-        _clearAllMorphNames();
-        try { if (typeof callback === 'function') callback(); } catch (e) { console.error(e); }
-        _clearAllMorphNames();
-        return {
-            ready: Promise.resolve(),
-            finished: Promise.resolve(),
-            updateCallbackDone: Promise.resolve(),
-            skipTransition: () => {}
+        if (_vtTimer) { clearTimeout(_vtTimer); _vtTimer = null; }
+        if (_activeVT) { try { _activeVT.skipTransition(); } catch (e) {} _activeVT = null; }
+        const fallback = () => {
+            _clearAllMorphNames();
+            try { if (typeof callback === 'function') callback(); } catch (e) { console.error(e); }
+            _clearAllMorphNames();
+            return { ready: Promise.resolve(), finished: Promise.resolve(), updateCallbackDone: Promise.resolve(), skipTransition: () => {} };
         };
+        if (!_nativeVT || document.hidden) return fallback();
+        try {
+            const seen = new Set();
+            document.querySelectorAll('[style*="view-transition-name"]').forEach(el => {
+                const n = el.style.viewTransitionName;
+                if (!n || n === 'none') return;
+                if (seen.has(n)) el.style.viewTransitionName = '';
+                else seen.add(n);
+            });
+            const vt = _nativeVT(() => {
+                try { if (typeof callback === 'function') callback(); } catch (e) { console.error(e); }
+            });
+            _activeVT = vt;
+            _vtTimer = setTimeout(() => {
+                if (_activeVT === vt) {
+                    try { vt.skipTransition(); } catch (e) {}
+                    _activeVT = null;
+                    _clearAllMorphNames();
+                }
+            }, 700);
+            if (vt && vt.finished && typeof vt.finished.finally === 'function') {
+                vt.finished.finally(() => {
+                    if (_vtTimer) { clearTimeout(_vtTimer); _vtTimer = null; }
+                    if (_activeVT === vt) _activeVT = null;
+                });
+            }
+            return vt;
+        } catch (err) {
+            return fallback();
+        }
     };
     document._solloVTPatched = true;
 }
@@ -398,18 +434,34 @@ const UI = {
     },
 
     toggleDarkMode: function() {
-        const isDark = document.body.classList.toggle('dark-mode');
-        localStorage.setItem('sollo_theme_preference', isDark ? 'dark' : 'light');
-        
-        const metaTheme = document.getElementById('meta-theme-color');
-        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#000000' : '#F7F9FC');
-        
+        const applyToggle = () => {
+            const isDark = document.body.classList.toggle('dark-mode');
+            localStorage.setItem('sollo_theme_preference', isDark ? 'dark' : 'light');
+            UI.setStatusBarColor(isDark ? '#121212' : '#FFFFFF');
+            UI._dashDirty = true;
+            if (UI._lastChartData) UI._pendingChartData = UI._lastChartData;
+            if (document.getElementById('tab-dashboard') && document.getElementById('tab-dashboard').classList.contains('active-screen')) {
+                if (typeof window.UI.renderDashboard === 'function') window.UI.renderDashboard();
+            }
+        };
         if (window.UI && window.UI.triggerHaptic) window.UI.triggerHaptic('medium');
-        UI._dashDirty = true;
-        if (UI._lastChartData) UI._pendingChartData = UI._lastChartData;
-        if (document.getElementById('tab-dashboard') && document.getElementById('tab-dashboard').classList.contains('active-screen')) {
-            if (typeof window.UI.renderDashboard === 'function') window.UI.renderDashboard();
+        if (!document.startViewTransition) {
+            applyToggle();
+            return;
         }
+        const xy = window._solloLastTapXY || { x: window.innerWidth - 48, y: 56 };
+        const maxR = Math.hypot(Math.max(xy.x, window.innerWidth - xy.x), Math.max(xy.y, window.innerHeight - xy.y));
+        document.documentElement.classList.add('sollo-theme-ripple');
+        const vt = document.startViewTransition(applyToggle);
+        vt.ready.then(() => {
+            document.documentElement.animate(
+                { clipPath: [`circle(0px at ${xy.x}px ${xy.y}px)`, `circle(${Math.ceil(maxR)}px at ${xy.x}px ${xy.y}px)`] },
+                { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+            );
+        }).catch(() => {});
+        vt.finished.finally(() => {
+            document.documentElement.classList.remove('sollo-theme-ripple');
+        });
     },
 
     triggerError: (elementId) => {
@@ -426,13 +478,33 @@ const UI = {
 
     resetStatusBarColor: () => {
         const isDark = document.body.classList.contains('dark-mode');
-        const metaTheme = document.getElementById('meta-theme-color');
-        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#000000' : '#F7F9FC');
+        UI.setStatusBarColor(isDark ? '#121212' : '#FFFFFF');
     },
-
     setStatusBarColor: (color) => {
+        const hex = String(color || '#FFFFFF').trim();
         const metaTheme = document.getElementById('meta-theme-color');
-        if (metaTheme) metaTheme.setAttribute('content', color);
+        if (metaTheme) metaTheme.setAttribute('content', hex);
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar) {
+            const sb = window.Capacitor.Plugins.StatusBar;
+            const clean = hex.replace('#', '');
+            let isLightBg = !document.body.classList.contains('dark-mode');
+            if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+                const r = parseInt(clean.slice(0, 2), 16);
+                const g = parseInt(clean.slice(2, 4), 16);
+                const b = parseInt(clean.slice(4, 6), 16);
+                isLightBg = ((r * 299) + (g * 587) + (b * 114)) / 1000 > 140;
+            }
+            const safeHex = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : (isLightBg ? '#FFFFFF' : '#121212');
+            sb.setOverlaysWebView({ overlay: false }).catch(() => {});
+            sb.setBackgroundColor({ color: safeHex }).catch(() => {});
+            sb.setStyle({ style: isLightBg ? 'LIGHT' : 'DARK' }).catch(() => {});
+            if (window.SolloNativeBars && window.SolloNativeBars.setNavBar) {
+                const isSplash = safeHex.toLowerCase() === '#070d1b';
+                const navDark = isSplash || document.body.classList.contains('dark-mode');
+                const navHex = isSplash ? '#070d1b' : (navDark ? '#121212' : '#FFFFFF');
+                try { window.SolloNativeBars.setNavBar(navHex, !navDark); } catch (e) {}
+            }
+        }
     },
 
 
@@ -730,16 +802,15 @@ const UI = {
         const splash = document.getElementById('splash-screen');
         if (splash && !splash.dataset.hiding) {
             splash.dataset.hiding = '1';
-            const elapsed = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 700;
-            const waitMs = Math.max(0, Math.round(700 - elapsed));
+            const elapsed = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 1750;
+            const waitMs = Math.max(1200, Math.round(2100 - elapsed));
             setTimeout(() => {
                 if (UI.safeResizeChart) {
                     try { UI.safeResizeChart(false); } catch (e) {}
                 }
                 splash.classList.add('splash-content-out');
                 setTimeout(() => {
-                    const metaTheme = document.getElementById('meta-theme-color');
-                    if (metaTheme) metaTheme.setAttribute('content', document.body.classList.contains('dark-mode') ? '#000000' : '#F7F9FC');
+                    UI.resetStatusBarColor();
                     const dash = document.getElementById('tab-dashboard');
                     if (dash) {
                         dash.classList.add('dashboard-reveal');
@@ -797,24 +868,34 @@ const UI = {
             else if (tabId === 'tab-menu' && UI.updateSettingsHealth) UI.updateSettingsHealth();
         };
 
-        doSwitch();
-        const activeSection = document.getElementById(tabId);
-        if (activeSection) {
-            activeSection.classList.remove('compose-tab-left', 'compose-tab-right', 'compose-tab-fade');
-            if (direction !== 'none') {
-                void activeSection.offsetWidth;
-                activeSection.classList.add(direction === 'left' ? 'compose-tab-left' : (direction === 'right' ? 'compose-tab-right' : 'compose-tab-fade'));
+        if (document.startViewTransition) {
+            if (direction && direction !== 'none') document.documentElement.classList.add(`slide-${direction}`);
+            const transition = document.startViewTransition(doSwitch);
+            transition.finished.catch(() => {}).finally(() => {
+                document.documentElement.classList.remove('slide-left', 'slide-right');
+                const bNav = document.querySelector('.bottom-nav');
+                if (bNav) bNav.classList.remove('nav-hidden');
+                const mainContainer = document.querySelector('.main-content');
+                if (mainContainer) {
+                    mainContainer.scrollTop = (tabId === 'tab-dashboard' && typeof window._savedDashScroll === 'number') ? window._savedDashScroll : 0;
+                    if (tabId === 'tab-dashboard') window._savedDashScroll = null;
+                }
+                if (tabId === 'tab-dashboard' && UI.safeResizeChart) {
+                    requestAnimationFrame(() => UI.safeResizeChart());
+                }
+            });
+        } else {
+            doSwitch();
+            const bNav = document.querySelector('.bottom-nav');
+            if (bNav) bNav.classList.remove('nav-hidden');
+            const mainContainer = document.querySelector('.main-content');
+            if (mainContainer) {
+                mainContainer.scrollTop = (tabId === 'tab-dashboard' && typeof window._savedDashScroll === 'number') ? window._savedDashScroll : 0;
+                if (tabId === 'tab-dashboard') window._savedDashScroll = null;
             }
-        }
-        const bNav = document.querySelector('.bottom-nav');
-        if (bNav) bNav.classList.remove('nav-hidden');
-        const mainContainer = document.querySelector('.main-content');
-        if (mainContainer) {
-            mainContainer.scrollTop = (tabId === 'tab-dashboard' && typeof window._savedDashScroll === 'number') ? window._savedDashScroll : 0;
-            if (tabId === 'tab-dashboard') window._savedDashScroll = null;
-        }
-        if (tabId === 'tab-dashboard' && UI.safeResizeChart) {
-            requestAnimationFrame(() => UI.safeResizeChart());
+            if (tabId === 'tab-dashboard' && UI.safeResizeChart) {
+                requestAnimationFrame(() => UI.safeResizeChart());
+            }
         }
     },
 
@@ -888,10 +969,62 @@ const UI = {
             }
         };
 
+        const rawTap = (UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+        const recentTap = (rawTap && (!rawTap.closest('.activity-header, .sheet-header') || rawTap.closest('#btn-edit-ledger, #action-edit-item-ledger, #overview-top-actions'))) ? rawTap : null;
+        const morphCard = (UI.state.lastClickedCard && UI.state.lastClickedCard.isConnected && UI.state.lastClickedCard.offsetParent !== null) ? UI.state.lastClickedCard : ((recentTap && recentTap.isConnected && recentTap.offsetParent !== null) ? recentTap : null);
         UI.state.lastClickedCard = null;
         UI.state.lastTappedTrigger = null;
-        a._morphSource = null;
-        applyOpen();
+        if (document.startViewTransition && morphCard) {
+            const card = morphCard;
+            a._morphSource = card;
+            UI.state.lastOpenedCard = card;
+            let highestZ = 4000;
+            document.querySelectorAll('.activity-screen.open, .bottom-sheet.open, #sheet-party-due-aging').forEach(el => {
+                const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+                if (!isNaN(z) && z > highestZ) highestZ = z;
+            });
+            if (activityId === 'activity-sales-form') UI.state.activeActivity = 'sales';
+            else if (activityId === 'activity-purchase-form') UI.state.activeActivity = 'purchase';
+            else if (activityId === 'activity-payment-in-form' && (!window.app || !window.app.state.currentReceiptId)) {
+                const disp = document.getElementById('pay-in-bills-display');
+                if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
+            } else if (activityId === 'activity-payment-out-form' && (!window.app || !window.app.state.currentReceiptId)) {
+                const disp = document.getElementById('pay-out-bills-display');
+                if (disp) { disp.innerText = 'Advance / On Account'; disp.style.color = 'var(--md-text-muted)'; }
+            }
+            a.style.zIndex = highestZ + 10;
+            a.classList.remove('hidden');
+            a.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+            requestAnimationFrame(() => {
+                if (!a.isConnected || a.classList.contains('open')) return;
+                const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
+                document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
+                document.documentElement.classList.add('morph-open');
+                card.style.viewTransitionName = 'app-morph';
+                a.style.viewTransitionName = '';
+                const transition = document.startViewTransition(() => {
+                    card.style.viewTransitionName = '';
+                    a.style.viewTransitionName = 'app-morph';
+                    a.style.setProperty('transition', 'none', 'important');
+                    a.style.setProperty('animation', 'none', 'important');
+                    a.classList.add('open');
+                });
+                const clearActOpen = () => {
+                    if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-open');
+                    a.style.viewTransitionName = '';
+                    a.style.removeProperty('transition');
+                    a.style.removeProperty('animation');
+                };
+                transition.finished.then(clearActOpen).catch(() => {
+                    card.style.viewTransitionName = '';
+                    clearActOpen();
+                });
+            });
+        } else {
+            a._morphSource = null;
+            applyOpen();
+        }
     },
 
     closeActivity: async (activityId) => {
@@ -966,8 +1099,65 @@ const UI = {
             }
         };
 
-      a._morphSource = null;
+        const successAnimEl = document.getElementById('success-animation');
+        const isSuccessShowing = !!(successAnimEl && !successAnimEl.classList.contains('hidden'));
+        const closeCard = !isSuccessShowing ? ((a._morphSource && a._morphSource.isConnected) ? a._morphSource : ((UI.state.lastOpenedCard && UI.state.lastOpenedCard.isConnected) ? UI.state.lastOpenedCard : null)) : null;
+        a._morphSource = null;
+        if (document.startViewTransition && closeCard) {
+            const card = closeCard;
+            const scrollContainer = document.querySelector('.main-content');
+            const currentScroll = (savedMainScroll !== null && !isNaN(savedMainScroll)) ? savedMainScroll : (scrollContainer ? scrollContainer.scrollTop : 0);
+            const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
+            document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
+            document.documentElement.classList.add('morph-close');
+            const isRowClose = card.matches('.item-entry-card, .list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr');
+            if (isRowClose) {
+                document.documentElement.classList.add('morph-close-row');
+                void card.offsetHeight;
+            }
+            a.style.viewTransitionName = 'app-morph';
+            if (card.isConnected) card.style.viewTransitionName = '';
+            const transition = document.startViewTransition(() => {
+                a.style.viewTransitionName = '';
+                a.style.setProperty('transition', 'none', 'important');
+                a.style.setProperty('animation', 'none', 'important');
+                a.classList.remove('open');
+                a.classList.add('hidden');
+                a.style.display = '';
+                a.style.zIndex = '';
+                window.softwareBackLock = false;
+                if (scrollContainer) scrollContainer.scrollTop = currentScroll;
+                if (card.isConnected && card.offsetParent !== null) card.style.viewTransitionName = 'app-morph';
+                if (activityId === 'activity-sales-form' || activityId === 'activity-purchase-form') {
+                    UI.state.activeActivity = null;
+                    window.salesObservableItems = null;
+                    window.purchaseObservableItems = null;
+                }
+                if ((activityId === 'activity-payment-in-form' || activityId === 'activity-payment-out-form') && window.app && window.app.state) {
+                    window.app.state.currentReceiptId = null;
+                }
+            });
+            const clearActClose = () => {
+                if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
+                if (card.isConnected) card.style.viewTransitionName = '';
+                a.style.viewTransitionName = '';
+                a.style.removeProperty('transition');
+                a.style.removeProperty('animation');
+                if (UI.state.lastOpenedCard === card) UI.state.lastOpenedCard = null;
+                if (activityId !== 'activity-sales-form' && activityId !== 'activity-purchase-form') {
+                    if (window.app && window.app.state.currentEditId && UI.state.activeActivity) {
+                        window.app.populateEditForm(UI.state.activeActivity, window.app.state.currentEditId);
+                    }
+                }
+                UI._syncBodyOverflow();
+                restoreMainScroll();
+                requestAnimationFrame(restoreMainScroll);
+                window.softwareBackLock = false;
+            };
+            transition.finished.then(clearActClose).catch(clearActClose);
+        } else {
             applyClose();
+        }
     },
 
     toggleDeleteButton: (type, show) => {
@@ -1786,7 +1976,8 @@ const UI = {
             const returnMap = {};
             UI.state.rawData.sales.forEach(d => {
                 if (d.documentType === 'return' && d.status !== 'Open' && d.status !== 'Cancelled' && d.orderNo) {
-                    returnMap[d.orderNo] = (returnMap[d.orderNo] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
+                    const retKey = `${d.customerId}_${d.orderNo}`;
+                    returnMap[retKey] = (returnMap[retKey] || 0) + Math.abs(parseFloat(d.grandTotal) || 0);
                 }
             });
 
@@ -1803,7 +1994,7 @@ const UI = {
                 let matchFilter = true;
                 const uniqueRefs = [...new Set([s.orderNo, s.invoiceNo, s.id].filter(Boolean))];
                 const paid = uniqueRefs.reduce((sum, ref) => sum + (paymentMap[`${s.customerId}_${ref}`] || 0), 0);
-                const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (returnMap[ref] || 0), 0);
+                const returnTotal = uniqueRefs.reduce((sum, ref) => sum + (returnMap[`${s.customerId}_${ref}`] || 0), 0);
                 const balance = Math.max(0, Math.abs(parseFloat(s.grandTotal) || 0) - paid - returnTotal);
                 
                 if (activeFilter === 'Open') matchFilter = s.status === 'Open' || s.status === 'Unpaid';
@@ -1892,7 +2083,7 @@ const UI = {
                     const uniqueRefs = [...new Set([s.orderNo, s.invoiceNo, s.id].filter(Boolean))];
                     const explicitPaid = uniqueRefs.reduce((sum, ref) => sum + (paymentMap[`${s.customerId}_${ref}`] || 0), 0);
                     // 🚨 NEW: Include returns to calculate correct raw balance!
-                    const returned = uniqueRefs.reduce((sum, ref) => sum + (returnMap[ref] || 0), 0);
+                    const returned = uniqueRefs.reduce((sum, ref) => sum + (returnMap[`${s.customerId}_${ref}`] || 0), 0);
                     
                     const paid = explicitPaid + returned;
                     // 🚨 NEW: Calculate the raw balance to detect Overpayments / Advances!
@@ -2642,7 +2833,7 @@ const UI = {
                     const iconColor = adj.type === 'add' ? 'var(--md-success)' : 'var(--md-error)';
                     const iconBg = adj.type === 'add' ? 'rgba(20, 108, 46, 0.1)' : 'rgba(186, 26, 26, 0.1)';
                     return `
-                        <div class="m3-card tap-target" data-sollo-action="item-ledger" data-id="${window.escAttr ? window.escAttr(adj.itemId) : ''}" data-name="${window.escAttr ? window.escAttr(safeProdName) : ''}" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
+                        <div class="m3-card tap-target" data-sollo-action="item-ledger" data-id="${window.escAttr ? window.escAttr(adj.itemId) : ''}" data-name="${window.escAttr ? window.escAttr(prodName) : ''}" style="padding: 14px 16px; margin-bottom: 8px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); border: 1px solid var(--md-outline-variant); cursor: pointer;">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
                             <div class="icon-circle" style="width: 40px; height: 40px; background: ${iconBg}; color: ${iconColor}; border-radius: 50%; display: flex; justify-content: center; align-items: center; flex-shrink: 0;">
                                 <span class="material-symbols-outlined" style="font-size: 20px;">${rowIcon}</span>
@@ -2890,7 +3081,9 @@ const UI = {
             const netCard = document.getElementById('cashbook-total-net');
             if (netCard) {
                 const netVal = totalIn - totalOut;
-                netCard.textContent = `${netVal < 0 ? '-' : '+'}\u20B9${Math.abs(netVal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                const curNet = parseFloat(netCard.dataset.animVal || netCard.innerText.replace(/[^\d.-]/g, '')) || 0;
+                if (window.animateCurrency) window.animateCurrency('cashbook-total-net', curNet, netVal, 500, true);
+                else netCard.textContent = `${netVal < 0 ? '-' : '+'}\u20B9${Math.abs(netVal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                 netCard.style.color = netVal >= 0 ? 'var(--md-success)' : 'var(--md-error)';
             }
 
@@ -3415,6 +3608,7 @@ const UI = {
 
         // 🚨 ELITE UPGRADE: DASHBOARD TAX-AWARE AUTO-FIFO ENGINE
         const paymentMap = {};
+        if (!window.computeBillAllocations) {
         const floatingPools = {}; 
         const dashSalesDocMap = {};
         const dashPartySalesDocMap = {};
@@ -3488,10 +3682,8 @@ const UI = {
             }
         });
 
-        // 3. Strict Bill-to-Payment Linking for Dashboard Overdue (Unified via shared helper)
-        if (window.computeBillAllocations) {
+        } else {
             const shared = window.computeBillAllocations({ docs: sales, receipts: cashbook, isSales: true });
-            Object.keys(paymentMap).forEach(k => delete paymentMap[k]);
             Object.assign(paymentMap, shared.paymentMap);
         }
 
@@ -3646,24 +3838,19 @@ const UI = {
         if (document.getElementById('sheet-fulfillment-bucket') && window._activeFulfillmentBucket && window.app && typeof window.app.openFulfillmentBucketModal === 'function') {
             window.app.openFulfillmentBucketModal(window._activeFulfillmentBucket.statusKey, window._activeFulfillmentBucket.title, true);
         }
-        if(document.getElementById('dash-orders-open')) document.getElementById('dash-orders-open').innerHTML = `
-            <span style="display: inline-flex; align-items: center; gap: 8px;">
-                <span style="font-size: 11px; color: var(--md-error); background: rgba(186, 26, 26, 0.08); padding: 2px 8px; border-radius: 999px; font-weight: 800;">${openCount} Orders</span>
-                <strong style="font-size: 15px; color: var(--md-error); font-weight: 800; font-variant-numeric: tabular-nums;">\u20B9${openOrders.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
-            </span>
-        `;
-        if(document.getElementById('dash-orders-shipped')) document.getElementById('dash-orders-shipped').innerHTML = `
-            <span style="display: inline-flex; align-items: center; gap: 8px;">
-                <span style="font-size: 11px; color: #f57f17; background: rgba(245, 127, 23, 0.1); padding: 2px 8px; border-radius: 999px; font-weight: 800;">${shippedCount} Orders</span>
-                <strong style="font-size: 15px; color: #f57f17; font-weight: 800; font-variant-numeric: tabular-nums;">\u20B9${shippedOrders.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
-            </span>
-        `;
-        if(document.getElementById('dash-orders-completed')) document.getElementById('dash-orders-completed').innerHTML = `
-            <span style="display: inline-flex; align-items: center; gap: 8px;">
-                <span style="font-size: 11px; color: var(--md-success); background: rgba(20, 108, 46, 0.08); padding: 2px 8px; border-radius: 999px; font-weight: 800;">${completedCount} Orders</span>
-                <strong style="font-size: 15px; color: var(--md-success); font-weight: 800; font-variant-numeric: tabular-nums;">\u20B9${completedOrders.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
-            </span>
-        `;
+        const animPipe = (wrapId, valId, count, target, color, bg) => {
+            const w = document.getElementById(wrapId);
+            if (!w) return;
+            const prevEl = document.getElementById(valId);
+            const prevVal = prevEl ? (parseFloat(prevEl.dataset.animVal || prevEl.innerText.replace(/[^\d.-]/g, '')) || 0) : 0;
+            w.innerHTML = `<span style="display: inline-flex; align-items: center; gap: 8px;"><span style="font-size: 11px; color: ${color}; background: ${bg}; padding: 2px 8px; border-radius: 999px; font-weight: 800;">${count} Orders</span><strong id="${valId}" style="font-size: 15px; color: ${color}; font-weight: 800; font-variant-numeric: tabular-nums;">₹${prevVal.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong></span>`;
+            const nextEl = document.getElementById(valId);
+            if (nextEl) nextEl.dataset.animVal = String(prevVal);
+            if (window.animateCurrency) window.animateCurrency(valId, prevVal, target, 360);
+        };
+        animPipe('dash-orders-open', 'dash-orders-open-val', openCount, openOrders, 'var(--md-error)', 'rgba(186, 26, 26, 0.08)');
+        animPipe('dash-orders-shipped', 'dash-orders-shipped-val', shippedCount, shippedOrders, '#f57f17', 'rgba(245, 127, 23, 0.1)');
+        animPipe('dash-orders-completed', 'dash-orders-completed-val', completedCount, completedOrders, 'var(--md-success)', 'rgba(20, 108, 46, 0.08)');
         
         
         // ==========================================
@@ -3877,7 +4064,7 @@ const UI = {
                 }).join('');
                 const briefHtml = `<div id="sheet-ai-executive-brief" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true"><div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><div style="flex:1;min-width:0;"><strong style="display:block;font-size:17px;font-weight:700;color:var(--md-on-surface);">AI Executive Brief</strong><small style="display:block;font-size:11.5px;color:var(--md-text-muted);margin-top:2px;">${escAi(d.aiPeriodLabel)} • Fair Pace &amp; Health Audit</small></div><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-ai-executive-brief')"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button></div></div><div style="padding:14px 16px 28px 16px;display:flex;flex-direction:column;gap:12px;"><div class="m3-card tap-target" onclick="if(window.UI){window.UI.openChartDrilldown('sales');}" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;cursor:pointer;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#16a34a;">Sales Pace &amp; Forecast</strong>${paceBadge}</div><strong style="display:block;font-size:20px;font-weight:800;color:var(--md-on-surface);font-variant-numeric:tabular-nums;">${fmtAi(d.totalSales)}</strong><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--md-outline-variant);font-size:12px;"><div><span style="color:var(--md-text-muted);display:block;">Invoices &amp; AOV</span><strong>${invCount} • ${fmtC(aov)}</strong></div><div><span style="color:var(--md-text-muted);display:block;">${projMonthEnd > 0 ? 'Month-End Est.' : 'Daily Run-Rate'}</span><strong>${projMonthEnd > 0 ? fmtC(projMonthEnd) : `${fmtC(d.dailyRunRate)}/day`}</strong></div><div><span style="color:var(--md-text-muted);display:block;">GST / Non-GST</span><strong>${fmtC(gstSales)} / ${fmtC(nonGstSales)}</strong></div><div><span style="color:var(--md-text-muted);display:block;">Prior Pace</span><strong>${d.prevSales > 0 ? fmtC(d.prevSales) : '—'}</strong></div></div>${d.fullPrevSales > 0 ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--md-outline-variant);"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;margin-bottom:6px;"><span style="color:var(--md-text-muted);">Target (${escAi(d.fullPrevLabel)}: ${fmtC(d.fullPrevSales)})</span><strong style="color:${d.totalSales >= d.fullPrevSales ? '#15803d' : '#dc2626'};">${d.totalSales >= d.fullPrevSales ? `+${fmtC(d.totalSales - d.fullPrevSales)} ahead` : `${fmtC(d.fullPrevSales - d.totalSales)} to beat`}</strong></div><div class="da-share-track"><span class="da-share-fill" style="width:${Math.min(100, Math.max(2, (d.totalSales / d.fullPrevSales) * 100)).toFixed(1)}%;background:${d.totalSales >= d.fullPrevSales ? '#16a34a' : '#6366f1'};"></span></div></div>` : ''}</div><div class="m3-card tap-target" onclick="if(window.app && window.app.openNetProfitModal){window.app.openNetProfitModal('True Net Profit');}" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;cursor:pointer;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#6366f1;">Profitability Breakdown</strong><span style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:${d.trueNetProfit >= 0 ? 'rgba(22,163,74,0.12)' : 'rgba(220,38,38,0.12)'};color:${d.trueNetProfit >= 0 ? '#15803d' : '#dc2626'};">${d.netMarginPct.toFixed(1)}% Net</span></div><strong style="display:block;font-size:20px;font-weight:800;color:${d.trueNetProfit >= 0 ? 'var(--md-success)' : 'var(--md-error)'};font-variant-numeric:tabular-nums;">${d.trueNetProfit < 0 ? '-' : ''}${fmtAi(Math.abs(d.trueNetProfit))}</strong><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--md-outline-variant);font-size:12px;"><div><span style="color:var(--md-text-muted);display:block;">Gross Margin</span><strong>${fmtC(d.grossMargin)} (${grossMarginPct.toFixed(1)}%)</strong></div><div><span style="color:var(--md-text-muted);display:block;">COGS</span><strong>${fmtC(d.cogs)}</strong></div><div><span style="color:var(--md-text-muted);display:block;">Operating Costs</span><strong>${fmtC(d.totalOperatingCosts)} (${d.expRatioPct.toFixed(1)}%)</strong></div><div><span style="color:var(--md-text-muted);display:block;">Purchases</span><strong>${fmtC(d.totalPurchases)}</strong></div></div></div><div class="m3-card tap-target" onclick="if(${odList.length} > 0 && window.app && window.app.openOverdueBucketModal){window.app.openOverdueBucketModal('Overdue Collections');}else if(window.UI){window.UI.openChartDrilldown('sales');}" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;cursor:pointer;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:${odList.length > 0 ? '#dc2626' : '#16a34a'};">Cash &amp; Collections</strong><span style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:${odList.length > 0 ? 'rgba(220,38,38,0.12)' : 'rgba(22,163,74,0.12)'};color:${odList.length > 0 ? '#dc2626' : '#15803d'};">${odList.length > 0 ? `${odList.length} Overdue` : 'All Clear'}</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;"><div><span style="color:var(--md-text-muted);display:block;">Overdue Dues</span><strong style="color:${odList.length > 0 ? 'var(--md-error)' : 'var(--md-on-surface)'};">${odList.length > 0 ? fmtC(odTotal) : '₹0'}</strong></div><div><span style="color:var(--md-text-muted);display:block;">Collection Rate</span><strong>${collRatePct.toFixed(0)}% (${fmtC(cashInPeriod)})</strong></div><div><span style="color:var(--md-text-muted);display:block;">Open Pipeline</span><strong>${d.openCount || 0} • ${fmtC(d.openOrders || 0)}</strong></div><div><span style="color:var(--md-text-muted);display:block;">Unpaid Purchases</span><strong>${unpaidBillCount} • ${fmtC(pendingPayables)}</strong></div></div></div><div class="m3-card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;"><strong style="display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#16a34a;margin-bottom:6px;">Top 3 Customers</strong>${renderRank(topCusts, d.totalSales, '#16a34a')}<strong style="display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:var(--md-primary);margin:12px 0 6px 0;">Top 3 Products</strong>${renderRank(topProds, d.totalSales, 'var(--md-primary)')}<strong style="display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#dc2626;margin:12px 0 6px 0;">Top 3 Expenses</strong>${renderRank(topExps, d.totalExpenses, '#dc2626')}</div><div class="m3-card" style="padding:14px 16px;border-radius:14px;border:1px solid var(--md-outline-variant);margin:0;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;"><strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#6366f1;">Actionable Recommendations</strong><span style="font-size:11px;font-weight:700;color:${(outStock.length + lowStock.length) > 0 ? '#d97706' : '#15803d'};">${outStock.length} Out • ${lowStock.length} Low Stock</span></div><div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.45;color:var(--md-on-surface);">${actions.map(a => `<div style="display:flex;gap:8px;align-items:flex-start;"><span style="color:#6366f1;font-weight:800;">•</span><span>${a}</span></div>`).join('')}</div></div></div></div></div>`;
                 document.body.insertAdjacentHTML('beforeend', briefHtml);
-                window.UI.openBottomSheet('sheet-ai-executive-brief');
+                window.UI.openBottomSheet('sheet-ai-executive-brief', aiCard);
             };
             aiCard.onclick = () => { if (window._openAiExecutiveBrief) window._openAiExecutiveBrief(); };
         }
@@ -5095,7 +5282,8 @@ const UI = {
         };
         const html = `<div id="sheet-chart-drilldown" class="bottom-sheet drilldown-sheet hidden" data-no-swipe="true" data-remove-on-close="true" data-keep-open="true"><div style="flex:1 1 auto;overflow-y:auto;background:var(--md-surface);position:relative;padding:0;"><div class="sheet-sticky-glass sheet-sticky-flush"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;"><div style="flex:1;min-width:0;"><strong style="display:block;font-size:17px;font-weight:700;color:var(--md-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cfg.title}</strong><small id="chart-dd-sub-count" style="display:block;font-size:11.5px;color:var(--md-text-muted);margin-top:2px;">${recs.length} Record${recs.length === 1 ? '' : 's'} • ${esc(periodLabel)}</small></div><button type="button" class="tap-target drilldown-close-btn" aria-label="Close" onclick="if(window.UI) window.UI.closeBottomSheet('sheet-chart-drilldown')"><span class="material-symbols-outlined" style="font-size:20px;font-weight:700;">close</span></button></div><div style="display:flex;flex-direction:column;gap:8px;padding:10px 16px;margin:0 -16px 12px -16px;background:var(--md-surface-variant);border-top:1px solid var(--md-outline-variant);border-bottom:1px solid var(--md-outline-variant);"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><strong id="chart-dd-summary-total" style="font-size:16px;font-weight:800;color:${cfg.color};font-variant-numeric:tabular-nums;">${fmt(totalAmt)}</strong><button type="button" class="da-pill-btn" onclick="if(window._openChartFullList) window._openChartFullList()">Full List</button></div><div style="display:flex;flex-wrap:wrap;gap:6px;">${kpiPills}</div></div><div class="search-container" style="position:relative;margin-bottom:0;flex-shrink:0;"><span class="material-symbols-outlined" style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--md-outline);">search</span><input id="chart-dd-search-input" type="text" enterkeyhint="search" placeholder="Search party, bill, or category..." autocomplete="off" oninput="if(window._filterChartDrilldown) window._filterChartDrilldown(this.value)" style="width:100%;border:none;font-size:15.5px;background:transparent;outline:none;padding-right:36px;"><span id="chart-dd-search-clear" class="material-symbols-outlined tap-target" onclick="const i=document.getElementById('chart-dd-search-input');if(i){i.value='';i.blur();}if(window._filterChartDrilldown) window._filterChartDrilldown('');" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--md-outline);cursor:pointer;display:none;">close</span></div></div>${topHtml}<div id="chart-dd-records-list" style="padding-bottom:24px;">${renderRows(recs)}</div></div></div>`;
         document.body.insertAdjacentHTML('beforeend', html);
-        if (window.UI) window.UI.openBottomSheet('sheet-chart-drilldown');
+        const chartSrc = (UI.state && UI.state.lastTappedTrigger && UI.state.lastTappedTrigger.isConnected) ? UI.state.lastTappedTrigger : (document.getElementById('dashboard-chart')?.closest('.m3-card, .dash-bento-card') || document.getElementById('dashboard-chart'));
+        if (window.UI) window.UI.openBottomSheet('sheet-chart-drilldown', chartSrc);
     },
     openDashChartSheet: (key) => {
         const isPurch = key === 'purchases';
@@ -5219,10 +5407,12 @@ const UI = {
         }
         const skipMorph = sheetId === 'sheet-install-app';
         const rawSheetTap = (!morphSource && !skipMorph && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
-        const autoSrc = (rawSheetTap && !rawSheetTap.closest('.activity-header, .sheet-header')) ? rawSheetTap : null;
+        const autoSrc = (rawSheetTap && (!rawSheetTap.closest('.activity-header, .sheet-header') || rawSheetTap.closest('#deep-analytics-period-badge'))) ? rawSheetTap : null;
         const activeMorphSource = morphSource || autoSrc;
         UI.state.lastTappedTrigger = null;
-        const canMorph = false;
+        const activeToast = document.getElementById('sollo-premium-toast');
+        if (activeToast) activeToast.remove();
+        const canMorph = !!(sheet && !skipMorph && activeMorphSource && activeMorphSource.isConnected && activeMorphSource.offsetParent !== null && document.startViewTransition);
         if (canMorph) {
             let highestZ = 5100;
             let lowestSheetZ = Infinity;
@@ -5394,7 +5584,84 @@ const UI = {
         }
         const remainingSheets = Array.from(document.querySelectorAll('.bottom-sheet.open')).filter(s => s.id !== sheetId);
         const overlay = document.getElementById('sheet-overlay');
-        sheet._morphSource = null;
+        const successAnimSheetEl = document.getElementById('success-animation');
+        const isSuccessShowingSheet = !!(successAnimSheetEl && !successAnimSheetEl.classList.contains('hidden'));
+        if (sheet._morphSource && !isSuccessShowingSheet && document.startViewTransition) {
+            const src = sheet._morphSource;
+            sheet._morphSource = null;
+            const morphSeq = (UI._morphSeq = (UI._morphSeq || 0) + 1);
+            document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
+            document.documentElement.classList.add('morph-close');
+            const isRowClose = !!(src.isConnected && src.matches('.item-entry-card, .list-card, .virtual-item, .m3-card:not(.ws-create-card), .report-btn, .setting-btn, .master-action-btn, .premium-row, .cpd-row, .ded-clickable-row, .cpd-click-row, .dash-fulfillment-row, div.tap-target[onclick]:not(.capsule-btn):not(.dash-bento-card), div.tap-target[data-sollo-action], li, tr'));
+            if (isRowClose) {
+                document.documentElement.classList.add('morph-close-row');
+                if (sheet.classList.contains('drilldown-sheet') || (sheet.getAttribute('data-no-swipe') === 'true' && !sheet.classList.contains('centered-modal'))) document.documentElement.classList.add('morph-close-sheet');
+                void src.offsetHeight;
+            }
+            sheet.style.viewTransitionName = 'app-morph';
+            if (src.isConnected) src.style.viewTransitionName = '';
+            let revealedSheet = null;
+            const vt = document.startViewTransition(() => {
+                sheet.style.viewTransitionName = '';
+                sheet.style.setProperty('transition', 'none', 'important');
+                sheet.style.setProperty('animation', 'none', 'important');
+                sheet.classList.remove('open');
+                sheet.classList.add('hidden');
+                sheet.style.display = '';
+                sheet.style.zIndex = '';
+                if (remainingSheets.length > 0) {
+                    let highestZ = 5100;
+                    let topRemaining = null;
+                    let lowestZ = Infinity;
+                    remainingSheets.forEach(el => {
+                        const z = parseInt(window.getComputedStyle(el).zIndex, 10);
+                        if (!isNaN(z) && z >= highestZ) { highestZ = z; topRemaining = el; }
+                        if (!isNaN(z) && z < lowestZ) lowestZ = z;
+                    });
+                    if (topRemaining) {
+                        revealedSheet = topRemaining;
+                        topRemaining.style.setProperty('transition', 'none', 'important');
+                        topRemaining.classList.remove('sheet-behind');
+                        topRemaining.style.visibility = '';
+                        topRemaining.style.pointerEvents = '';
+                    }
+                    if (overlay) overlay.style.zIndex = (lowestZ !== Infinity ? lowestZ : highestZ) - 5;
+                } else if (overlay) {
+                    overlay.style.setProperty('transition', 'none', 'important');
+                    overlay.classList.remove('open');
+                    overlay.classList.add('hidden');
+                    overlay.style.display = '';
+                    overlay.style.zIndex = '';
+                    UI._syncBodyOverflow();
+                    UI.resetStatusBarColor();
+                }
+                if (src.isConnected && src.offsetParent !== null) {
+                    src.style.viewTransitionName = 'app-morph';
+                }
+            });
+            const clearCloseOverrides = () => {
+                if (UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
+                if (src.isConnected) src.style.viewTransitionName = '';
+                sheet.style.viewTransitionName = '';
+                sheet.style.removeProperty('transition');
+                sheet.style.removeProperty('animation');
+                if (revealedSheet) revealedSheet.style.removeProperty('transition');
+                if (overlay) overlay.style.removeProperty('transition');
+                if (sheet && sheet.dataset && sheet.dataset.removeOnClose === 'true') sheet.remove();
+                window.softwareBackLock = false;
+            };
+            vt.finished.then(clearCloseOverrides).catch(clearCloseOverrides);
+            if ((sheetId === 'sheet-payment-in' || sheetId === 'sheet-payment-out') && typeof app !== 'undefined' && app.state) {
+                app.state.currentReceiptId = null;
+            }
+            if (sheetId === 'sheet-stock-adjustment' && typeof app !== 'undefined' && app.state) {
+                app.state.currentAdjustmentId = null;
+            }
+            if (sheetId === 'sheet-contra-transfer' && typeof app !== 'undefined' && app.state) {
+                app.state.currentContraId = null;
+            }
+            return;
+        }
         sheet.classList.remove('open');
 
         if (remainingSheets.length === 0 && overlay) {
@@ -5918,14 +6185,14 @@ const UI = {
                 <div class="item-entry-card" style="padding: 14px; margin-bottom: 12px; border-radius: 12px; border: 1px solid var(--md-outline-variant); background: var(--md-surface); box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
                     <input type="hidden" class="row-item-id" value="${item.id}">
                     <input type="hidden" class="row-item-name" value="${String(item.name || '').replace(/"/g, '&quot;')}">
-                    <input type="hidden" class="row-uom" value="${item.uom || ''}">
+                    <input type="hidden" class="row-uom" value="${window.escAttr ? window.escAttr(item.uom || '') : (item.uom || '')}">
                     
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
                         <div style="flex: 1; padding-right: 8px; min-width: 0;">
                             <strong style="font-size: 14px; color: var(--md-on-surface); display: block; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.escHtml(item.name)}</strong>
                             <div style="display: flex; gap: 4px; align-items: center; flex-wrap: wrap;">
                                 <input type="text" inputmode="decimal" class="row-qty" value="${item.customQty}" oninput="UI.calc${prefix.charAt(0).toUpperCase() + prefix.slice(1)}Totals();" style="width: 65px; padding: 6px 4px; text-align: center; font-weight: bold; border: 1px solid var(--md-primary); border-radius: 4px; color: var(--md-primary); font-size: 16px; background: var(--md-surface); outline: none;">
-                                <span style="font-size: 11px; color: var(--md-text-muted); font-weight: 700;">${item.uom || 'Unit'}</span>
+                                <span style="font-size: 11px; color: var(--md-text-muted); font-weight: 700;">${window.escHtml ? window.escHtml(item.uom || 'Unit') : (item.uom || 'Unit')}</span>
                                 <span style="font-size: 12px; color: var(--md-text-muted); font-weight: bold; margin: 0 2px;">×</span>
                                 <input type="text" inputmode="decimal" class="row-rate" value="${item.finalRate}" oninput="UI.calc${prefix.charAt(0).toUpperCase() + prefix.slice(1)}Totals();" style="width: 85px; padding: 6px 4px; border: 1px solid var(--md-outline-variant); border-radius: 4px; font-size: 16px; background: var(--md-surface); outline: none;">
                                 <span class="row-gst-badge" style="display: inline-block; font-size: 10px; color: var(--md-text-muted); background: transparent; padding: 2px 4px; border-radius: 0; font-weight: 800; white-space: nowrap; line-height: 1.2; margin-top: 2px;">${item.gst || 0}% GST</span>
@@ -5934,7 +6201,7 @@ const UI = {
                             </div>
                         </div>
                         <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex-shrink: 0;">
-                            <div class="tap-target" onclick="const card = this.closest('.item-entry-card'); const parent = card.parentNode; const index = Array.from(parent.children).indexOf(card); window['${prefix}ObservableItems'].splice(index, 1); if (parent.children.length === 0) { const emp = document.getElementById('${prefix}-empty-items'); if (emp) emp.style.display = 'block'; } UI.calc${prefix.charAt(0).toUpperCase() + prefix.slice(1)}Totals()" style="color: var(--md-error); background: transparent; padding: 4px; border-radius: 6px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;">
+                            <div class="tap-target" onclick="window.removeInvoiceItemCard(this, '${prefix}')" style="color: var(--md-error); background: transparent; padding: 4px; border-radius: 6px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;">
                                 <span class="material-symbols-outlined" style="font-size: 18px;">delete</span>
                             </div>
                             <strong class="row-total" style="font-size: 16px; color: var(--md-on-surface); margin-top: auto; padding-top: 6px; font-variant-numeric: tabular-nums;">0.00</strong>
@@ -5971,7 +6238,7 @@ const UI = {
             <div style="display:flex; align-items:center; gap:6px; margin-top:10px; background:transparent; padding:4px 0; border:none; width:max-content;">
                 <span style="font-size:11px; color:var(--md-primary); font-weight:800;">Quick Convert:</span>
                 <input type="text" inputmode="decimal" class="row-qty row-alt-qty" placeholder="0" style="width:50px !important; min-height:28px !important; height:28px !important; padding:2px 4px !important; font-size:14px !important; border:none !important; border-bottom:1px solid var(--md-outline-variant) !important; background:transparent !important; border-radius:0 !important; text-align:center !important; font-weight:bold; color:var(--md-on-surface); outline:none;">
-                <span style="font-size:11px; color:var(--md-text-muted); font-weight:800;">${altUom}s</span>
+                <span style="font-size:11px; color:var(--md-text-muted); font-weight:800;">${window.Utils && window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(altUom) : altUom}s</span>
                 <span class="material-symbols-outlined tap-target" style="font-size:16px; color:var(--md-primary); cursor:pointer; background:transparent; padding:4px;" title="Convert to Base Units" onclick="const p=this.parentElement; const altQty=parseFloat(p.querySelector('.row-alt-qty').value)||0; const baseQtyEl=this.closest('.item-entry-card').querySelector('.row-qty:not(.row-alt-qty)'); baseQtyEl.value=(altQty * ${conv}); baseQtyEl.dispatchEvent(new Event('input', {bubbles:true})); p.querySelector('.row-alt-qty').value=''; window.Utils.showToast('Converted ${safeAltUom} to ${safeBaseUom}!');">arrow_forward</span>
             </div>
             `;
@@ -6612,8 +6879,8 @@ const UI = {
         allFirmAccs.forEach(a => {
             let bal = parseFloat(a.openingBalance) || 0;
             (UI.state.rawData.cashbook || []).forEach(c => {
-                const cAcc = isCashId5(c.accountId) ? bsCashId : String(c.accountId);
-                if (String(cAcc) === String(a.id) && inRange(c.date) && (!activeFirmId || c.firmId === activeFirmId)) {
+                const matchAcc = isCashId5(a.id) ? isCashId5(c.accountId) : String(c.accountId) === String(a.id);
+                if (matchAcc && inRange(c.date) && (!activeFirmId || c.firmId === activeFirmId)) {
                     bal += c.type === 'in' ? (parseFloat(c.amount) || 0) : -(parseFloat(c.amount) || 0);
                 }
             });
@@ -6797,7 +7064,7 @@ const UI = {
                 ? localStorage.getItem('sollo_brand_color') : '#0061a4';
 
             const tableBody = [
-                [{text: 'TYPE', style: 'th'}, {text: 'DESCRIPTION', style: 'th'}, {text: 'AMOUNT (₹)', style: 'th', alignment: 'right'}]
+                [{text: 'TYPE', style: 'th'}, {text: 'DESCRIPTION', style: 'th'}, {text: 'AMOUNT (Rs.)', style: 'th', alignment: 'right'}]
             ];
 
             let totalIn = 0, totalOut = 0;
@@ -6922,7 +7189,7 @@ const UI = {
                 ? localStorage.getItem('sollo_brand_color') : '#0061a4';
 
             const tableBody = [
-                [{text: 'PARTICULARS', style: 'th'}, {text: 'AMOUNT (₹)', style: 'th', alignment: 'right'}],
+                [{text: 'PARTICULARS', style: 'th'}, {text: 'AMOUNT (Rs.)', style: 'th', alignment: 'right'}],
                 [{text: 'Total Net Revenue', margin: [0, 4, 0, 4]}, {text: totalRevenue.toFixed(2), alignment: 'right', margin: [0, 4, 0, 4]}]
             ];
             
@@ -6936,7 +7203,7 @@ const UI = {
             if (indirectExpense > 0) tableBody.push([{text: 'Indirect Expenses', color: '#dc2626', margin: [0, 4, 0, 4]}, {text: '-' + indirectExpense.toFixed(2), alignment: 'right', color: '#dc2626', margin: [0, 4, 0, 4]}]);
             if (stockLoss > 0) tableBody.push([{text: 'Stock Loss (Damaged/Removed)', color: '#dc2626', margin: [0, 4, 0, 4]}, {text: '-' + stockLoss.toFixed(2), alignment: 'right', color: '#dc2626', margin: [0, 4, 0, 4]}]);
             
-            tableBody.push([{text: 'TRUE NET PROFIT', bold: true, fontSize: 14, color: netProfit >= 0 ? '#16a34a' : '#dc2626', margin: [0, 8, 0, 8]}, {text: '₹' + netProfit.toFixed(2), bold: true, fontSize: 14, alignment: 'right', color: netProfit >= 0 ? '#16a34a' : '#dc2626', margin: [0, 8, 0, 8]}]);
+            tableBody.push([{text: 'TRUE NET PROFIT', bold: true, fontSize: 14, color: netProfit >= 0 ? '#16a34a' : '#dc2626', margin: [0, 8, 0, 8]}, {text: 'Rs. ' + netProfit.toFixed(2), bold: true, fontSize: 14, alignment: 'right', color: netProfit >= 0 ? '#16a34a' : '#dc2626', margin: [0, 8, 0, 8]}]);
 
             const docDefinition = {
                 pageSize: 'A4',
@@ -7021,9 +7288,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 const navItem = e.target.closest('.nav-item');
                 if (!navItem) return;
 
-                // 🚨 STABILITY FIX: If the tab is already active, do absolutely nothing!
-                // Prevents the screen from glitching or reloading if the user double-taps the current tab.
-                if (navItem.classList.contains('active')) return;
+                if (navItem.classList.contains('active')) {
+                    const mainContainer = document.querySelector('.main-content');
+                    if (mainContainer && mainContainer.scrollTop > 10) {
+                        mainContainer.scrollTo({ top: 0, behavior: 'smooth' });
+                        window._savedDashScroll = null;
+                        const btt = document.getElementById('sollo-back-to-top');
+                        if (btt) btt.classList.remove('visible');
+                        if (window.UI && typeof window.UI.triggerHaptic === 'function') window.UI.triggerHaptic('light');
+                    }
+                    return;
+                }
 
                 // Extract our clean data attributes
                 const tabId = navItem.getAttribute('data-tab');
@@ -7319,6 +7594,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (window.app && window.app.recalculateAllStock) window.app.recalculateAllStock();
                         break;
                     case 'update':
+                        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+                            if (window.Utils) window.Utils.showToast('Installed as Android APK. Install the latest APK build to update.');
+                            break;
+                        }
                         if (window.Utils) window.Utils.showToast('Checking for updates... 🔄');
                         localStorage.removeItem('sollo_last_tab');
                         if ('serviceWorker' in navigator) {
@@ -7716,44 +7995,40 @@ document.addEventListener('pointerdown', (e) => {
 // ==========================================
 // ENTERPRISE UX: LIVE CURRENCY ROLLING ENGINE
 // ==========================================
-window.animateCurrency = function(elementId, start, end, duration) {
+window.animateCurrency = function(elementId, start, end, duration, showPlus) {
     const obj = document.getElementById(elementId);
     if (!obj) return;
     if (obj._animFrame) {
         window.cancelAnimationFrame(obj._animFrame);
         obj._animFrame = null;
     }
-    
-    // If the number is zero or negative, just show it instantly (don't animate)
-    if (end <= 0 || Math.abs(start - end) < 0.01) {
-        obj.innerText = '₹' + end.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fromVal = (obj.dataset && obj.dataset.animVal !== undefined && !isNaN(parseFloat(obj.dataset.animVal))) ? parseFloat(obj.dataset.animVal) : (parseFloat(start) || 0);
+    const toVal = parseFloat(end) || 0;
+    const fmtVal = (v) => {
+        const clean = Math.abs(v) < 0.005 ? 0 : v;
+        const sign = clean < 0 ? '-' : (showPlus && clean > 0 ? '+' : '');
+        return sign + '₹' + Math.abs(clean).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+    if (document.hidden || Math.abs(fromVal - toVal) < 0.01) {
+        obj.dataset.animVal = String(toVal);
+        obj.innerText = fmtVal(toVal);
         return;
     }
-
+    const dur = Math.max(180, duration || 340);
     let startTimestamp = null;
     const step = (timestamp) => {
         if (!startTimestamp) startTimestamp = timestamp;
-        const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-        
-        // Premium Ease-Out Math: Starts counting blazing fast, then smoothly slows down as it reaches the target
+        const progress = Math.min((timestamp - startTimestamp) / dur, 1);
         const easeOutQuart = 1 - Math.pow(1 - progress, 4);
-        const currentVal = (easeOutQuart * (end - start) + start);
-        
-        // Format natively with commas on the fly!
-        obj.innerText = '₹' + currentVal.toLocaleString('en-IN', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-        });
-        
+        const currentVal = fromVal + (toVal - fromVal) * easeOutQuart;
+        obj.dataset.animVal = String(currentVal);
+        obj.innerText = fmtVal(currentVal);
         if (progress < 1) {
             obj._animFrame = window.requestAnimationFrame(step);
         } else {
             obj._animFrame = null;
-            // Lock the exact final number perfectly at the end
-            obj.innerText = '₹' + end.toLocaleString('en-IN', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
+            obj.dataset.animVal = String(toVal);
+            obj.innerText = fmtVal(toVal);
         }
     };
     obj._animFrame = window.requestAnimationFrame(step);
@@ -8067,9 +8342,12 @@ window.updateAdvPeriodBadge = () => {
     if (tab === 'daybook') {
         const d = document.getElementById('report-daybook-date')?.value || today;
         badge.textContent = d === today ? 'Today' : fmtD(d);
+    } else if (tab === 'bs') {
+        const e = document.getElementById('report-bs-end')?.value || today;
+        badge.textContent = e === today ? 'As of Today' : `As of ${fmtD(e)}`;
     } else {
-        const s = document.getElementById(tab === 'pnl' ? 'report-pnl-start' : 'report-bs-start')?.value || '';
-        const e = document.getElementById(tab === 'pnl' ? 'report-pnl-end' : 'report-bs-end')?.value || '';
+        const s = document.getElementById('report-pnl-start')?.value || '';
+        const e = document.getElementById('report-pnl-end')?.value || '';
         badge.textContent = (s === '2000-01-01') ? 'All Time' : (s && e ? `${fmtD(s)} – ${fmtD(e)}` : 'Select Period');
     }
 };
@@ -8222,14 +8500,47 @@ if (window.navigation) {
         const trapped = closeTopmostView();
         
         if (trapped) {
+            window.exitAppPrompted = false;
             window.history.pushState({ internalRoute: true }, '');
         } else {
-            if (!window.exitAppPrompted) {
+            const dashTab = document.getElementById('tab-dashboard');
+            const isOnNonHomeTab = dashTab && !dashTab.classList.contains('active-screen');
+            if (isOnNonHomeTab) {
+                window.exitAppPrompted = false;
+                if (window.UI) window.UI.switchTab('tab-dashboard', 'Home', document.getElementById('nav-dash'));
+                window.history.pushState({ internalRoute: true }, '');
+            } else if (!window.exitAppPrompted) {
                 window.exitAppPrompted = true;
                 if (window.Utils) window.Utils.showToast("Press back again to exit");
                 window.history.pushState({ internalRoute: true }, '');
                 setTimeout(() => { window.exitAppPrompted = false; }, 2000);
             }
+        }
+    });
+}
+if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+    window.Capacitor.Plugins.App.addListener('backButton', () => {
+        const lockEl = document.getElementById('app-lock-screen');
+        if (lockEl && window.getComputedStyle(lockEl).display !== 'none') return;
+        if (window.softwareBackLock || window.isHardwareSwiping) return;
+        if (closeTopmostView()) {
+            window.exitAppPrompted = false;
+            return;
+        }
+        const dashTab = document.getElementById('tab-dashboard');
+        const isOnNonHomeTab = dashTab && !dashTab.classList.contains('active-screen');
+        if (isOnNonHomeTab) {
+            window.exitAppPrompted = false;
+            if (window.UI) window.UI.switchTab('tab-dashboard', 'Home', document.getElementById('nav-dash'));
+            return;
+        }
+        if (!window.exitAppPrompted) {
+            window.exitAppPrompted = true;
+            if (window.Utils) window.Utils.showToast("Press back again to exit");
+            clearTimeout(window._exitPromptTimer);
+            window._exitPromptTimer = setTimeout(() => { window.exitAppPrompted = false; }, 2000);
+        } else {
+            window.Capacitor.Plugins.App.exitApp();
         }
     });
 }
@@ -8379,30 +8690,44 @@ scrollContainers.forEach(container => {
 // 🚨 ENTERPRISE FIX: BACKGROUND RESUME & INSTANT APP LOCK
 // ==========================================
 document.addEventListener('visibilitychange', () => {
-    
     const lockScreen = document.getElementById('app-lock-screen');
-
+    const appShell = document.getElementById('app-shell');
     if (document.visibilityState === 'hidden') {
-        // 🚨 CRITICAL KEYBOARD FIX: Force any active input to lose focus so the OS drops the keyboard!
         if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
             document.activeElement.blur();
         }
-        // Also shut down our custom POS Numpad just in case
         if (window.UI && window.UI.closeNumpad) window.UI.closeNumpad();
-
-        // ⏱️ TRACK TIME: Record exactly when the user left the app
         window.solloAppHiddenTime = Date.now();
-
         window.solloWasLockedBeforeHide = Boolean(lockScreen && window.getComputedStyle(lockScreen).display !== 'none');
+        if (appShell) appShell.style.visibility = 'hidden';
         if (lockScreen) {
             if (window.resetLockPinPad) window.resetLockPinPad();
             lockScreen.style.transition = 'none';
             lockScreen.style.opacity = '1';
             lockScreen.style.display = 'flex';
-            void lockScreen.offsetWidth;
         }
-    }
-    else if (document.visibilityState === 'visible') {
+    } else if (document.visibilityState === 'visible') {
+        const bgLockLimit = 30 * 1000;
+        const idleLockLimit = 5 * 60 * 1000;
+        const hiddenAt = window.solloAppHiddenTime || Date.now();
+        const timeAway = Date.now() - hiddenAt;
+        const totalIdle = Date.now() - (window.solloLastActivityAt || hiddenAt);
+        const shouldLock = Boolean(window.solloWasLockedBeforeHide || timeAway >= bgLockLimit || totalIdle >= idleLockLimit);
+        if (shouldLock && lockScreen) {
+            if (window.resetLockPinPad) window.resetLockPinPad();
+            lockScreen.style.transition = 'none';
+            lockScreen.style.opacity = '1';
+            lockScreen.style.display = 'flex';
+            void lockScreen.offsetWidth;
+            return;
+        }
+        if (lockScreen) {
+            lockScreen.style.transition = 'none';
+            lockScreen.style.opacity = '0';
+            lockScreen.style.display = 'none';
+            if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
+        }
+        if (appShell) appShell.style.visibility = 'visible';
         if (window.UI) {
             if (window.UI._lastChartData) window.UI._pendingChartData = window.UI._lastChartData;
             const hasOverlayOpen = document.querySelector('.activity-screen.open, .bottom-sheet.open, #sheet-party-due-aging');
@@ -8415,34 +8740,19 @@ document.addEventListener('visibilitychange', () => {
                 }
             }
         }
-        if (lockScreen && window.getComputedStyle(lockScreen).display !== 'none') {
-            const hasPin = Boolean(localStorage.getItem('sollo_app_pin'));
-            const lockLimit = hasPin ? (5 * 60 * 1000) : (30 * 1000);
-            const timeAway = Date.now() - (window.solloAppHiddenTime || 0);
-            const totalIdle = Date.now() - (window.solloLastActivityAt || window.solloAppHiddenTime || 0);
-            if (!window.solloWasLockedBeforeHide && timeAway < lockLimit && totalIdle < lockLimit) {
-                lockScreen.style.transition = 'opacity 0.25s ease';
-                lockScreen.style.opacity = '0';
-                setTimeout(() => {
-                    if (document.visibilityState === 'visible') {
-                        lockScreen.style.display = 'none';
-                        if (window.resetSolloInactivityTimer) window.resetSolloInactivityTimer();
-                    }
-                }, 260);
-            }
-        }
     }
 });
 window.addEventListener('pagehide', () => {
-    const lockScreen = document.getElementById('app-lock-screen');
-    if (lockScreen) {
-        if (window.resetLockPinPad) window.resetLockPinPad();
-        lockScreen.style.transition = 'none';
-        lockScreen.style.opacity = '1';
-        lockScreen.style.display = 'flex';
-        void lockScreen.offsetWidth;
-    }
+    const appShell = document.getElementById('app-shell');
+    if (appShell) appShell.style.visibility = 'hidden';
 });
+if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+    window.Capacitor.Plugins.App.addListener('appStateChange', ({ isActive }) => {
+        if (!isActive) {
+            window.solloAppHiddenTime = Date.now();
+        }
+    });
+}
 
 // ==========================================
 // 🚀 ENTERPRISE SAAS: ZERO-LAG AUDIO & SENSORY ENGINE
@@ -8909,7 +9219,7 @@ window.openInvoiceOverview = function(type, id) {
                             <span class="material-symbols-outlined" style="font-size: 18px;">assignment_return</span>
                         </div>
                         <div>
-                            <strong style="font-size: 14px; color: var(--md-on-surface); display: block;">${retNo}</strong>
+                            <strong style="font-size: 14px; color: var(--md-on-surface); display: block;">${window.Utils && window.Utils.sanitizeHTML ? window.Utils.sanitizeHTML(retNo) : retNo}</strong>
                             <small style="color:var(--md-text-muted);">${ret.date ? window.Utils.formatDateDisplay(ret.date) : ''} • ${retLabel}</small>
                         </div>
                     </div>
@@ -8996,7 +9306,7 @@ window.openInvoiceOverview = function(type, id) {
                     <span class="material-symbols-outlined" style="font-size: 19px;">local_shipping</span> ${isSales ? 'Mark as Dispatched' : 'Mark as Received'}
                 </button>
             </div>`;
-        } else if (doc.documentType !== 'return' && balance <= 0.01 && (doc.status === 'Unpaid' || doc.status === 'Shipped') && safeShipDate && !safeCompDate && doc.status !== 'Completed' && doc.status !== 'Cancelled') {
+        } else if (doc.documentType !== 'return' && balance <= 0.01 && ((doc.status === 'Unpaid' && safeShipDate) || doc.status === 'Shipped') && !safeCompDate && doc.status !== 'Completed' && doc.status !== 'Cancelled') {
             quickActionHTML = `
             <div style="padding: 12px 16px; border-bottom: 1px solid var(--md-outline-variant); background: transparent; display: flex; gap: 8px;">
                 <button class="btn-primary tap-target" style="flex: 1; padding: 11px 14px; border-radius: 10px; font-weight: 800; font-size: 13px; background: #16a34a; color: #fff; border: none; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="if(window.quickUpdateStatus) window.quickUpdateStatus('${storeKey}', '${doc.id}', 'Completed')">
@@ -9141,7 +9451,7 @@ window.openInvoiceOverview = function(type, id) {
         // 8. Top Actions (Removed UI.closeActivity so tapping "Close" in the edit form returns you here!)
         document.getElementById('overview-top-actions').innerHTML = `
             <span class="material-symbols-outlined tap-target" style="color: var(--md-on-surface);" onclick="if(window.app) { window.app.state.currentEditId = '${doc.id}'; window.app.generatePDF('${type}'); }">visibility</span>
-            <span class="material-symbols-outlined tap-target" style="color: var(--md-on-surface);" onclick="if(window.app) window.app.openForm('${type}', '${doc.id}', '${doc.documentType || ''}')">edit</span>
+            <span class="material-symbols-outlined tap-target" style="color: var(--md-on-surface);" onclick="if(window.UI){window.UI.state.lastClickedCard=this;} if(window.app) window.app.openForm('${type}', '${doc.id}', '${doc.documentType || ''}')">edit</span>
         `;
 
         // 9. Bottom Actions (Streamlined: WhatsApp, Record Payment, More Options)
@@ -9436,34 +9746,204 @@ document.addEventListener('click', (e) => {
 if (!window.UI) window.UI = {};
 
 
+window.removeInvoiceItemCard = function(btn, prefix) {
+    const card = btn && btn.closest ? btn.closest('.item-entry-card') : null;
+    if (!card || card.dataset.removing === '1') return;
+    card.dataset.removing = '1';
+    card.style.boxSizing = 'border-box';
+    card.style.height = card.offsetHeight + 'px';
+    card.style.overflow = 'hidden';
+    card.style.pointerEvents = 'none';
+    card.style.willChange = 'transform, opacity, height, margin';
+    void card.offsetHeight;
+    card.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease-out, height 0.24s cubic-bezier(0.22, 1, 0.36, 1), margin-bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1), padding-top 0.24s cubic-bezier(0.22, 1, 0.36, 1), padding-bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-width 0.24s ease';
+    card.style.transform = 'translate3d(20px, 0, 0) scale(0.96)';
+    card.style.opacity = '0';
+    card.style.height = '0px';
+    card.style.marginBottom = '0px';
+    card.style.paddingTop = '0px';
+    card.style.paddingBottom = '0px';
+    card.style.borderWidth = '0px';
+    setTimeout(() => {
+        const parent = card.parentNode;
+        if (parent) {
+            const obs = window[prefix + 'ObservableItems'];
+            const idx = Array.from(parent.children).indexOf(card);
+            if (obs && idx > -1) obs.splice(idx, 1);
+            else card.remove();
+            if (parent.children.length === 0) {
+                const emp = document.getElementById(prefix + '-empty-items');
+                if (emp) emp.style.display = 'block';
+            }
+        }
+        const fn = 'calc' + prefix.charAt(0).toUpperCase() + prefix.slice(1) + 'Totals';
+        if (window.UI && typeof UI[fn] === 'function') UI[fn]();
+    }, 250);
+};
+window._solloFlipOpen = function(overlay, card, fromEl, swapFromOverlay) {
+    const isSwap = !!(swapFromOverlay && swapFromOverlay.isConnected);
+    const canVt = !!(card && fromEl && fromEl.isConnected && fromEl.offsetParent !== null && document.startViewTransition);
+    if (canVt) {
+        try {
+            document.querySelectorAll('[style*="view-transition-name"]').forEach(el => {
+                if (el.style.viewTransitionName === 'app-morph') el.style.viewTransitionName = '';
+            });
+            const morphSeq = (window.UI ? (UI._morphSeq = (UI._morphSeq || 0) + 1) : 1);
+            document.documentElement.classList.remove('morph-close', 'morph-close-row', 'morph-close-sheet');
+            document.documentElement.classList.add('morph-open');
+            fromEl.style.viewTransitionName = 'app-morph';
+            card.style.viewTransitionName = '';
+            const vt = document.startViewTransition(() => {
+                fromEl.style.viewTransitionName = '';
+                if (isSwap && swapFromOverlay.isConnected) swapFromOverlay.remove();
+                if (!overlay.isConnected) document.body.appendChild(overlay);
+                card.style.viewTransitionName = 'app-morph';
+                card.style.setProperty('transition', 'none', 'important');
+                card.style.setProperty('animation', 'none', 'important');
+            });
+            const cleanupOpen = () => {
+                if (!window.UI || UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-open');
+                fromEl.style.viewTransitionName = '';
+                card.style.viewTransitionName = '';
+                card.style.removeProperty('transition');
+                card.style.removeProperty('animation');
+            };
+            vt.finished.then(cleanupOpen).catch(cleanupOpen);
+            return;
+        } catch (e) {
+            fromEl.style.viewTransitionName = '';
+            card.style.viewTransitionName = '';
+            document.documentElement.classList.remove('morph-open');
+        }
+    }
+    const sr = (fromEl && fromEl.isConnected && fromEl.offsetParent !== null) ? fromEl.getBoundingClientRect() : null;
+    if (isSwap) swapFromOverlay.remove();
+    if (card) {
+        card.style.setProperty('transition', 'none', 'important');
+        card.style.setProperty('opacity', '0', 'important');
+        card.style.setProperty('backface-visibility', 'hidden', 'important');
+        card.style.setProperty('-webkit-backface-visibility', 'hidden', 'important');
+    }
+    if (!isSwap) {
+        overlay.style.setProperty('transition', 'none', 'important');
+        overlay.style.setProperty('opacity', '0', 'important');
+    }
+    if (!overlay.isConnected) document.body.appendChild(overlay);
+    if (!card) return;
+    const cr = card.getBoundingClientRect();
+    let startTf = 'translate3d(0, 0, 0) scale(0.92, 0.92)';
+    if (sr && sr.width > 0 && sr.height > 0 && cr.width > 0 && cr.height > 0) {
+        const dx = Math.round((sr.left + sr.width / 2) - (cr.left + cr.width / 2));
+        const dy = Math.round((sr.top + sr.height / 2) - (cr.top + cr.height / 2));
+        const sx = Math.max(0.2, Math.min(1.5, sr.width / cr.width));
+        const sy = Math.max(0.2, Math.min(1.5, sr.height / cr.height));
+        startTf = 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')';
+    }
+    card.style.setProperty('transform-origin', 'center center', 'important');
+    card.style.setProperty('transform', startTf, 'important');
+    card.style.setProperty('will-change', 'transform, opacity', 'important');
+    void card.offsetWidth;
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            if (overlay._flipClosing) return;
+            card.style.setProperty('transition', 'transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s cubic-bezier(0.2, 0, 0, 1)', 'important');
+            card.style.setProperty('transform', 'translate3d(0, 0, 0) scale(1, 1)', 'important');
+            card.style.setProperty('opacity', '1', 'important');
+            if (!isSwap) {
+                overlay.style.setProperty('transition', 'opacity 0.26s ease-out', 'important');
+                overlay.style.setProperty('opacity', '1', 'important');
+            }
+            setTimeout(() => {
+                if (!overlay._flipClosing) {
+                    card.style.removeProperty('transition');
+                    card.style.removeProperty('transform');
+                    card.style.removeProperty('transform-origin');
+                    card.style.removeProperty('opacity');
+                    card.style.removeProperty('will-change');
+                    overlay.style.removeProperty('transition');
+                    overlay.style.removeProperty('opacity');
+                }
+            }, 360);
+        });
+    });
+};
 window.closeSolloModalWithMorph = function(overlay, onAfterClose) {
     if (!overlay || !overlay.isConnected) {
         if (onAfterClose) onAfterClose();
         return;
     }
+    if (overlay._flipClosing) return;
+    overlay._flipClosing = true;
     const src = overlay._morphSource;
     const card = overlay.querySelector('.sub-modal-card, .sollo-mp-card') || overlay.firstElementChild;
     overlay._morphSource = null;
-    if (document.startViewTransition && card && src && src.isConnected && src.offsetParent !== null) {
-        card.style.viewTransitionName = 'app-morph';
-        src.style.viewTransitionName = '';
-        const vt = document.startViewTransition(() => {
-            card.style.viewTransitionName = '';
-            overlay.remove();
-            if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
-        });
-        vt.finished.then(() => {
-            if (src.isConnected) src.style.viewTransitionName = '';
-            if (onAfterClose) onAfterClose();
-        }).catch(() => {
-            if (src.isConnected) src.style.viewTransitionName = '';
-            if (overlay.isConnected) overlay.remove();
-            if (onAfterClose) onAfterClose();
-        });
-    } else {
+    overlay.style.pointerEvents = 'none';
+    if (!card) {
         overlay.remove();
         if (onAfterClose) onAfterClose();
+        return;
     }
+    const canVt = !!(src && src.isConnected && src.offsetParent !== null && document.startViewTransition);
+    if (canVt) {
+        try {
+            document.querySelectorAll('[style*="view-transition-name"]').forEach(el => {
+                if (el.style.viewTransitionName === 'app-morph') el.style.viewTransitionName = '';
+            });
+            const morphSeq = (window.UI ? (UI._morphSeq = (UI._morphSeq || 0) + 1) : 1);
+            document.documentElement.classList.remove('morph-open', 'morph-close-row', 'morph-close-sheet');
+            document.documentElement.classList.add('morph-close');
+            card.style.viewTransitionName = 'app-morph';
+            src.style.viewTransitionName = '';
+            const vt = document.startViewTransition(() => {
+                card.style.viewTransitionName = '';
+                if (overlay.isConnected) overlay.remove();
+                if (src.isConnected) src.style.viewTransitionName = 'app-morph';
+            });
+            const cleanupClose = () => {
+                if (!window.UI || UI._morphSeq === morphSeq) document.documentElement.classList.remove('morph-close');
+                if (src && src.isConnected) src.style.viewTransitionName = '';
+                if (onAfterClose) onAfterClose();
+            };
+            vt.finished.then(cleanupClose).catch(cleanupClose);
+            return;
+        } catch (e) {
+            card.style.viewTransitionName = '';
+            if (src && src.isConnected) src.style.viewTransitionName = '';
+            document.documentElement.classList.remove('morph-close');
+        }
+    }
+    const cr = card.getBoundingClientRect();
+    const sr = (src && src.isConnected && src.offsetParent !== null) ? src.getBoundingClientRect() : null;
+    let endTf = 'translate3d(0, 0, 0) scale(0.92, 0.92)';
+    if (sr && sr.width > 0 && sr.height > 0 && cr.width > 0 && cr.height > 0) {
+        const dx = Math.round((sr.left + sr.width / 2) - (cr.left + cr.width / 2));
+        const dy = Math.round((sr.top + sr.height / 2) - (cr.top + cr.height / 2));
+        const sx = Math.max(0.2, Math.min(1.5, sr.width / cr.width));
+        const sy = Math.max(0.2, Math.min(1.5, sr.height / cr.height));
+        endTf = 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')';
+    }
+    card.style.setProperty('transform-origin', 'center center', 'important');
+    card.style.setProperty('backface-visibility', 'hidden', 'important');
+    card.style.setProperty('-webkit-backface-visibility', 'hidden', 'important');
+    card.style.setProperty('will-change', 'transform, opacity', 'important');
+    card.style.setProperty('transition', 'none', 'important');
+    card.style.setProperty('transform', 'translate3d(0, 0, 0) scale(1, 1)', 'important');
+    card.style.setProperty('opacity', '1', 'important');
+    void card.offsetWidth;
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            card.style.setProperty('transition', 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease-out 0.04s', 'important');
+            card.style.setProperty('transform', endTf, 'important');
+            card.style.setProperty('opacity', '0', 'important');
+            overlay.style.setProperty('transition', 'opacity 0.24s ease-out', 'important');
+            overlay.style.setProperty('opacity', '0', 'important');
+            setTimeout(() => {
+                overlay.style.setProperty('visibility', 'hidden', 'important');
+                if (overlay.isConnected) overlay.remove();
+                if (onAfterClose) onAfterClose();
+            }, 300);
+        });
+    });
 };
 window.closeSolloViewerWithMorph = function(viewer, doClose) {
     if (!viewer || !viewer.isConnected || viewer._morphClosing) return;
@@ -9502,36 +9982,40 @@ window.closeSolloViewerWithMorph = function(viewer, doClose) {
         const origAppend = document.body.appendChild;
         document.body.appendChild = function(node) {
             const res = origAppend.call(this, node);
-            if (node && node.nodeType === 1 && (node.id === 'in-app-pdf-viewer' || node.id === 'in-app-excel-viewer')) {
-                const rawSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
-                const src = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
-                if (src && document.startViewTransition) {
-                    node._morphSource = src;
-                    UI.state.lastTappedTrigger = null;
-                    const targetDisplay = node.style.display || 'flex';
-                    node.style.display = 'none';
-                    src.style.viewTransitionName = 'app-morph';
-                    node.style.viewTransitionName = '';
-                    const vt = document.startViewTransition(() => {
-                        src.style.viewTransitionName = '';
-                        if (node.isConnected) {
-                            node.style.display = targetDisplay;
-                            node.style.viewTransitionName = 'app-morph';
-                        }
-                    });
-                    vt.finished.then(() => {
-                        if (src.isConnected) src.style.viewTransitionName = '';
-                        if (node.isConnected) {
-                            node.style.viewTransitionName = '';
-                            if (node.style.display === 'none') node.style.display = targetDisplay;
-                        }
-                    }).catch(() => {
-                        if (src.isConnected) src.style.viewTransitionName = '';
-                        if (node.isConnected) {
-                            node.style.viewTransitionName = '';
-                            node.style.display = targetDisplay;
-                        }
-                    });
+            if (node && node.nodeType === 1) {
+                const isViewer = node.id === 'in-app-pdf-viewer' || node.id === 'in-app-excel-viewer';
+                const isDateModal = node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal';
+                if (isViewer || isDateModal) {
+                    const activeToast = document.getElementById('sollo-premium-toast');
+                    if (activeToast) activeToast.remove();
+                    if (isDateModal && window.pushSolloHistoryState) window.pushSolloHistoryState();
+                    const morphEl = isDateModal ? node.firstElementChild : node;
+                    const rawSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
+                    const src = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
+                    if (morphEl && src && document.startViewTransition) {
+                        node._morphSource = src;
+                        UI.state.lastTappedTrigger = null;
+                        const targetDisplay = node.style.display || 'flex';
+                        node.style.display = 'none';
+                        src.style.viewTransitionName = 'app-morph';
+                        morphEl.style.viewTransitionName = '';
+                        const vt = document.startViewTransition(() => {
+                            src.style.viewTransitionName = '';
+                            if (node.isConnected) {
+                                node.style.display = targetDisplay;
+                                morphEl.style.viewTransitionName = 'app-morph';
+                            }
+                        });
+                        vt.finished.then(() => {
+                            if (src.isConnected) src.style.viewTransitionName = '';
+                            if (morphEl.isConnected) morphEl.style.viewTransitionName = '';
+                            if (node.isConnected && node.style.display === 'none') node.style.display = targetDisplay;
+                        }).catch(() => {
+                            if (src.isConnected) src.style.viewTransitionName = '';
+                            if (morphEl.isConnected) morphEl.style.viewTransitionName = '';
+                            if (node.isConnected) node.style.display = targetDisplay;
+                        });
+                    }
                 }
             }
             return res;
@@ -9613,28 +10097,14 @@ window.openSolloSelectModal = function(sel, swapFromOverlay) {
         };
     });
     const isFpSelect = (sel.classList && sel.classList.contains('flatpickr-monthDropdown-months')) || sel.id === 'sollo-fp-year-select';
-    const morphSrc = !isFpSelect ? (sel.closest('.premium-select-wrapper') || sel) : null;
+    const fpTrigger = sel.id === 'sollo-fp-year-select' ? document.querySelector('.flatpickr-calendar.open input.cur-year') : sel;
+    const morphSrc = isFpSelect ? fpTrigger : (sel.closest('.premium-select-wrapper') || sel);
     const swapCard = (swapFromOverlay && swapFromOverlay.isConnected) ? (swapFromOverlay.querySelector('.sollo-mp-card, .sub-modal-card') || swapFromOverlay.firstElementChild) : null;
     const fromEl = swapCard || morphSrc;
     const card = overlay.querySelector('.sub-modal-card, .sollo-mp-card') || overlay.firstElementChild;
     if (morphSrc && morphSrc.isConnected) overlay._morphSource = morphSrc;
-    if (document.startViewTransition && card && fromEl && fromEl.isConnected && fromEl.offsetParent !== null) {
-        fromEl.style.viewTransitionName = 'app-morph';
-        card.style.viewTransitionName = '';
-        const vt = document.startViewTransition(() => {
-            fromEl.style.viewTransitionName = '';
-            if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
-            document.body.appendChild(overlay);
-            card.style.viewTransitionName = 'app-morph';
-        });
-        vt.finished.then(() => {
-            card.style.viewTransitionName = '';
-        }).catch(() => {
-            fromEl.style.viewTransitionName = '';
-            card.style.viewTransitionName = '';
-            if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
-            if (!overlay.isConnected) document.body.appendChild(overlay);
-        });
+    if (window._solloFlipOpen) {
+        window._solloFlipOpen(overlay, card, fromEl, swapFromOverlay);
     } else {
         if (swapFromOverlay && swapFromOverlay.isConnected) swapFromOverlay.remove();
         document.body.appendChild(overlay);
@@ -10074,27 +10544,43 @@ document.addEventListener('click', function(e) {
     window.openSubPopupWithMorph = function(popup, src) {
         if (!popup) return;
         if (window.pushSolloHistoryState) window.pushSolloHistoryState();
+        popup._flipClosing = false;
+        popup.style.pointerEvents = '';
         const card = popup.querySelector('.sub-modal-card');
         const validSrc = (src && src.isConnected && src.offsetParent !== null) ? src : null;
         popup._morphSource = validSrc;
-        if (document.startViewTransition && card && validSrc) {
-            validSrc.style.viewTransitionName = 'app-morph';
-            card.style.viewTransitionName = '';
-            const vt = document.startViewTransition(() => {
-                validSrc.style.viewTransitionName = '';
-                popup.style.display = 'flex';
-                card.style.viewTransitionName = 'app-morph';
-            });
-            vt.finished.then(() => {
-                if (validSrc.isConnected) validSrc.style.viewTransitionName = '';
-                card.style.viewTransitionName = '';
-            }).catch(() => {
-                if (validSrc.isConnected) validSrc.style.viewTransitionName = '';
-                card.style.viewTransitionName = '';
-                popup.style.display = 'flex';
-            });
-        } else {
-            popup.style.display = 'flex';
+        const sr = validSrc ? validSrc.getBoundingClientRect() : null;
+        popup.style.display = 'flex';
+        if (card && sr && sr.width > 0 && sr.height > 0) {
+            const cr = card.getBoundingClientRect();
+            if (cr.width > 0 && cr.height > 0) {
+                const dx = (sr.left + sr.width / 2) - (cr.left + cr.width / 2);
+                const dy = (sr.top + sr.height / 2) - (cr.top + cr.height / 2);
+                const sx = Math.max(0.2, Math.min(1.5, sr.width / cr.width));
+                const sy = Math.max(0.2, Math.min(1.5, sr.height / cr.height));
+                card.style.setProperty('transition', 'none', 'important');
+                card.style.setProperty('transform', 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(' + sx + ', ' + sy + ')', 'important');
+                card.style.setProperty('opacity', '0.5', 'important');
+                popup.style.setProperty('transition', 'none', 'important');
+                popup.style.setProperty('opacity', '0', 'important');
+                void card.offsetWidth;
+                requestAnimationFrame(() => {
+                    card.style.setProperty('transition', 'transform 0.24s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.18s ease-out', 'important');
+                    card.style.setProperty('transform', 'translate3d(0, 0, 0) scale(1, 1)', 'important');
+                    card.style.setProperty('opacity', '1', 'important');
+                    popup.style.setProperty('transition', 'opacity 0.2s ease-out', 'important');
+                    popup.style.setProperty('opacity', '1', 'important');
+                });
+                setTimeout(() => {
+                    if (!popup._flipClosing) {
+                        card.style.removeProperty('transition');
+                        card.style.removeProperty('transform');
+                        card.style.removeProperty('opacity');
+                        popup.style.removeProperty('transition');
+                        popup.style.removeProperty('opacity');
+                    }
+                }, 270);
+            }
         }
     };
     window.closeSubPopupWithMorph = function(popup, onInsideTransition) {
@@ -10103,30 +10589,43 @@ document.addEventListener('click', function(e) {
             if (popup) popup.style.display = 'none';
             return;
         }
+        if (popup._flipClosing) return;
+        popup._flipClosing = true;
         const src = popup._morphSource;
         const card = popup.querySelector('.sub-modal-card');
         popup._morphSource = null;
-        if (document.startViewTransition && card && src && src.isConnected && src.offsetParent !== null) {
-            card.style.viewTransitionName = 'app-morph';
-            src.style.viewTransitionName = '';
-            const vt = document.startViewTransition(() => {
-                card.style.viewTransitionName = '';
-                if (typeof onInsideTransition === 'function') onInsideTransition();
-                popup.style.display = 'none';
-                if (src.isConnected && src.offsetParent !== null) src.style.viewTransitionName = 'app-morph';
-            });
-            vt.finished.then(() => {
-                if (src.isConnected) src.style.viewTransitionName = '';
-                card.style.viewTransitionName = '';
-            }).catch(() => {
-                if (src.isConnected) src.style.viewTransitionName = '';
-                card.style.viewTransitionName = '';
-                popup.style.display = 'none';
-            });
-        } else {
-            if (typeof onInsideTransition === 'function') onInsideTransition();
-            popup.style.display = 'none';
+        popup.style.pointerEvents = 'none';
+        if (card && src && src.isConnected && src.offsetParent !== null) {
+            const cr = card.getBoundingClientRect();
+            const sr = src.getBoundingClientRect();
+            if (sr.width > 0 && sr.height > 0 && cr.width > 0 && cr.height > 0) {
+                const dx = (sr.left + sr.width / 2) - (cr.left + cr.width / 2);
+                const dy = (sr.top + sr.height / 2) - (cr.top + cr.height / 2);
+                const sx = Math.max(0.2, Math.min(1.5, sr.width / cr.width));
+                const sy = Math.max(0.2, Math.min(1.5, sr.height / cr.height));
+                card.style.setProperty('transition', 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.16s ease-in', 'important');
+                card.style.setProperty('transform', 'translate3d(' + dx + 'px, ' + dy + 'px, 0) scale(' + sx + ', ' + sy + ')', 'important');
+                card.style.setProperty('opacity', '0', 'important');
+                popup.style.setProperty('transition', 'opacity 0.18s ease-in', 'important');
+                popup.style.setProperty('opacity', '0', 'important');
+                setTimeout(() => {
+                    if (typeof onInsideTransition === 'function') onInsideTransition();
+                    popup.style.display = 'none';
+                    popup.style.pointerEvents = '';
+                    card.style.removeProperty('transition');
+                    card.style.removeProperty('transform');
+                    card.style.removeProperty('opacity');
+                    popup.style.removeProperty('transition');
+                    popup.style.removeProperty('opacity');
+                    popup._flipClosing = false;
+                }, 210);
+                return;
+            }
         }
+        if (typeof onInsideTransition === 'function') onInsideTransition();
+        popup.style.display = 'none';
+        popup.style.pointerEvents = '';
+        popup._flipClosing = false;
     };
     document.addEventListener('click', (e) => {
         const openBtn = e.target && e.target.closest ? e.target.closest('button.dropdown-btn[onclick*="popup-"]') : null;
@@ -10179,41 +10678,7 @@ document.addEventListener('click', function(e) {
     document.addEventListener('DOMContentLoaded', wrapPickSubOption);
     if (document.body && !document.body._solloDateModalMorphPatched) {
         document.body._solloDateModalMorphPatched = true;
-        const prevAppend = document.body.appendChild;
-        document.body.appendChild = function(node) {
-            const res = prevAppend.call(this, node);
-            if (node && node.nodeType === 1 && (node.id === 'sollo-pdf-date-modal' || node.id === 'sollo-item-date-modal')) {
-                if (window.pushSolloHistoryState) window.pushSolloHistoryState();
-                const card = node.firstElementChild;
-                const rawSrc = (window.UI && UI.state && UI.state.lastTappedTrigger && (Date.now() - (UI.state.lastTappedAt || 0) < 2500)) ? UI.state.lastTappedTrigger : null;
-                const src = (rawSrc && rawSrc.isConnected && rawSrc.offsetParent !== null) ? rawSrc : null;
-                if (card && src && document.startViewTransition) {
-                    node._morphSource = src;
-                    UI.state.lastTappedTrigger = null;
-                    const targetDisplay = node.style.display || 'flex';
-                    node.style.display = 'none';
-                    src.style.viewTransitionName = 'app-morph';
-                    card.style.viewTransitionName = '';
-                    const vt = document.startViewTransition(() => {
-                        src.style.viewTransitionName = '';
-                        if (node.isConnected) {
-                            node.style.display = targetDisplay;
-                            card.style.viewTransitionName = 'app-morph';
-                        }
-                    });
-                    vt.finished.then(() => {
-                        if (src.isConnected) src.style.viewTransitionName = '';
-                        if (card.isConnected) card.style.viewTransitionName = '';
-                        if (node.isConnected && node.style.display === 'none') node.style.display = targetDisplay;
-                    }).catch(() => {
-                        if (src.isConnected) src.style.viewTransitionName = '';
-                        if (card.isConnected) card.style.viewTransitionName = '';
-                        if (node.isConnected) node.style.display = targetDisplay;
-                    });
-                }
-            }
-            return res;
-        };
+        // Date-modal morphing is handled by the unified appendChild patch above
         document.addEventListener('click', (e) => {
             const modal = e.target && e.target.closest ? e.target.closest('#sollo-pdf-date-modal, #sollo-item-date-modal') : null;
             if (!modal || modal._morphClosing) return;
@@ -10244,4 +10709,210 @@ document.addEventListener('click', function(e) {
             });
         }, true);
     }
+})();
+(function initSolloFlagshipEffects() {
+    if (window._solloFlagshipFxInit) return;
+    window._solloFlagshipFxInit = true;
+    document.addEventListener('pointerdown', (e) => {
+        window._solloLastTapXY = { x: Math.round(e.clientX), y: Math.round(e.clientY) };
+    }, { passive: true, capture: true });
+    const style = document.createElement('style');
+    style.id = 'sollo-flagship-fx-style';
+    style.textContent = 'html.sollo-theme-ripple::view-transition-old(root),html.sollo-theme-ripple::view-transition-new(root){animation:none !important;mix-blend-mode:normal !important;}html.sollo-theme-ripple::view-transition-new(root){z-index:9999;}#app-shell{transition:transform 0.36s cubic-bezier(0.32,0.72,0,1),border-radius 0.36s cubic-bezier(0.32,0.72,0,1),filter 0.36s ease !important;transform-origin:center top;}#app-shell.sollo-depth-back{transform:scale(0.965) translate3d(0,6px,0) !important;border-radius:18px !important;overflow:hidden !important;filter:brightness(0.92) !important;}body.dark-mode #app-shell.sollo-depth-back{filter:brightness(0.84) !important;}#main-bottom-nav.sollo-pill-ready{position:relative;}html body #main-bottom-nav.sollo-pill-ready .nav-item.active > .material-symbols-outlined:not(#_):not(#__):not(#___),html body.dark-mode #main-bottom-nav.sollo-pill-ready .nav-item.active > .material-symbols-outlined:not(#_):not(#__):not(#___){background:transparent !important;}#sollo-nav-pill{position:absolute;top:0;left:0;border-radius:999px;background:rgba(0,97,164,0.13);pointer-events:none;z-index:0;opacity:0;transition:transform 0.36s cubic-bezier(0.34,1.35,0.64,1),width 0.28s ease,height 0.28s ease,opacity 0.2s ease;}body.dark-mode #sollo-nav-pill{background:rgba(96,165,250,0.2);}#main-bottom-nav.sollo-pill-ready .nav-item{position:relative;z-index:1;}';
+    document.head.appendChild(style);
+    let depthRaf = false;
+    const syncDepthBack = () => {
+        if (depthRaf) return;
+        depthRaf = true;
+        requestAnimationFrame(() => {
+            depthRaf = false;
+            const shell = document.getElementById('app-shell');
+            if (!shell) return;
+            const hasSheet = !!document.querySelector('.bottom-sheet.open');
+            const hasActivity = !!document.querySelector('.activity-screen.open');
+            shell.classList.toggle('sollo-depth-back', hasSheet && !hasActivity);
+        });
+    };
+    const depthObs = new MutationObserver(syncDepthBack);
+    depthObs.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true, childList: true });
+    const nav = document.getElementById('main-bottom-nav');
+    if (nav) {
+        const pill = document.createElement('div');
+        pill.id = 'sollo-nav-pill';
+        nav.prepend(pill);
+        nav.classList.add('sollo-pill-ready');
+        const movePill = (instant) => {
+            const activeIcon = nav.querySelector('.nav-item.active > .material-symbols-outlined');
+            if (!activeIcon) return;
+            const navRect = nav.getBoundingClientRect();
+            const iconRect = activeIcon.getBoundingClientRect();
+            if (!navRect.width || !iconRect.width) return;
+            const x = iconRect.left - navRect.left;
+            const y = iconRect.top - navRect.top;
+            if (instant) pill.style.transition = 'none';
+            pill.style.width = iconRect.width + 'px';
+            pill.style.height = iconRect.height + 'px';
+            pill.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+            pill.style.opacity = '1';
+            if (instant) {
+                void pill.offsetWidth;
+                pill.style.transition = '';
+            }
+        };
+        requestAnimationFrame(() => movePill(true));
+        window.addEventListener('resize', () => movePill(true), { passive: true });
+        const navObs = new MutationObserver(() => requestAnimationFrame(() => movePill(false)));
+        navObs.observe(nav, { attributes: true, attributeFilter: ['class'], subtree: true });
+    }
+})();
+(function() {
+    if (window._solloPdfPinchZoomBound) return;
+    window._solloPdfPinchZoomBound = true;
+    const getBox = (t) => (t && t.closest) ? t.closest('#pdf-preview-content') : null;
+    const getDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const applyZoom = (box, nextScale, focalX, focalY) => {
+        const canvases = box.querySelectorAll('canvas');
+        if (!canvases.length) return;
+        const st = box._pdfZoom || (box._pdfZoom = { scale: 1, baseW: 0 });
+        if (!st.baseW) {
+            const w = canvases[0].getBoundingClientRect().width;
+            st.baseW = w > 50 ? w : Math.max(260, box.clientWidth - 32);
+        }
+        const oldScale = st.scale || 1;
+        const clamped = Math.max(1, Math.min(3.2, nextScale));
+        if (Math.abs(clamped - oldScale) < 0.005) return;
+        const rect = box.getBoundingClientRect();
+        const relX = (focalX - rect.left) + box.scrollLeft;
+        const relY = (focalY - rect.top) + box.scrollTop;
+        const ratio = clamped / oldScale;
+        st.scale = clamped;
+        box.style.alignItems = clamped > 1.02 ? 'flex-start' : 'center';
+        canvases.forEach((c) => {
+            if (clamped <= 1.01) {
+                c.style.maxWidth = '100%';
+                c.style.width = '';
+                c.style.flexShrink = '';
+            } else {
+                c.style.maxWidth = 'none';
+                c.style.width = Math.round(st.baseW * clamped) + 'px';
+                c.style.flexShrink = '0';
+            }
+        });
+        if (clamped <= 1.01) {
+            box.scrollLeft = 0;
+        } else {
+            box.scrollLeft = Math.max(0, relX * ratio - (focalX - rect.left));
+            box.scrollTop = Math.max(0, relY * ratio - (focalY - rect.top));
+        }
+    };
+    let activeBox = null;
+    let startDist = 0;
+    let startScale = 1;
+    let lastTapTime = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
+    document.addEventListener('touchstart', (e) => {
+        const box = getBox(e.target);
+        if (!box) return;
+        if (e.touches.length === 2) {
+            activeBox = box;
+            startDist = getDist(e.touches) || 1;
+            startScale = (box._pdfZoom && box._pdfZoom.scale) ? box._pdfZoom.scale : 1;
+            lastTapTime = 0;
+        } else if (e.touches.length === 1) {
+            const now = Date.now();
+            const tx = e.touches[0].clientX;
+            const ty = e.touches[0].clientY;
+            if (now - lastTapTime < 280 && Math.hypot(tx - lastTapX, ty - lastTapY) < 28) {
+                lastTapTime = 0;
+                const cur = (box._pdfZoom && box._pdfZoom.scale) ? box._pdfZoom.scale : 1;
+                applyZoom(box, cur > 1.1 ? 1 : 2.1, tx, ty);
+            } else {
+                lastTapTime = now;
+                lastTapX = tx;
+                lastTapY = ty;
+            }
+        }
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+        if (!activeBox || e.touches.length !== 2) return;
+        e.preventDefault();
+        const dist = getDist(e.touches);
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        applyZoom(activeBox, startScale * (dist / startDist), midX, midY);
+    }, { passive: false });
+    document.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) activeBox = null;
+    }, { passive: true });
+})();
+(function() {
+    if (window._solloExcelPinchZoomBound) return;
+    window._solloExcelPinchZoomBound = true;
+    const getBox = (t) => (t && t.closest) ? t.closest('#excel-preview-content') : null;
+    const getDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const applyExcelZoom = (box, nextScale) => {
+        const target = box.firstElementChild;
+        if (!target) return;
+        const clamped = Math.max(0.7, Math.min(2.8, nextScale));
+        box._excelZoomScale = clamped;
+        target.style.zoom = String(clamped);
+    };
+    let activeBox = null;
+    let startDist = 0;
+    let startScale = 1;
+    let lastTapTime = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
+    document.addEventListener('touchstart', (e) => {
+        const box = getBox(e.target);
+        if (!box) return;
+        if (e.touches.length === 2) {
+            activeBox = box;
+            startDist = getDist(e.touches) || 1;
+            startScale = box._excelZoomScale || 1;
+            lastTapTime = 0;
+        } else if (e.touches.length === 1) {
+            const now = Date.now();
+            const tx = e.touches[0].clientX;
+            const ty = e.touches[0].clientY;
+            if (now - lastTapTime < 280 && Math.hypot(tx - lastTapX, ty - lastTapY) < 28) {
+                lastTapTime = 0;
+                const cur = box._excelZoomScale || 1;
+                applyExcelZoom(box, cur > 1.1 ? 1 : 1.75);
+            } else {
+                lastTapTime = now;
+                lastTapX = tx;
+                lastTapY = ty;
+            }
+        }
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+        if (!activeBox || e.touches.length !== 2) return;
+        e.preventDefault();
+        applyExcelZoom(activeBox, startScale * (getDist(e.touches) / startDist));
+    }, { passive: false });
+    document.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) activeBox = null;
+    }, { passive: true });
+})();
+(function() {
+    if (window._solloNativeDownloadPatched) return;
+    window._solloNativeDownloadPatched = true;
+    const patchDownload = () => {
+        if (!window.Utils || typeof window.Utils.downloadFile !== 'function' || window.Utils.downloadFile._solloNativeWrapped) return;
+        const origDownload = window.Utils.downloadFile.bind(window.Utils);
+        const wrapped = (content, filename, contentType) => {
+            if (window.SolloPdfActions && typeof window.SolloPdfActions.isNativeCap === 'function' && window.SolloPdfActions.isNativeCap()) {
+                const blob = (content instanceof Blob) ? content : new Blob([content], { type: contentType || 'application/octet-stream' });
+                return window.SolloPdfActions.download(blob, filename || 'sollo-export.txt');
+            }
+            return origDownload(content, filename, contentType);
+        };
+        wrapped._solloNativeWrapped = true;
+        window.Utils.downloadFile = wrapped;
+    };
+    patchDownload();
+    window.addEventListener('DOMContentLoaded', patchDownload);
+    setTimeout(patchDownload, 500);
 })();

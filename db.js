@@ -1052,83 +1052,11 @@ const getGlobalTimeline = async (firmId) => {
 // ==========================================
 const triggerAutoBackup = async () => {
     if (window.localBackupTimer) clearTimeout(window.localBackupTimer);
-    
-    window.localBackupTimer = setTimeout(async () => {
-        try {
-            if (typeof exportDatabase !== 'function') return;
-            const backupData = await exportDatabase();
-            
-            const workerCode = `
-                self.onmessage = function(e) {
-                    try {
-                        const result = JSON.stringify(e.data);
-                        self.postMessage({ success: true, payload: result });
-                    } catch (err) {
-                        self.postMessage({ success: false });
-                    }
-                };
-            `;
-            const blob = new Blob([workerCode], { type: 'application/javascript' });
-            const blobUrl = URL.createObjectURL(blob);
-            const worker = new Worker(blobUrl);
-            worker.onerror = function() {
-                worker.terminate();
-                URL.revokeObjectURL(blobUrl);
-            };
-
-            worker.onmessage = function(e) {
-                if (e.data.success) {
-                    try {
-                        const payloadStr = String(e.data.payload || '');
-                        const savedAt = new Date().toISOString();
-                        localStorage.removeItem('sollo_auto_backup');
-                        localStorage.setItem('sollo_auto_backup_date', savedAt);
-                        const req = indexedDB.open('SOLLO_BACKUP_DB', 1);
-                        req.onupgradeneeded = function(ev) {
-                            const bdb = ev.target.result;
-                            if (!bdb.objectStoreNames.contains('snapshots')) {
-                                bdb.createObjectStore('snapshots', { keyPath: 'id' });
-                            }
-                        };
-                        req.onsuccess = function(ev) {
-                            const bdb = ev.target.result;
-                            try {
-                                const tx = bdb.transaction('snapshots', 'readwrite');
-                                const store = tx.objectStore('snapshots');
-                                const key = 'snap_' + Date.now();
-                                store.put({ id: key, savedAt: savedAt, size: payloadStr.length, payload: payloadStr });
-                                const allKeysReq = store.getAllKeys();
-                                allKeysReq.onsuccess = function() {
-                                    const keys = (allKeysReq.result || []).sort();
-                                    while (keys.length > 3) {
-                                        store.delete(keys.shift());
-                                    }
-                                };
-                                tx.oncomplete = function() { bdb.close(); };
-                                tx.onerror = function() { bdb.close(); };
-                                tx.onabort = function() { bdb.close(); };
-                            } catch (txErr) {
-                                bdb.close();
-                                console.warn("IndexedDB backup transaction skipped:", txErr);
-                            }
-                        };
-                        req.onerror = function() {
-                            console.warn("IndexedDB backup DB could not open.");
-                        };
-                    } catch (storageError) {
-                        console.warn("Local auto-backup skipped:", storageError);
-                    }
-                }
-                worker.terminate(); 
-                URL.revokeObjectURL(blobUrl); // 🚨 CRITICAL FIX: Flush the virtual file from RAM!
-            };
-
-            worker.postMessage(backupData); 
-            
-        } catch (e) {
-            console.warn("Auto-backup engine silently skipped.");
-        }
-    }, 3000); 
+    if (!window._solloBackupDbCleaned) {
+        window._solloBackupDbCleaned = true;
+        try { localStorage.removeItem('sollo_auto_backup'); localStorage.removeItem('sollo_auto_backup_date'); indexedDB.deleteDatabase('SOLLO_BACKUP_DB'); } catch (e) {}
+    }
+    return;
 };
 
 const exportDatabase = async () => {
